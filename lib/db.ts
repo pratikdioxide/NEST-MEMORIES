@@ -1,4 +1,5 @@
 import { neon } from '@neondatabase/serverless';
+import { SCHEMA_STATEMENTS } from './schema';
 
 let client: ReturnType<typeof neon> | null = null;
 function sql() {
@@ -10,12 +11,44 @@ function sql() {
   return client;
 }
 
+// Creates the tables once per server instance (safe to repeat: every statement is IF NOT EXISTS).
+let setup: Promise<void> | null = null;
+function ensureSchema() {
+  if (!setup) {
+    setup = (async () => {
+      for (const s of SCHEMA_STATEMENTS) await (sql() as any).query(s);
+    })().catch((e) => {
+      setup = null;
+      throw e;
+    });
+  }
+  return setup;
+}
+
+// 42P01 = "relation does not exist"
+const isMissingTable = (e: any) =>
+  e?.code === '42P01' || /relation ".*" does not exist/i.test(String(e?.message || ''));
+
 /** Tagged template: q`SELECT * FROM media WHERE id = ${id}` */
 export async function q<T = any>(strings: TemplateStringsArray, ...values: any[]): Promise<T[]> {
-  return (await (sql() as any)(strings, ...values)) as T[];
+  const run = async () => (await (sql() as any)(strings, ...values)) as T[];
+  try {
+    return await run();
+  } catch (e) {
+    if (!isMissingTable(e)) throw e;
+    await ensureSchema();
+    return run();
+  }
 }
 
 /** Plain text query with $1, $2 ... placeholders. */
 export async function qp<T = any>(text: string, params: any[] = []): Promise<T[]> {
-  return (await (sql() as any).query(text, params)) as T[];
+  const run = async () => (await (sql() as any).query(text, params)) as T[];
+  try {
+    return await run();
+  } catch (e) {
+    if (!isMissingTable(e)) throw e;
+    await ensureSchema();
+    return run();
+  }
 }
