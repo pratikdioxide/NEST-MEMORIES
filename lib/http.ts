@@ -22,3 +22,7 @@ export function need(role: Role | 'any'): { role: Role } | { error: NextResponse
 
 export const tooMany = (retryAfter: number, msg = 'Too many requests. Please wait a bit.') =>
   json({ error: msg, retryAfter }, 429, { 'Retry-After': String(retryAfter) });
+
+/** YYYY-MM-DD that is a real calendar date. */
+export const validDate = (v: unknown): v is string =>
+  typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(`${v}T00:00:00Z`).getTime());

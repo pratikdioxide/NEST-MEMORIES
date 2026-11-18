@@ -1,10 +1,16 @@
-// Same tables as db/schema.sql. The app runs these automatically if a table is missing.
+// Same tables as db/schema.sql. The app runs these automatically when a table or column is missing,
+// so an existing database is upgraded the first time the site needs the new part.
 export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS albums (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL UNIQUE,
+    event_date DATE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
+  `ALTER TABLE albums ADD COLUMN IF NOT EXISTS event_date DATE`,
+  `UPDATE albums SET event_date = created_at::date WHERE event_date IS NULL`,
+  `ALTER TABLE albums ALTER COLUMN event_date SET DEFAULT CURRENT_DATE`,
+  `ALTER TABLE albums ALTER COLUMN event_date SET NOT NULL`,
   `CREATE TABLE IF NOT EXISTS media (
     id BIGSERIAL PRIMARY KEY,
     kind TEXT NOT NULL CHECK (kind IN ('photo','video')),
@@ -27,13 +33,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS media_status_taken_idx ON media (status, taken_at DESC, id DESC)`,
-  `CREATE INDEX IF NOT EXISTS media_album_idx ON media (album_id)`,
-  `CREATE TABLE IF NOT EXISTS tributes (
-    id SERIAL PRIMARY KEY,
-    name TEXT NOT NULL,
-    message TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-  )`,
+  `CREATE INDEX IF NOT EXISTS media_album_idx ON media (album_id, taken_at DESC, id DESC)`,
   `CREATE TABLE IF NOT EXISTS rate_limits (
     key TEXT PRIMARY KEY,
     count INT NOT NULL,

@@ -3,12 +3,12 @@
 A private memorial gallery for the people you remember.
 
 - **Telegram** stores every photo and video (originals, not compressed).
-- **Neon** (Postgres) stores only the index: ids, dates, captions, albums, tributes.
+- **Neon** (Postgres) stores only the index: ids, dates, captions and albums.
 - **Vercel** hosts the site. No other server is needed.
-- Calm sky colors, a Google Photos style timeline, a full-screen viewer, and a layout that works on phones and computers.
+- Calm sky colors, albums with dates, a full-screen viewer, and a layout that works on phones and computers.
 
 ```
- Browser ──► Vercel (Next.js pages + API routes) ──► Neon (index, albums, tributes, rate limits)
+ Browser ──► Vercel (Next.js pages + API routes) ──► Neon (index, albums, rate limits)
     │                    │
     │                    ├──► Telegram Bot API ──► private channel (the actual files)
     │                    └──► Vercel Blob (temporary staging while uploading, deleted right after)
@@ -41,14 +41,12 @@ A private memorial gallery for the people you remember.
 | Area | What it does |
 |---|---|
 | Login | One password for family (view only) and one for admin (upload and manage). Cookie lasts 30 days. Wrong guesses are rate limited. |
-| Home | Bento layout: hero photo with slideshow, year chips, "On this day", latest upload, a random memory, and the Lobby card. |
-| Timeline | Photos grouped by month, newest first, endless scroll, year filter, caption search. |
+| Home | Bento layout: automatic slideshow titled with the album name, year chips, album cards filled with their photos, and the Lobby pile. |
 | Viewer | Full screen. Arrow keys, swipe on phones, preloads the next photo, download original, video playback. Admin can edit caption and date, or delete. |
 | Upload | Drag and drop many files. Original quality. Date comes from the photo's EXIF date. Queue with progress and automatic retries. |
-| Lobby | Anything you post directly in the Telegram channel waits here. Select many, choose an album and date, move to the timeline. |
-| Albums | Group photos by event. |
-| Tributes | Family can leave short messages. |
-| Limits | File size, batch size, upload rate, login attempts, tribute rate, page size. All configurable. See [Limits](#limits). |
+| Lobby | Every photo that is not in an album waits here (Telegram posts and uploads with no album). Select many, choose an album, move them in. |
+| Albums | Every photo lives in an album. Each album has a date you can edit, and shows when it was made. Filter by year or name. |
+| Limits | File size, batch size, upload rate, login attempts, page size. All configurable. See [Limits](#limits). |
 
 ---
 
@@ -59,13 +57,13 @@ A private memorial gallery for the people you remember.
 1. The browser reads the photo's EXIF date and makes a small 320 px thumbnail. The original is **not** touched.
 2. The browser uploads the original straight to **Vercel Blob** (a private, temporary store). This avoids Vercel's 4.5 MB request body limit.
 3. The browser calls `/api/upload/finalize`. The server copies the file from Blob into your **Telegram channel** (as a document, so Telegram keeps the exact bytes), saves the Telegram `file_id` and details in **Neon**, then deletes the temporary Blob copy.
-4. The photo appears on the timeline.
+4. The photo appears in its album, or in the Lobby if you chose no album.
 
 **Posting directly in Telegram**
 
 1. You post a photo or video in the channel (from your phone, for example).
 2. Telegram calls `/api/telegram` (the webhook). The site saves it in Neon with status `lobby`.
-3. Open **Lobby** on the site, select the photos, choose an album and date, and move them to the timeline.
+3. Open **Lobby** on the site, select the photos, choose an album (and an optional date), and move them into it.
 
 **Viewing (any device)**
 
@@ -117,7 +115,6 @@ cp .env.example .env.local
 
 ### 4. Fill in `.env.local`
 
-Open `.env.local` and set at least: `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHANNEL_ID`, `TELEGRAM_WEBHOOK_SECRET`, `ADMIN_PASSWORD`, `VIEWER_PASSWORD`, `SESSION_SECRET`. Also set `PERSON_NAME`, `PERSON_DATES`, `SITE_QUOTE`.
 
 Make long random values for the secrets, for example:
 
@@ -158,7 +155,7 @@ npm run webhook:info
 ### 9. Try it
 
 1. Open your site and log in with `ADMIN_PASSWORD`.
-2. **Upload** a photo. It appears in the timeline and in your Telegram channel.
+2. **Upload** a photo. It appears in its album (or in the Lobby if you chose none) and in your Telegram channel.
 3. Post a photo in the Telegram channel (send it as **File**, see [Telegram notes](#telegram-notes)). It appears in the **Lobby** within a few seconds.
 4. Share `VIEWER_PASSWORD` with family.
 
@@ -181,12 +178,10 @@ Uploads need a Blob token and a reachable site. For local tests, copy `BLOB_READ
 | `TELEGRAM_CHANNEL_ID` | yes | | Channel id, starts with `-100` |
 | `TELEGRAM_WEBHOOK_SECRET` | yes | | Random string; Telegram sends it back so only Telegram can call the webhook |
 | `ADMIN_PASSWORD` | yes | | Can upload, sort the Lobby, edit, delete |
-| `VIEWER_PASSWORD` | yes | | Can look and write tributes |
+| `VIEWER_PASSWORD` | yes | | Can only look |
 | `SESSION_SECRET` | yes | | 16+ random characters; signs the login cookie |
 | `BLOB_READ_WRITE_TOKEN` | yes | auto on Vercel | Temporary upload staging |
 | `SITE_NAME` | no | `Nest` | Name in the browser tab |
-| `PERSON_NAME` | no | `Their name` | Shown on the Home page |
-| `PERSON_DATES` | no | empty | For example `1950 - 2024` |
 | `SITE_QUOTE` | no | a short line | Shown on the Home page |
 | `DELETE_FROM_TELEGRAM` | no | `true` | Set `false` to keep the Telegram post when you delete from the site |
 
@@ -207,8 +202,6 @@ Every limit lives in `lib/limits.ts` and can be changed with an environment vari
 | Uploads per hour (all admins) | 300 | `UPLOADS_PER_HOUR` | `/api/upload/token` (Neon counter) |
 | Wrong passwords per IP | 5 | `LOGIN_ATTEMPTS` | `/api/auth/login` (Neon counter) |
 | Lockout window | 15 min | `LOGIN_WINDOW_MIN` | `/api/auth/login` |
-| Tributes per IP per hour | 5 | `TRIBUTES_PER_HOUR` | `/api/tributes` |
-| Tribute length | 500 chars | `TRIBUTE_MAX_CHARS` | form and server |
 | Caption length | 1000 chars | fixed (Telegram limit) | server |
 | Photos per page | 60 (max 100) | `PAGE_SIZE` | `/api/media` |
 | Items per bulk action | 200 | fixed | `/api/media` PATCH and DELETE |
@@ -237,11 +230,11 @@ Every limit lives in `lib/limits.ts` and can be changed with an environment vari
 
 **Upload photos.** Upload page, drop files, optionally pick an album and write a caption for the whole batch, press Upload. Keep the page open until every file shows Done. Files that failed show the reason; fix it and add them again.
 
-**Dates.** The timeline uses the date the photo was taken (EXIF). If a file has none, the file's modified date is used. You can change the date later in the viewer (pencil icon) or in bulk in the Lobby. Dates are stored as the camera's clock time, so a photo taken at 11:30 pm stays on that day in every time zone.
+**Dates.** Photos are ordered by the date they were taken (EXIF). If a file has none, the file's modified date is used. You can change the date later in the viewer (pencil icon) or in bulk in the Lobby. Dates are stored as the camera's clock time, so a photo taken at 11:30 pm stays on that day in every time zone.
 
-**Post from Telegram.** Post in the channel. Send photos as **File** to keep the original quality. Posts arrive in the **Lobby**. Select some, choose an album and an optional date, and press **Move to timeline**. If you leave the date empty, the Telegram post date is kept.
+**Post from Telegram.** Post in the channel. Send photos as **File** to keep the original quality. Posts arrive in the **Lobby**. Select some, choose an album and an optional photo date, and press **Move to album**. If you leave the date empty, the Telegram post date is kept.
 
-**Albums.** Albums page, create an album, then pick it on upload or in the Lobby.
+**Albums.** Albums page, create an album with a name and a date, then pick it on upload or in the Lobby. Open an album and press **Edit album** to rename it or change its date (a checkbox can also give every photo in it that date). Photos without an album stay in the Lobby.
 
 **Delete.** Open a photo, press the trash icon. It is removed from the site and, unless `DELETE_FROM_TELEGRAM=false`, from the channel too. In the Lobby you can delete many at once.
 
@@ -283,12 +276,12 @@ All routes need the login cookie unless noted. Admin means the admin password wa
 |---|---|---|---|
 | `/api/auth/login` | POST `{password}` | public, rate limited | Log in, sets cookie |
 | `/api/auth/logout` | POST | any | Log out |
-| `/api/media` | GET `?status&album&year&q&cursor&limit` | any (`status=lobby`: admin) | List items, newest first, cursor paging |
-| `/api/media` | PATCH `{ids, caption?, takenAt?, albumId?, status?}` | admin | Edit or move items |
+| `/api/media` | GET `?status&album&q&cursor&limit` | any (`status=lobby`: admin) | List items, newest first, cursor paging (lobby = no album) |
+| `/api/media` | PATCH `{ids, caption?, takenAt?, albumId?}` | admin | Edit or move items |
 | `/api/media` | DELETE `{ids}` | admin | Delete items |
 | `/api/file/:id?kind=thumb\|full[&download=1]` | GET | any | Stream a file from Telegram, supports `Range` |
-| `/api/albums` | GET / POST `{name}` | any / admin | List and create albums |
-| `/api/tributes` | GET / POST `{name,message}` | any, POST rate limited | Tributes |
+| `/api/albums` | GET / POST `{name, date}` | any / admin | List and create albums |
+| `/api/albums/:id` | PATCH `{name?, date?, applyToPhotos?}` | admin | Rename an album or change its date |
 | `/api/upload/token` | POST | admin, rate limited | Permission to put one file in temporary Blob storage |
 | `/api/upload/finalize` | POST | admin | Move the file from Blob to Telegram and save it |
 | `/api/telegram` | POST | Telegram only (secret header) | Webhook that fills the Lobby |
@@ -300,7 +293,7 @@ All routes need the login cookie unless noted. Admin means the admin password wa
 ```
 app/
   api/                 API routes (see above)
-  (app)/               pages behind the login: Home, timeline, albums, lobby, upload, tributes
+  (app)/               pages behind the login: Home, albums, lobby, upload
   login/               login page
   globals.css          Calm sky theme, bento layout, mobile layout, scrollbar
   icon.svg             favicon (your bird on a sky-blue tile)
@@ -325,7 +318,6 @@ public/nest-bird.svg   the original white bird icon
 - **Colors.** Edit the variables at the top of `app/globals.css` (`--frame`, `--a1`, `--a2`, `--acc`, `--deep`, `--ink`).
 - **Fonts.** Change the Google Fonts link in `app/layout.tsx` and the `--serif` and `--sans` variables.
 - **Icon.** Replace `app/icon.svg` and `public/icon.svg`. The original white bird is in `public/nest-bird.svg` (CC0 from SVG Repo).
-- **Text.** `PERSON_NAME`, `PERSON_DATES`, `SITE_QUOTE`, `SITE_NAME` in the environment.
 
 ---
 
@@ -352,7 +344,7 @@ public/nest-bird.svg   the original white bird icon
 - Telegram is not a guaranteed archive. Keep the original files on a drive or cloud storage too.
 - Neon holds the index. If you lose the database you lose titles, dates and albums (the files stay in Telegram). Neon keeps a history you can restore from; check your plan.
 - Only the admin can upload from the site. Family members can post in the channel only if you make them channel admins.
-- The first thumbnail load on each new device goes through a serverless function, so very large timelines load a little slower the first time.
+- The first thumbnail load on each new device goes through a serverless function, so very large albums load a little slower the first time.
 - This is built for a family-sized collection (thousands of photos), not for public traffic.
 
 ---

@@ -11,7 +11,7 @@ function sql() {
   return client;
 }
 
-// Creates the tables once per server instance (safe to repeat: every statement is IF NOT EXISTS).
+// Creates or upgrades the tables once per server instance (every statement is safe to repeat).
 let setup: Promise<void> | null = null;
 function ensureSchema() {
   if (!setup) {
@@ -25,9 +25,9 @@ function ensureSchema() {
   return setup;
 }
 
-// 42P01 = "relation does not exist"
-const isMissingTable = (e: any) =>
-  e?.code === '42P01' || /relation ".*" does not exist/i.test(String(e?.message || ''));
+// 42P01 = table does not exist, 42703 = column does not exist
+const needsSetup = (e: any) =>
+  e?.code === '42P01' || e?.code === '42703' || /(relation|column) ".*" (of relation ".*" )?does not exist/i.test(String(e?.message || ''));
 
 /** Tagged template: q`SELECT * FROM media WHERE id = ${id}` */
 export async function q<T = any>(strings: TemplateStringsArray, ...values: any[]): Promise<T[]> {
@@ -35,7 +35,7 @@ export async function q<T = any>(strings: TemplateStringsArray, ...values: any[]
   try {
     return await run();
   } catch (e) {
-    if (!isMissingTable(e)) throw e;
+    if (!needsSetup(e)) throw e;
     await ensureSchema();
     return run();
   }
@@ -47,7 +47,7 @@ export async function qp<T = any>(text: string, params: any[] = []): Promise<T[]
   try {
     return await run();
   } catch (e) {
-    if (!isMissingTable(e)) throw e;
+    if (!needsSetup(e)) throw e;
     await ensureSchema();
     return run();
   }

@@ -6,7 +6,7 @@ import { deleteMessage } from '@/lib/telegram';
 
 export const dynamic = 'force-dynamic';
 
-/** GET /api/media?status=timeline&album=1&year=2019&q=diwali&cursor=...&limit=60 */
+/** GET /api/media?status=lobby|albums&album=1&q=diwali&cursor=...&limit=60  (lobby = photos with no album) */
 export async function GET(req: Request) {
   const a = need('any');
   if ('error' in a) return a.error;
@@ -16,8 +16,8 @@ export async function GET(req: Request) {
   if (status === 'lobby' && a.role !== 'admin') return json({ error: 'Only the admin can see the Lobby.' }, 403);
 
   const limit = Math.min(Math.max(Number(p.get('limit')) || LIMITS.pageSize, 1), LIMITS.pageSize);
-  const params: any[] = [status];
-  const where = ['status = $1'];
+  const params: any[] = [];
+  const where = [status === 'lobby' ? 'album_id IS NULL' : 'album_id IS NOT NULL'];
   const add = (sqlText: string, ...vals: any[]) => {
     const marks = vals.map((v) => { params.push(v); return `$${params.length}`; });
     where.push(sqlText.replace(/\?/g, () => marks.shift() as string));
@@ -53,7 +53,7 @@ function cleanIds(v: unknown): number[] | null {
   return ids.every((n) => Number.isInteger(n) && n > 0) ? ids : null;
 }
 
-/** PATCH { ids, caption?, takenAt?, albumId?, status? } - edit or move items (admin). */
+/** PATCH { ids, caption?, takenAt?, albumId? } - edit items or move them into an album (admin). albumId null = back to the Lobby. */
 export async function PATCH(req: Request) {
   const a = need('admin');
   if ('error' in a) return a.error;
@@ -71,7 +71,6 @@ export async function PATCH(req: Request) {
     set('taken_at', d.toISOString(), '::timestamptz');
   }
   if ('albumId' in b) set('album_id', Number.isInteger(b.albumId) ? b.albumId : null, '::int');
-  if (b.status === 'timeline' || b.status === 'lobby') set('status', b.status);
   if (!sets.length) return json({ error: 'Nothing to change.' }, 400);
 
   await qp(`UPDATE media SET ${sets.join(', ')} WHERE id = ANY($1::bigint[])`, params);
