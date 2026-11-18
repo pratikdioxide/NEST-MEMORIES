@@ -1,35 +1,43 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Inbox, Pause, Play, Plus, Search, Send, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Inbox, Plus, Search, Sparkles } from 'lucide-react';
 import Viewer from './Viewer';
 import { fullUrl, thumbUrl, type MediaItem } from '@/lib/media';
 import { fmtDate } from '@/lib/format';
 
+type Album = { id: number; name: string; count: number; cover: number | null };
 type Props = {
-  site: { name: string; person: string; dates: string; quote: string };
+  quote: string;
   admin: boolean;
   hero: MediaItem[];
+  albumNames: Record<number, string>;
   years: { y: number; n: number }[];
-  stack: { label: string; item: MediaItem }[];
+  albums: Album[];
   lobby: { count: number; thumbs: number[] } | null;
 };
 
-const SHADES = ['#B9D3EC', '#D3E6F6', '#F7FBFF'];
+const SLIDE_MS = 6000;
+// where each photo in the Lobby pile sits (percent of the card) and how it is tilted
+const PILE = [
+  { x: 4, y: 34, r: -9 }, { x: 52, y: 8, r: -6 }, { x: 32, y: 22, r: 5 },
+  { x: 14, y: 52, r: 8 }, { x: 56, y: 40, r: -4 },
+];
 
-export default function HomeBento({ site, admin, hero, years, stack, lobby }: Props) {
+export default function HomeBento({ quote, admin, hero, albumNames, years, albums, lobby }: Props) {
   const [i, setI] = useState(0);
-  const [playing, setPlaying] = useState(false);
   const [viewer, setViewer] = useState<{ items: MediaItem[]; index: number } | null>(null);
   const cur = hero[i];
-
-  useEffect(() => {
-    if (!playing || hero.length < 2 || viewer) return;
-    const t = setInterval(() => setI((n) => (n + 1) % hero.length), 6000);
-    return () => clearInterval(t);
-  }, [playing, hero.length, viewer]);
-
   const step = (d: number) => setI((n) => (n + d + hero.length) % hero.length);
+
+  // The slideshow never stops. Using the arrows just restarts the 6 second timer.
+  useEffect(() => {
+    if (hero.length < 2 || viewer) return;
+    const t = setTimeout(() => setI((n) => (n + 1) % hero.length), SLIDE_MS);
+    return () => clearTimeout(t);
+  }, [i, hero.length, viewer]);
+
+  const title = (cur?.albumId && albumNames[cur.albumId]) || 'Memories';
 
   return (
     <div className="bento">
@@ -37,7 +45,7 @@ export default function HomeBento({ site, admin, hero, years, stack, lobby }: Pr
         <div className="hero">
           {cur ? (
             <>
-              <img className="hero-img" src={cur.kind === 'photo' ? fullUrl(cur.id) : thumbUrl(cur.id)} alt={cur.caption || 'A memory'} />
+              <img key={cur.id} className="hero-img" src={cur.kind === 'photo' ? fullUrl(cur.id) : thumbUrl(cur.id)} alt={cur.caption || title} />
               <div className="hero-shade" />
               <button className="hero-open" aria-label="Open this memory" onClick={() => setViewer({ items: hero, index: i })} />
             </>
@@ -49,8 +57,7 @@ export default function HomeBento({ site, admin, hero, years, stack, lobby }: Pr
             </div>
           )}
           <div className="hero-name">
-            <h1>{site.person}</h1>
-            {site.dates && <p className="muted">{site.dates}</p>}
+            <h1>{title}</h1>
             {cur && <span className="cap-chip">{cur.caption ? `${cur.caption} · ` : ''}{fmtDate(cur.takenAt)}</span>}
           </div>
           {hero.length > 1 && (
@@ -59,24 +66,15 @@ export default function HomeBento({ site, admin, hero, years, stack, lobby }: Pr
               <button className="circ" onClick={() => step(1)} aria-label="Next photo"><ChevronRight size={18} /></button>
             </div>
           )}
-          <p className="hero-quote">{site.quote}</p>
-          <Link href="/tributes" className="tribute-pill">
-            <b><Sparkles size={15} aria-hidden /></b>
-            <span>Write a tribute...</span>
-            <Send size={16} aria-hidden />
-          </Link>
+          {quote && <p className="hero-quote">{quote}</p>}
         </div>
-        {hero.length > 1 && (
-          <button className="notch" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause slideshow' : 'Play slideshow'} title={playing ? 'Pause slideshow' : 'Play slideshow'}>
-            {playing ? <Pause size={18} /> : <Play size={18} />}
-          </button>
-        )}
+
         <div className="years">
           <span className="ttl">Years</span>
           <div className="year-grid">
             {years.length ? years.map((y) => (
               <Link key={y.y} href={`/timeline?year=${y.y}`} className="chip" title={`${y.n} memories`}>{y.y}</Link>
-            )) : <span className="muted" style={{ fontSize: 13 }}>No years yet</span>}
+            )) : <span className="muted" style={{ fontSize: 12 }}>No years yet</span>}
           </div>
         </div>
       </div>
@@ -88,22 +86,34 @@ export default function HomeBento({ site, admin, hero, years, stack, lobby }: Pr
         </form>
 
         <div className="stack">
-          {stack.slice(0, 3).map((s, k) => (
-            <button key={s.label} className="sc" style={{ background: SHADES[k], top: `${k * 19}%`, zIndex: k + 1 }} onClick={() => setViewer({ items: [s.item], index: 0 })}>
-              <img className="th" src={thumbUrl(s.item.id)} alt="" />
-              <span><b>{s.label}</b><small>{s.item.caption || fmtDate(s.item.takenAt)}</small></span>
-            </button>
+          {albums.slice(0, 3).map((a, k) => (
+            <Link
+              key={a.id}
+              href={`/albums/${a.id}`}
+              className="sc"
+              style={{ backgroundImage: a.cover ? `url(${thumbUrl(a.cover)})` : undefined, top: `${k * 19}%`, zIndex: k + 1 }}
+            >
+              <span className="sc-chip">{a.name}<small>{a.count}</small></span>
+            </Link>
           ))}
-          {!stack.length && <div className="muted" style={{ padding: 14 }}>Memories will be suggested here.</div>}
+          {!albums.length && (
+            <div className="stack-empty">
+              {admin ? <>No albums yet.<br /><Link href="/albums" className="chip">Create an album</Link></> : 'Albums will appear here.'}
+            </div>
+          )}
         </div>
 
         <Link href={admin ? '/lobby' : '/albums'} className="lobby-card">
           <span className="ttl">{admin ? 'Lobby' : 'Albums'}</span>
           <span className="plus">{admin ? <Plus size={16} aria-hidden /> : <Inbox size={14} aria-hidden />}</span>
-          {admin && lobby && <span className="count">{lobby.count} waiting</span>}
-          {admin && lobby && lobby.thumbs.slice(0, 3).map((id, k) => (
-            <span key={id} className="fan" style={{ backgroundImage: `url(${thumbUrl(id)})`, transform: `rotate(${[-34, -17, 0][k]}deg)` }} />
+          {admin && lobby && lobby.thumbs.slice(0, 5).map((id, k) => (
+            <span
+              key={id}
+              className="pile"
+              style={{ left: `${PILE[k].x}%`, top: `${PILE[k].y}%`, transform: `rotate(${PILE[k].r}deg)`, zIndex: k + 1, backgroundImage: `url(${thumbUrl(id)})` }}
+            />
           ))}
+          {admin && lobby && <span className="count">{lobby.count ? `${lobby.count} waiting` : 'Nothing waiting'}</span>}
         </Link>
       </div>
 

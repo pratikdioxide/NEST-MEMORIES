@@ -15,8 +15,6 @@ export const LIMITS = {
   uploadsPerHour: num('UPLOADS_PER_HOUR', 300),
   loginAttempts: num('LOGIN_ATTEMPTS', 5),
   loginWindowMin: num('LOGIN_WINDOW_MIN', 15),
-  tributesPerHour: num('TRIBUTES_PER_HOUR', 5),
-  tributeMaxChars: num('TRIBUTE_MAX_CHARS', 500),
   captionMaxChars: 1000, // Telegram caption limit
   pageSize: Math.min(num('PAGE_SIZE', 60), 100),
   sessionDays: num('SESSION_DAYS', 30),

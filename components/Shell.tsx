@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { CalendarDays, Folder, House, Inbox, LogOut, MessageCircle, Upload } from 'lucide-react';
+import { CalendarDays, Folder, House, Inbox, LogOut, Upload } from 'lucide-react';
 
 export default function Shell({ role, children }: { role: 'admin' | 'viewer'; children: React.ReactNode }) {
   const path = usePathname();
@@ -11,7 +11,6 @@ export default function Shell({ role, children }: { role: 'admin' | 'viewer'; ch
     { href: '/timeline', label: 'Timeline', Icon: CalendarDays },
     { href: '/albums', label: 'Albums', Icon: Folder },
     ...(role === 'admin' ? [{ href: '/lobby', label: 'Lobby', Icon: Inbox }] : []),
-    { href: '/tributes', label: 'Tributes', Icon: MessageCircle },
     ...(role === 'admin' ? [{ href: '/upload', label: 'Upload', Icon: Upload }] : []),
   ];
   const active = (h: string) => (h === '/' ? path === '/' : path.startsWith(h));

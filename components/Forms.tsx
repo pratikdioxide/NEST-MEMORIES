@@ -58,32 +58,3 @@ export function AlbumCreate() {
     </form>
   );
 }
-
-export function TributeForm({ maxChars }: { maxChars: number }) {
-  const router = useRouter();
-  const [name, setName] = useState('');
-  const [message, setMessage] = useState('');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true); setErr('');
-    const res = await fetch('/api/tributes', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, message }),
-    });
-    const d = await res.json().catch(() => ({}));
-    setBusy(false);
-    if (res.ok) { setMessage(''); router.refresh(); } else setErr(d.error || 'Could not save your tribute.');
-  }
-  return (
-    <form onSubmit={submit} className="card" style={{ background: 'var(--frame)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <input className="field" placeholder="Your name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-      <textarea className="field" placeholder="Write a few words..." maxLength={maxChars} value={message} onChange={(e) => setMessage(e.target.value)} />
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <span className="muted" style={{ fontSize: 13 }}>{message.length}/{maxChars}</span>
-        <button className="btn" disabled={busy || !name.trim() || !message.trim()}>{busy ? 'Saving...' : 'Leave tribute'}</button>
-      </div>
-      <p className="err" role="alert">{err}</p>
-    </form>
-  );
-}

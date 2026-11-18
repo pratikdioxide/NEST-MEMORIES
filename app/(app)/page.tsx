@@ -11,33 +11,32 @@ export default async function Home() {
   const role = getSession();
   if (!role) redirect('/login');
   const admin = role === 'admin';
-  const T = `SELECT ${MEDIA_COLUMNS} FROM media WHERE status = 'timeline'`;
 
   try {
-    const [heroRows, years, otd, latest, random, lobbyCount, lobbyThumbs] = await Promise.all([
-      qp(`${T} ORDER BY taken_at DESC, id DESC LIMIT 9`),
+    const [heroRows, allAlbums, years, albumCards, lobbyCount, lobbyThumbs] = await Promise.all([
+      qp(`SELECT ${MEDIA_COLUMNS} FROM media WHERE status = 'timeline' ORDER BY taken_at DESC, id DESC LIMIT 9`),
+      qp(`SELECT id, name FROM albums`),
       qp(`SELECT extract(year FROM taken_at)::int AS y, count(*)::int AS n FROM media WHERE status = 'timeline' GROUP BY 1 ORDER BY 1 DESC`),
-      qp(`${T} AND extract(month FROM taken_at) = extract(month FROM now()) AND extract(day FROM taken_at) = extract(day FROM now())
-          AND extract(year FROM taken_at) < extract(year FROM now()) ORDER BY taken_at DESC LIMIT 1`),
-      qp(`${T} ORDER BY created_at DESC, id DESC LIMIT 1`),
-      qp(`${T} ORDER BY random() LIMIT 1`),
+      // the 3 albums with the newest uploads, each with its newest photo as the cover
+      qp(`SELECT a.id, a.name, count(m.id)::int AS count,
+            (SELECT id FROM media WHERE album_id = a.id AND status = 'timeline' ORDER BY taken_at DESC, id DESC LIMIT 1) AS cover
+          FROM albums a JOIN media m ON m.album_id = a.id AND m.status = 'timeline'
+          GROUP BY a.id ORDER BY max(m.created_at) DESC LIMIT 3`),
       admin ? qp(`SELECT count(*)::int AS n FROM media WHERE status = 'lobby'`) : Promise.resolve([]),
-      admin ? qp(`SELECT id FROM media WHERE status = 'lobby' ORDER BY created_at DESC LIMIT 3`) : Promise.resolve([]),
+      admin ? qp(`SELECT id FROM media WHERE status = 'lobby' ORDER BY created_at DESC LIMIT 5`) : Promise.resolve([]),
     ]);
 
-    const stack = [
-      otd[0] && { label: 'On this day', item: toItem(otd[0]) },
-      latest[0] && { label: 'Latest upload', item: toItem(latest[0]) },
-      random[0] && { label: 'A random memory', item: toItem(random[0]) },
-    ].filter(Boolean) as { label: string; item: ReturnType<typeof toItem> }[];
+    const albumNames: Record<number, string> = {};
+    allAlbums.forEach((a: any) => { albumNames[a.id] = a.name; });
 
     return (
       <HomeBento
-        site={SITE}
+        quote={SITE.quote}
         admin={admin}
         hero={heroRows.map(toItem)}
+        albumNames={albumNames}
         years={years}
-        stack={stack}
+        albums={albumCards.map((a: any) => ({ id: a.id, name: a.name, count: a.count, cover: a.cover ? Number(a.cover) : null }))}
         lobby={admin ? { count: lobbyCount[0]?.n ?? 0, thumbs: lobbyThumbs.map((r: any) => Number(r.id)) } : null}
       />
     );
@@ -45,7 +44,7 @@ export default async function Home() {
     return (
       <div className="page setup">
         <h2>Almost ready</h2>
-        <p>The site could not reach its database. Check that <code>DATABASE_URL</code> is set and run <code>npm run db:init</code> once.</p>
+        <p>The site could not reach its database. Check that <code>DATABASE_URL</code> is set in Vercel and redeploy.</p>
         <p className="muted">{String(e?.message || e)}</p>
       </div>
     );
