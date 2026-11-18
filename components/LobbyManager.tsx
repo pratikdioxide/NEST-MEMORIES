@@ -38,8 +38,7 @@ export default function LobbyManager({ albums }: { albums: { id: number; name: s
     if (kind === 'delete' && !confirm(`Delete ${ids.length} item(s) from Nest and the Telegram channel?`)) return;
     const body: Record<string, unknown> = { ids };
     if (kind === 'move') {
-      body.status = 'timeline';
-      body.albumId = albumId ? Number(albumId) : null;
+      body.albumId = Number(albumId);
       if (date) body.takenAt = `${date}T12:00:00.000Z`;
     }
     const res = await fetch('/api/media', { method: kind === 'move' ? 'PATCH' : 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -47,12 +46,12 @@ export default function LobbyManager({ albums }: { albums: { id: number; name: s
     if (!res.ok) return setMsg(d.error || 'Something went wrong.');
     setItems((p) => p.filter((x) => !sel.has(x.id)));
     setSel(new Set());
-    setMsg(kind === 'move' ? 'Moved to the timeline.' : 'Deleted.');
+    setMsg(kind === 'move' ? 'Moved to the album.' : 'Deleted.');
   }
 
   return (
     <>
-      {!items.length && !loading && <div className="empty">The Lobby is empty. Photos you post in the Telegram channel show up here.</div>}
+      {!items.length && !loading && <div className="empty">The Lobby is empty. Photos without an album wait here, including everything you post in the Telegram channel.</div>}
       <div className="row" style={{ marginBottom: 10 }}>
         {items.length > 0 && (
           <>
@@ -80,11 +79,11 @@ export default function LobbyManager({ albums }: { albums: { id: number; name: s
         <div className="bulkbar">
           <b>{ids.length} selected</b>
           <select className="field" value={albumId} onChange={(e) => setAlbumId(e.target.value)} aria-label="Album">
-            <option value="">No album</option>
+            <option value="">Choose an album</option>
             {albums.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
-          <input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date taken (leave empty to keep the post date)" title="Date taken (leave empty to keep the post date)" />
-          <button className="btn" onClick={() => act('move')}>Move to timeline</button>
+          <input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Photo date (leave empty to keep the current date)" title="Photo date (leave empty to keep the current date)" />
+          <button className="btn" onClick={() => act('move')} disabled={!albumId}>Move to album</button>
           <button className="btn danger" onClick={() => act('delete')}>Delete</button>
         </div>
       )}

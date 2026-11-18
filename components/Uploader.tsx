@@ -151,7 +151,7 @@ export default function Uploader({ limits, albums }: { limits: Limits; albums: {
 
       <div className="row" style={{ margin: '14px 0' }}>
         <select className="field" style={{ width: 200 }} value={albumId} onChange={(e) => setAlbumId(e.target.value)} aria-label="Album">
-          <option value="">No album</option>
+          <option value="">No album (waits in the Lobby)</option>
           {albums.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
         <input className="field" style={{ flex: 1, minWidth: 180 }} placeholder="Caption for this batch (optional)" maxLength={1000} value={caption} onChange={(e) => setCaption(e.target.value)} />

@@ -13,7 +13,7 @@ export default async function Lobby() {
       <div className="page-head">
         <div>
           <h1>Lobby</h1>
-          <p className="muted">Photos posted straight into the Telegram channel wait here. Pick some, choose an album and date, then move them to the timeline.</p>
+          <p className="muted">Photos that are not in an album wait here, including everything you post in the Telegram channel. Pick some, choose an album, and move them in.</p>
         </div>
       </div>
       <LobbyManager albums={albums} />

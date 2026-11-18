@@ -39,21 +39,24 @@ export function LoginForm() {
 
 export function AlbumCreate() {
   const router = useRouter();
+  const today = new Date().toISOString().slice(0, 10);
   const [name, setName] = useState('');
+  const [date, setDate] = useState(today);
   const [err, setErr] = useState('');
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr('');
     const res = await fetch('/api/albums', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, date }),
     });
     const d = await res.json().catch(() => ({}));
-    if (res.ok) { setName(''); router.refresh(); } else setErr(d.error || 'Could not create the album.');
+    if (res.ok) { setName(''); setDate(today); router.refresh(); } else setErr(d.error || 'Could not create the album.');
   }
   return (
     <form onSubmit={submit} className="row">
-      <input className="field" style={{ width: 220 }} placeholder="New album name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-      <button className="btn soft" disabled={!name.trim()}>Create album</button>
+      <input className="field" style={{ width: 200 }} placeholder="New album name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} aria-label="Album name" />
+      <input className="field" style={{ width: 160 }} type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Album date" />
+      <button className="btn soft" disabled={!name.trim() || !date}>Create album</button>
       {err && <p className="err">{err}</p>}
     </form>
   );

@@ -11,7 +11,7 @@ export default async function UploadPage() {
   const albums = (await q`SELECT id, name FROM albums ORDER BY name`) as { id: number; name: string }[];
   return (
     <div className="page">
-      <div className="page-head"><div><h1>Upload</h1><p className="muted">Photos go to your Telegram channel at original quality and appear on the timeline by the date they were taken.</p></div></div>
+      <div className="page-head"><div><h1>Upload</h1><p className="muted">Photos go to your Telegram channel at original quality. Pick an album, or leave it empty and sort them later in the Lobby.</p></div></div>
       <Uploader limits={clientLimits()} albums={albums} />
     </div>
   );

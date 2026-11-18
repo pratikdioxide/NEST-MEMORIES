@@ -46,7 +46,6 @@ export default function HomeBento({ quote, admin, hero, albumNames, years, album
           {cur ? (
             <>
               <img key={cur.id} className="hero-img" src={cur.kind === 'photo' ? fullUrl(cur.id) : thumbUrl(cur.id)} alt={cur.caption || title} />
-              <div className="hero-shade" />
               <button className="hero-open" aria-label="Open this memory" onClick={() => setViewer({ items: hero, index: i })} />
             </>
           ) : (
@@ -73,16 +72,16 @@ export default function HomeBento({ quote, admin, hero, albumNames, years, album
           <span className="ttl">Years</span>
           <div className="year-grid">
             {years.length ? years.map((y) => (
-              <Link key={y.y} href={`/timeline?year=${y.y}`} className="chip" title={`${y.n} memories`}>{y.y}</Link>
+              <Link key={y.y} href={`/albums?year=${y.y}`} className="chip" title={`${y.n} ${y.n === 1 ? 'album' : 'albums'}`}>{y.y}</Link>
             )) : <span className="muted" style={{ fontSize: 12 }}>No years yet</span>}
           </div>
         </div>
       </div>
 
       <div className="b-side">
-        <form action="/timeline" className="search-pill">
+        <form action="/albums" className="search-pill">
           <Search size={16} aria-hidden />
-          <input name="q" placeholder="Search memories" aria-label="Search memories" />
+          <input name="q" placeholder="Search albums" aria-label="Search albums" />
         </form>
 
         <div className="stack">

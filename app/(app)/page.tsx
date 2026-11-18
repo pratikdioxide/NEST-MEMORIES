@@ -14,16 +14,19 @@ export default async function Home() {
 
   try {
     const [heroRows, allAlbums, years, albumCards, lobbyCount, lobbyThumbs] = await Promise.all([
-      qp(`SELECT ${MEDIA_COLUMNS} FROM media WHERE status = 'timeline' ORDER BY taken_at DESC, id DESC LIMIT 9`),
+      // slideshow: newest photos that are inside an album
+      qp(`SELECT ${MEDIA_COLUMNS} FROM media WHERE album_id IS NOT NULL ORDER BY taken_at DESC, id DESC LIMIT 9`),
       qp(`SELECT id, name FROM albums`),
-      qp(`SELECT extract(year FROM taken_at)::int AS y, count(*)::int AS n FROM media WHERE status = 'timeline' GROUP BY 1 ORDER BY 1 DESC`),
+      // years that have albums (by album date)
+      qp(`SELECT extract(year FROM event_date)::int AS y, count(*)::int AS n FROM albums GROUP BY 1 ORDER BY 1 DESC`),
       // the 3 albums with the newest uploads, each with its newest photo as the cover
       qp(`SELECT a.id, a.name, count(m.id)::int AS count,
-            (SELECT id FROM media WHERE album_id = a.id AND status = 'timeline' ORDER BY taken_at DESC, id DESC LIMIT 1) AS cover
-          FROM albums a JOIN media m ON m.album_id = a.id AND m.status = 'timeline'
+            (SELECT id FROM media WHERE album_id = a.id ORDER BY taken_at DESC, id DESC LIMIT 1) AS cover
+          FROM albums a JOIN media m ON m.album_id = a.id
           GROUP BY a.id ORDER BY max(m.created_at) DESC LIMIT 3`),
-      admin ? qp(`SELECT count(*)::int AS n FROM media WHERE status = 'lobby'`) : Promise.resolve([]),
-      admin ? qp(`SELECT id FROM media WHERE status = 'lobby' ORDER BY created_at DESC LIMIT 5`) : Promise.resolve([]),
+      // Lobby = photos that are not in any album
+      admin ? qp(`SELECT count(*)::int AS n FROM media WHERE album_id IS NULL`) : Promise.resolve([]),
+      admin ? qp(`SELECT id FROM media WHERE album_id IS NULL ORDER BY created_at DESC LIMIT 5`) : Promise.resolve([]),
     ]);
 
     const albumNames: Record<number, string> = {};
