@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
-import { upload } from '@vercel/blob/client';
+import { upload, uploadPresigned } from '@vercel/blob/client';
 import { Check, UploadCloud } from 'lucide-react';
 
 type Limits = {
@@ -12,6 +12,14 @@ type Job = {
   progress: number; error?: string; preview?: string;
 };
 
+let cachedMode: 'token' | 'presigned' | null = null;
+async function uploadMode() {
+  if (cachedMode) return cachedMode;
+  const d = await fetch('/api/upload/token').then((r) => r.json()).catch(() => null);
+  if (!d?.ok) throw new Error(d?.error || 'Could not check upload permission. Log in with the admin password.');
+  cachedMode = d.mode;
+  return cachedMode!;
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const withTimeout = <T,>(p: Promise<T>, ms: number) =>
   Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
@@ -100,7 +108,9 @@ export default function Uploader({ limits, albums }: { limits: Limits; albums: {
       const meta = await prepare(job.file, job.mime, isVideo);
       patch(job.id, { state: 'up', progress: 0 });
       const safe = job.file.name.replace(/[^\w.\-]/g, '_').slice(-80);
-      const blob = await upload(`uploads/${Date.now()}-${safe}`, job.file, {
+      const mode = await uploadMode();
+      const send = mode === 'presigned' ? uploadPresigned : upload;
+      const blob = await send(`uploads/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safe}`, job.file, {
         access: 'private', handleUploadUrl: '/api/upload/token', contentType: job.mime,
         multipart: job.file.size > 8 * 1048576,
         onUploadProgress: ({ percentage }) => patch(job.id, { progress: Math.round(percentage) }),
@@ -119,7 +129,7 @@ export default function Uploader({ limits, albums }: { limits: Limits; albums: {
       throw new Error('Telegram is very busy. Try again in a few minutes.');
     } catch (e: any) {
       let message: string = e?.message || 'Upload failed.';
-      if (/client token/i.test(message)) {
+      if (/client token|presign|Vercel Blob/i.test(message)) {
         // the upload library hides the real reason, so ask the server what is wrong
         const d = await fetch('/api/upload/token').then((r) => r.json()).catch(() => null);
         message = d?.error || 'Could not get upload permission. Log in with the admin password and check the Blob store.';

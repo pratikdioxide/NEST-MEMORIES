@@ -137,8 +137,8 @@ You can run it again any time; it only creates what is missing.
 
 ### 7. Add the Blob store and environment variables on Vercel
 
-1. In your Vercel project open **Storage, Create, Blob**. Choose **Private** access, and connect it to the project. This adds `BLOB_READ_WRITE_TOKEN` automatically.
-2. Open **Settings, Environment Variables** and add every variable from your `.env.local` (except `BLOB_READ_WRITE_TOKEN`, which is already there).
+1. In your Vercel project open **Storage, Create, Blob**. Choose **Private** access, and connect it to the project. Vercel adds the Blob variables automatically (either `BLOB_READ_WRITE_TOKEN`, or `BLOB_READ_WRITE_TOKEN_STORE_ID` and `BLOB_READ_WRITE_TOKEN_WEBHOOK_PUBLIC_KEY`; the site understands both).
+2. Open **Settings, Environment Variables** and add every variable from your `.env.local` (except the Blob variables, which are already there).
 3. **Redeploy** (Deployments, the three dots, Redeploy) so the new variables apply.
 
 ### 8. Connect Telegram to your site (webhook)
@@ -165,7 +165,7 @@ npm run webhook:info
 npm run dev      # http://localhost:3000
 ```
 
-Uploads need a Blob token and a reachable site. For local tests, copy `BLOB_READ_WRITE_TOKEN` from Vercel into `.env.local`. The Telegram webhook only works on the deployed site.
+Uploads need the Blob variables and a reachable site. For local tests run `vercel link` and `vercel env pull .env.local`, or copy the Blob variables from Vercel into `.env.local`. The Telegram webhook only works on the deployed site.
 
 ---
 
@@ -180,7 +180,7 @@ Uploads need a Blob token and a reachable site. For local tests, copy `BLOB_READ
 | `ADMIN_PASSWORD` | yes | | Can upload, sort the Lobby, edit, delete |
 | `VIEWER_PASSWORD` | yes | | Can only look |
 | `SESSION_SECRET` | yes | | 16+ random characters; signs the login cookie |
-| `BLOB_READ_WRITE_TOKEN` | yes | auto on Vercel | Temporary upload staging |
+| `BLOB_READ_WRITE_TOKEN` or `BLOB_STORE_ID` | yes | auto on Vercel | Temporary upload staging. Newer stores add `BLOB_READ_WRITE_TOKEN_STORE_ID` and `BLOB_READ_WRITE_TOKEN_WEBHOOK_PUBLIC_KEY` instead of a token; both forms work. |
 | `SITE_NAME` | no | `Nest` | Name in the browser tab |
 | `SITE_QUOTE` | no | a short line | Shown on the Home page |
 | `DELETE_FROM_TELEGRAM` | no | `true` | Set `false` to keep the Telegram post when you delete from the site |
@@ -328,7 +328,7 @@ public/nest-bird.svg   the original white bird icon
 | Home shows "Almost ready" | `DATABASE_URL` is missing or the tables do not exist. Run `npm run db:init`. |
 | Login says the passwords are not set | Add `ADMIN_PASSWORD` and `VIEWER_PASSWORD` in Vercel and redeploy. |
 | "Too many tries" at login | Wait for the lockout window, or raise `LOGIN_ATTEMPTS`. |
-| Upload fails at the first step | The Blob store is missing or not connected to the project, or `BLOB_READ_WRITE_TOKEN` is empty. Make sure the store was created with **Private** access. |
+| Upload fails at the first step | The Blob store is missing or not connected to the project, or none of the Blob variables exist. Open `/api/upload/token` as admin to see what is missing, connect the store under Storage, and redeploy. Make sure the store has **Private** access. |
 | Upload says "Telegram did not return the file" | Check the bot is an admin of the channel with **Post messages**, and that `TELEGRAM_CHANNEL_ID` starts with `-100`. |
 | Posts in Telegram never reach the Lobby | Run `npm run webhook:info`. The URL must be your site, with no error. Re-run `webhook:set` after changing the domain or `TELEGRAM_WEBHOOK_SECRET`. |
 | `getUpdates` is empty when finding the channel id | A webhook is already set. Run `https://api.telegram.org/bot<TOKEN>/deleteWebhook`, post a message, read `getUpdates`, then set the webhook again. |
