@@ -118,7 +118,13 @@ export default function Uploader({ limits, albums }: { limits: Limits; albums: {
       }
       throw new Error('Telegram is very busy. Try again in a few minutes.');
     } catch (e: any) {
-      patch(job.id, { state: 'error', error: e?.message || 'Upload failed.' });
+      let message: string = e?.message || 'Upload failed.';
+      if (/client token/i.test(message)) {
+        // the upload library hides the real reason, so ask the server what is wrong
+        const d = await fetch('/api/upload/token').then((r) => r.json()).catch(() => null);
+        message = d?.error || 'Could not get upload permission. Log in with the admin password and check the Blob store.';
+      }
+      patch(job.id, { state: 'error', error: message });
     }
   }
 
