@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getSession } from '@/lib/auth';
 import { qp } from '@/lib/db';
-import { fmtDate } from '@/lib/format';
+import AlbumFolder from '@/components/AlbumFolder';
 import { AlbumCreate } from '@/components/Forms';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +15,7 @@ export default async function Albums({ searchParams }: { searchParams: { year?: 
   const [albums, years] = await Promise.all([
     qp(
       `SELECT a.id, a.name, to_char(a.event_date, 'YYYY-MM-DD') AS date, count(m.id)::int AS count,
-         (SELECT id FROM media WHERE album_id = a.id ORDER BY taken_at DESC, id DESC LIMIT 1) AS cover
+         ARRAY(SELECT id FROM media WHERE album_id = a.id ORDER BY taken_at DESC, id DESC LIMIT 3) AS covers
        FROM albums a LEFT JOIN media m ON m.album_id = a.id
        WHERE ($1::int IS NULL OR extract(year FROM a.event_date) = $1::int)
          AND ($2 = '' OR a.name ILIKE '%' || $2 || '%')
@@ -52,12 +52,12 @@ export default async function Albums({ searchParams }: { searchParams: { year?: 
           {admin ? 'No albums here yet. Create one above, then move photos into it from the Lobby.' : 'No albums here yet.'}
         </div>
       )}
-      <div className="albums">
+      <div className="folders">
         {albums.map((a: any) => (
-          <Link key={a.id} href={`/albums/${a.id}`} className="album">
-            {a.cover && <img src={`/api/file/${a.cover}?kind=thumb`} alt="" loading="lazy" />}
-            <div><b>{a.name}</b><br /><small>{fmtDate(`${a.date}T00:00:00Z`)} · {a.count} {a.count === 1 ? 'photo' : 'photos'}</small></div>
-          </Link>
+          <AlbumFolder
+            key={a.id}
+            a={{ id: a.id, name: a.name, date: a.date, count: a.count, covers: (a.covers || []).map(Number) }}
+          />
         ))}
       </div>
     </div>
