@@ -2,17 +2,12 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Icon from './Icon';
+import UserCircle from './UserCircle';
+import UserMenu from './UserMenu';
 import { useLibrary } from '../core/store';
+import { useSession, signOut } from '../core/session';
 import { useTheme } from '../core/theme';
 import { useUI } from '../core/ui';
-
-const LINKS = [
-  { href: '/', label: 'Home', icon: 'home' },
-  { href: '/photos', label: 'All photos', icon: 'grid' },
-  { href: '/events', label: 'Events', icon: 'sparkle' },
-  { href: '/timeline', label: 'Timeline', icon: 'timeline' },
-  { href: '/lobby', label: 'Lobby', icon: 'lobby' },
-];
 
 function LogoBadge() {
   // The bird only: the SVG is used as a mask so it takes the accent colour (no tile behind it).
@@ -31,9 +26,10 @@ function ThemeSwitch() {
 export default function Nav() {
   const path = usePathname();
   const { openUpload } = useUI();
-  const { profile, lobby } = useLibrary();
+  const { lobby } = useLibrary();
+  const user = useSession();
   const isActive = (href) => (href === '/' ? path === '/' : path.startsWith(href));
-  const initial = (profile?.name || 'P').trim().slice(0, 1).toUpperCase();
+  const eventsActive = isActive('/events') || path.startsWith('/albums');
 
   return (
     <>
@@ -51,7 +47,7 @@ export default function Nav() {
           <Link href="/timeline" className={`sb-item ${isActive('/timeline') ? 'is-active' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}>
             <Icon name="timeline" size={21} /><span>Timeline</span>
           </Link>
-          <Link href="/events" className={`sb-item ${isActive('/events') || path.startsWith('/albums') ? 'is-active' : ''}`} aria-current={isActive('/events') ? 'page' : undefined}>
+          <Link href="/events" className={`sb-item ${eventsActive ? 'is-active' : ''}`} aria-current={isActive('/events') ? 'page' : undefined}>
             <Icon name="sparkle" size={21} /><span>Events</span>
           </Link>
         </nav>
@@ -73,35 +69,34 @@ export default function Nav() {
           <button type="button" className="sb-item sb-add" onClick={() => openUpload({})}>
             <Icon name="plus" size={21} strokeWidth={2.4} /><span>Add memories</span>
           </button>
-          <Link href="/settings" className="sb-me" title="Edit your profile">
-            <span className="avatar sb-avatar">{initial}</span>
-            <span className="sb-name">{profile?.name || 'Pratik'}</span>
+          <Link href="/settings" className="sb-me" title="Account settings">
+            <UserCircle user={user} size="md" />
+            <span className="sb-name">{user.name}</span>
           </Link>
           <ThemeSwitch />
+          <button type="button" className="icon-btn sb-out" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={17} /></button>
         </div>
       </aside>
 
-      {/* Mobile / tablet: top strip + bottom pill */}
+      {/* Mobile / tablet: top strip with the user menu, bottom pill with five slots */}
       <header className="topbar">
         <Link href="/" className="brand" aria-label="Nest home">
           <LogoBadge />
           <span className="brand-name">Nest</span>
         </Link>
         <div className="topbar-right">
-          <ThemeSwitch />
-          <Link href="/settings" className="me" aria-label="Settings"><span className="avatar">{initial}</span></Link>
+          <UserMenu />
         </div>
       </header>
 
       <nav className="pill" aria-label="Main">
         <Link href="/" className={`pill-item ${isActive('/') ? 'is-active' : ''}`}><Icon name="home" size={20} /><span>Home</span></Link>
-        <Link href="/photos" className={`pill-item ${isActive('/photos') ? 'is-active' : ''}`}><Icon name="grid" size={20} /><span>Photos</span></Link>
+        <Link href="/timeline" className={`pill-item ${isActive('/timeline') ? 'is-active' : ''}`}><Icon name="timeline" size={20} /><span>Timeline</span></Link>
         <button type="button" className="pill-item pill-add" onClick={() => openUpload({})} aria-label="Add photos">
           <span className="pill-add-dot"><Icon name="plus" size={22} strokeWidth={2.4} /></span>
         </button>
-        <Link href="/events" className={`pill-item ${isActive('/events') || path.startsWith('/albums') ? 'is-active' : ''}`}><Icon name="sparkle" size={20} /><span>Events</span></Link>
-        <Link href="/timeline" className={`pill-item ${isActive('/timeline') ? 'is-active' : ''}`}><Icon name="timeline" size={20} /><span>Timeline</span></Link>
-        <Link href="/lobby" className={`pill-item ${isActive('/lobby') ? 'is-active' : ''}`}><Icon name="lobby" size={20} /><span>Lobby</span></Link>
+        <Link href="/events" className={`pill-item ${eventsActive ? 'is-active' : ''}`}><Icon name="sparkle" size={20} /><span>Events</span></Link>
+        <Link href="/photos" className={`pill-item ${isActive('/photos') ? 'is-active' : ''}`}><Icon name="grid" size={20} /><span>Photos</span></Link>
       </nav>
     </>
   );

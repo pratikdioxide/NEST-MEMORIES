@@ -1,170 +1,184 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import Dropdown from '../../components/Dropdown';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
-import PhotoImg from '../../components/PhotoImg';
-import MoveDialog from '../../components/MoveDialog';
+import Collage from '../../components/Collage';
+import UserCircle from '../../components/UserCircle';
 import { NestIllustration } from '../../components/Illustrations';
 import { useLibrary } from '../../core/store';
-import { useUI } from '../../core/ui';
-import { fmtDate, plural } from '../../core/utils';
+import { useSession } from '../../core/session';
+import { USERS, USER_LIST, isAdmin, ownerOf } from '../../core/users';
+import { MONTHS, fmtRange, plural, yearOf } from '../../core/utils';
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-export default function LobbyPage() {
-  const { lobby, actions, ready } = useLibrary();
-  const { openViewer, openUpload } = useUI();
-  const [selecting, setSelecting] = useState(false);
-  const [sel, setSel] = useState(new Set());
-  const [mover, setMover] = useState(null); // array of photo ids being filed
-  const [justAdded, setJustAdded] = useState(false);
-  const [view, setView] = useState('all'); // 'all' | 'day'
-  const mounted = useRef(false);
-
-  // Freshly uploaded photos land at the top of the lobby — surface a quick-action bar for them.
+/* true on phones/tablets (same breakpoint as the bottom bar); null until measured. */
+function useNarrow() {
+  const [narrow, setNarrow] = useState(null);
   useEffect(() => {
-    if (!ready) return;
-    if (!mounted.current) { mounted.current = true; return; }
-    setJustAdded(true);
-    const t = setTimeout(() => setJustAdded(false), 9000);
-    return () => clearTimeout(t);
-  }, [lobby.length, ready]);
+    const mq = window.matchMedia('(max-width: 900px)');
+    const update = () => setNarrow(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  return narrow;
+}
 
-  const ids = useMemo(() => lobby.map((p) => p.id), [lobby]);
-  const allOn = lobby.length > 0 && sel.size === lobby.length;
-  const toggle = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const toggleAll = () => setSel(allOn ? new Set() : new Set(ids));
-  const stop = () => { setSelecting(false); setSel(new Set()); };
-  const del = () => { if (sel.size && window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } };
-
-  const fresh = justAdded ? lobby.slice(0, 6) : [];
-
-  const days = useMemo(() => {
-    const map = new Map();
-    lobby.forEach((p, i) => {
-      const k = (p.takenAt || '').slice(0, 10);
-      if (!map.has(k)) map.set(k, []);
-      map.get(k).push({ p, i });
-    });
-    return [...map.entries()].map(([key, items]) => ({ key, items }));
-  }, [lobby]);
-  const toggleDay = (items) => setSel((s) => {
-    const n = new Set(s);
-    const every = items.every(({ p }) => n.has(p.id));
-    items.forEach(({ p }) => (every ? n.delete(p.id) : n.add(p.id)));
-    return n;
-  });
-
-  const tile = (p, i) => {
-    const on = sel.has(p.id);
-    return (
-      <div key={p.id} className={`lobby-tile ${on ? 'is-selected' : ''}`}>
-        <button type="button" className="lobby-hit"
-          onClick={() => (selecting ? toggle(p.id) : openViewer(ids, i, { title: 'Lobby' }))}
-          aria-pressed={selecting ? on : undefined}
-          aria-label={selecting ? `Select photo ${i + 1}` : `Open photo ${i + 1}`}>
-          <PhotoImg photo={p} />
-          <span className="lobby-tile-date">{fmtDate(p.takenAt, false)}</span>
-          {selecting && <span className="tile-check">{on && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
-        </button>
-        {!selecting && (
-          <button type="button" className="lobby-add" onClick={() => setMover([p.id])} aria-label={`Add photo ${i + 1} to an event or random day`} title="Add to an event or random day">
-            <Icon name="folder" size={15} />
-          </button>
-        )}
-      </div>
-    );
-  };
+function TimelineCard({ album, side, index, photos, comments }) {
+  const me = useSession();
+  const owner = USERS[ownerOf(album)];
+  const isEvent = album.type === 'event';
+  const cover = photos.find((p) => p.id === album.cover) || photos[0];
+  const lead = cover ? [cover, ...photos.filter((p) => p.id !== cover.id)] : photos;
+  const href = `/albums/${album.id}`;
 
   return (
-    <div className="lobby">
-      <header className="lobby-head">
+    <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 8) }}>
+      <span className="tl-dot" aria-hidden="true" />
+      <UserCircle user={owner} size="md" className="tl-node" />
+      <div className="tl-head">
+        <UserCircle user={owner} size="md" className="tl-avatar" />
+        <span className="tl-who">
+          <span className="tl-name"><strong>{owner.name}</strong>{owner.id === me?.id && <span className="tl-you">YOU</span>}</span>
+          <small><em className={isEvent ? 'ev' : ''}>{isEvent ? 'Event' : 'Random day'}</em> · {fmtRange(album.date, album.endDate)}</small>
+        </span>
+      </div>
+      <Link href={href} className="tl-title">{album.title}</Link>
+      {album.description && <p className="tl-desc">{album.description}</p>}
+      <Link href={href} className="tl-media" aria-label={`Open ${album.title}`}>
+        {lead.length ? <Collage photos={lead} total={photos.length} /> : <span className="tl-empty">No photos yet</span>}
+      </Link>
+      <div className="tl-actions">
+        <span className="tl-pill"><Icon name="image" size={14} />{plural(photos.length, 'photo')}</span>
+        {comments > 0 && <Link href={`${href}#comments`} className="tl-pill"><Icon name="chat" size={14} />{comments}</Link>}
+        <Link href={href} className="tl-open">Open<Icon name="arrow" size={14} strokeWidth={2.2} /></Link>
+      </div>
+    </article>
+  );
+}
+
+export default function TimelinePage() {
+  const { sorted, byAlbum, commentCount, ready } = useLibrary();
+  const me = useSession();
+  const narrow = useNarrow();
+  const [who, setWho] = useState('all');
+  const admin = isAdmin(me);
+
+  const list = useMemo(() => (who === 'all' ? sorted : sorted.filter((a) => ownerOf(a) === who)), [sorted, who]);
+
+  // year → month → albums, newest first (sorted is already newest first)
+  const years = useMemo(() => {
+    const ys = new Map();
+    for (const a of list) {
+      const y = yearOf(a.date);
+      const m = Number(a.date.slice(5, 7)) - 1;
+      if (!ys.has(y)) ys.set(y, new Map());
+      const ms = ys.get(y);
+      if (!ms.has(m)) ms.set(m, []);
+      ms.get(m).push(a);
+    }
+    return [...ys.entries()].sort((a, b) => b[0] - a[0]).map(([year, ms]) => ({
+      year,
+      count: [...ms.values()].reduce((n, l) => n + l.length, 0),
+      months: [...ms.entries()].sort((a, b) => b[0] - a[0]).map(([month, items]) => ({ month, items })),
+    }));
+  }, [list]);
+
+  // Which year is on screen (keeps the dropdown in step while scrolling)
+  const [activeYear, setActiveYear] = useState(null);
+  useEffect(() => {
+    if (!years.length || narrow === null) return;
+    const els = years.map((y) => document.getElementById(`y${y.year}`)).filter(Boolean);
+    if (!els.length) return;
+    const onScroll = () => {
+      const line = 140;
+      let cur = els[0];
+      for (const el of els) { if (el.getBoundingClientRect().top <= line) cur = el; }
+      setActiveYear(Number(cur.id.slice(1)));
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [years, narrow]);
+
+  const jumpTo = (year) => {
+    setActiveYear(year);
+    document.getElementById(`y${year}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  if (!ready || narrow === null) return <div className="tl" aria-busy="true" />;
+
+  let n = 0;
+  return (
+    <div className="tl">
+      <header className="page-head ap-head" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 18, flexWrap: 'wrap', textAlign: 'left' }}>
         <div>
-          <p className="eyebrow">Waiting room</p>
-          <h1>Lobby</h1>
-          <p>Photos that don’t belong to an event yet. They wait here until you give them a home.</p>
-          <div className="lobby-actions">
-            <button type="button" className="btn btn-primary" onClick={() => openUpload({ dest: 'lobby' })}><Icon name="plus" size={17} strokeWidth={2.3} />Add to lobby</button>
-            <button type="button" className={`btn ${selecting ? 'btn-sun' : 'btn-ghost'}`} disabled={!lobby.length} onClick={() => (selecting ? stop() : setSelecting(true))}>
-              <Icon name={selecting ? 'close' : 'check'} size={17} strokeWidth={2.3} />{selecting ? 'Done selecting' : 'Select'}
-            </button>
-            {selecting && (
-              <button type="button" className="btn btn-ghost" onClick={toggleAll}>
-                <Icon name="check" size={17} strokeWidth={2.3} />{allOn ? 'Clear selection' : 'Select all'}
-              </button>
-            )}
-          </div>
+          <p className="eyebrow">Everything, in order</p>
+          <h1>Timeline</h1>
+          <p>{plural(list.length, 'event and day', 'events and days')}, newest first.</p>
         </div>
+        {admin && (
+          <div className="seg" role="group" aria-label="Whose memories">
+            <button type="button" className={who === 'all' ? 'on' : ''} aria-pressed={who === 'all'} onClick={() => setWho('all')}>Everyone</button>
+            {USER_LIST.map((u) => (
+              <button key={u.id} type="button" className={who === u.id ? 'on' : ''} aria-pressed={who === u.id} onClick={() => setWho(u.id)}>
+                <UserCircle user={u} size="xs" />{u.name}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
-      {fresh.length > 0 && !selecting && (
-        <div className="justbar" role="status">
-          <span className="justbar-label">Just added</span>
-          <div className="justbar-thumbs">
-            {fresh.map((p) => <span key={p.id} className="justbar-thumb"><PhotoImg photo={p} /></span>)}
-          </div>
-          <div className="justbar-actions">
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setMover(fresh.map((p) => p.id))}>
-              <Icon name="folder" size={15} />File these
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => openUpload({ dest: 'lobby' })}><Icon name="plus" size={15} />More</button>
-            <Link href="/events" className="btn btn-quiet btn-sm">Events<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
-          </div>
+      {years.length > 1 && (
+        <div className="tl-jump">
+          <Dropdown
+            label="Jump to year"
+            icon="calendar"
+            value={activeYear ?? years[0].year}
+            onChange={jumpTo}
+            options={years.map((y) => ({ value: y.year, label: String(y.year), hint: y.count }))}
+          />
+          <small>Jump to year</small>
         </div>
       )}
 
-      {lobby.length === 0 ? (
-        <div className="empty-inline"><NestIllustration className="empty-art sm" /><p>The lobby is empty. Everything has a home.</p></div>
+      {years.length === 0 ? (
+        <div className="empty-page"><NestIllustration className="empty-art" /><h1>Nothing on the timeline yet</h1><p>Tap + to add an event or a random day.</p></div>
       ) : (
-        <>
-          <div className="lobby-toolbar">
-            <h2>{plural(lobby.length, 'photo')} waiting<small>Newest arrived {fmtDate(lobby[0].takenAt)}</small></h2>
-            <div className="seg" role="group" aria-label="Arrange photos">
-              <button type="button" className={view === 'all' ? 'on' : ''} aria-pressed={view === 'all'} onClick={() => setView('all')}><Icon name="grid" size={15} />All</button>
-              <button type="button" className={view === 'day' ? 'on' : ''} aria-pressed={view === 'day'} onClick={() => setView('day')}><Icon name="calendar" size={15} />Day wise</button>
-            </div>
-          </div>
-          {view === 'all' ? (
-            <div className="lobby-grid">
-              {lobby.map((p, i) => tile(p, i))}
-            </div>
-          ) : (
-            <div className="lobby-days">
-              {days.map(({ key, items }) => {
-                const allDay = items.every(({ p }) => sel.has(p.id));
-                return (
-                  <section key={key} className="lobby-day">
-                    <header className="lobby-day-head">
-                      <h3>{fmtDate(key)}<small>{DAYS[new Date(key + 'T00:00:00Z').getUTCDay()]}</small></h3>
-                      <span className="lobby-day-count">{items.length}</span>
-                      {selecting && (
-                        <button type="button" className="btn btn-ghost btn-sm lobby-day-sel" onClick={() => toggleDay(items)}>
-                          <Icon name="check" size={14} strokeWidth={2.4} />{allDay ? 'Clear day' : 'Select day'}
-                        </button>
-                      )}
-                    </header>
-                    <div className="lobby-grid">
-                      {items.map(({ p, i }) => tile(p, i))}
-                    </div>
-                  </section>
-                );
-              })}
-            </div>
-          )}
-        </>
-      )}
-
-      {selecting && (
-        <div className="selbar" role="region" aria-label="Selection actions">
-          <span className="selbar-count">{sel.size} selected</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>{allOn ? 'Clear' : 'Select all'}</button>
-          <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Add to…</button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={del}><Icon name="trash" size={15} />Delete</button>
-        </div>
-      )}
-
-      {mover && (
-        <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={() => { stop(); setJustAdded(false); }} />
+        years.map((y) => (
+          <section key={y.year} className={`tl-sec ${narrow ? 'narrow' : ''}`} id={`y${y.year}`}>
+            <div className="tl-badge"><strong>{y.year}</strong><small>{plural(y.count, 'memory', 'memories')}</small></div>
+            {y.months.map(({ month, items }) => {
+              const cards = items.map((a) => ({ a, i: n++ }));
+              const render = ({ a, i }, side) => (
+                <TimelineCard key={a.id} album={a} side={side} index={i} photos={byAlbum.get(a.id) || []} comments={commentCount.get('album:' + a.id) || 0} />
+              );
+              return (
+                <div key={month} className="tl-month">
+                  <div className="tl-mark">
+                    <span className="tl-mark-circle">{MONTHS[month]}</span>
+                    <span className="tl-mark-label">{MONTH_LONG[month]} · {items.length}</span>
+                  </div>
+                  <div className={`tl-cols ${narrow ? 'narrow' : ''}`}>
+                    {narrow ? (
+                      <div className="tl-col r">{cards.map((c) => render(c, 'r'))}</div>
+                    ) : (
+                      <>
+                        <div className="tl-col l">{cards.filter((_, k) => k % 2 === 0).map((c) => render(c, 'l'))}</div>
+                        <div className="tl-col r">
+                          <div className="tl-spacer" aria-hidden="true" />
+                          {cards.filter((_, k) => k % 2 === 1).map((c) => render(c, 'r'))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        ))
       )}
     </div>
   );

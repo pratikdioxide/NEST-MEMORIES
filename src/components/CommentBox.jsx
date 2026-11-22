@@ -1,6 +1,8 @@
 'use client';
 import { useMemo, useState } from 'react';
 import Icon from './Icon';
+import UserCircle from './UserCircle';
+import { userByName } from '../core/users';
 import { useLibrary } from '../core/store';
 import { fmtDate } from '../core/utils';
 
@@ -26,7 +28,7 @@ export default function CommentBox({ targetType, targetId, placeholder = 'Write 
         <ul className="comment-list">
           {list.map((c) => (
             <li key={c.id} className="comment">
-              <span className="avatar" aria-hidden="true">{c.author.slice(0, 1)}</span>
+              {userByName(c.author) ? <UserCircle user={userByName(c.author)} size="md" /> : <span className="avatar" aria-hidden="true">{c.author.slice(0, 1)}</span>}
               <div className="comment-body">
                 <div className="comment-head"><strong>{c.author}</strong><time dateTime={c.at}>{fmtDate(c.at)}</time></div>
                 <p>{c.text}</p>

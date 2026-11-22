@@ -1,7 +1,11 @@
 'use client';
+import { useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { ThemeProvider } from '../core/theme';
 import { StoreProvider } from '../core/store';
+import { SessionProvider } from '../core/session';
 import { UIProvider, useUI } from '../core/ui';
+import { USERS } from '../core/users';
 import Nav from './Nav';
 import Lightbox from './Lightbox';
 import UploadDialog from './UploadDialog';
@@ -16,17 +20,35 @@ function Overlays() {
   );
 }
 
-export default function Shell({ children }) {
+export default function Shell({ userId, children }) {
+  const path = usePathname();
+  const user = USERS[userId] || null;
+  const onLogin = path === '/login';
+
+  // Safety net: the middleware already redirects, this only covers a cookie that expires mid-session.
+  useEffect(() => { if (!user && !onLogin) window.location.replace('/login'); }, [user, onLogin]);
+
+  if (!user || onLogin) {
+    return (
+      <>
+        <div className="bg-pattern" aria-hidden="true" />
+        <main className="page page-auth">{onLogin ? children : null}</main>
+      </>
+    );
+  }
+
   return (
     <ThemeProvider>
-      <StoreProvider>
-        <UIProvider>
-          <div className="bg-pattern" aria-hidden="true" />
-          <Nav />
-          <main className="page">{children}</main>
-          <Overlays />
-        </UIProvider>
-      </StoreProvider>
+      <SessionProvider user={user}>
+        <StoreProvider>
+          <UIProvider>
+            <div className="bg-pattern" aria-hidden="true" />
+            <Nav />
+            <main className="page">{children}</main>
+            <Overlays />
+          </UIProvider>
+        </StoreProvider>
+      </SessionProvider>
     </ThemeProvider>
   );
 }

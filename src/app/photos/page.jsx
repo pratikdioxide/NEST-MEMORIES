@@ -5,6 +5,7 @@ import Icon from '../../components/Icon';
 import PhotoImg from '../../components/PhotoImg';
 import Dropdown from '../../components/Dropdown';
 import { NestIllustration } from '../../components/Illustrations';
+import { OwnerBadge } from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
 import { useUI } from '../../core/ui';
 import { fmtDate, plural, yearOf } from '../../core/utils';
@@ -105,6 +106,7 @@ export default function PhotosPage() {
                       <button key={p.id} type="button" className="ap-cell" onClick={() => openViewer(ids, i, al ? { albumId: al.id } : undefined)}
                         aria-label={`Open ${al ? al.title + ' · ' : ''}${fmtDate(p.takenAt)}`}>
                         <PhotoImg photo={p} />
+                        <OwnerBadge item={p} compact className="ap-owner" />
                         <span className="ap-cell-time">{al ? al.title : 'Lobby'} · {fmtDate(p.takenAt, false)}</span>
                       </button>
                     );
