@@ -1,5 +1,5 @@
 import './globals.css';
-import Shell from '@/components/Shell';
+import Shell from '../components/Shell';
 
 export const metadata = {
   title: { default: 'Nest', template: '%s · Nest' },

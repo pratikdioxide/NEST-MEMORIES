@@ -1,0 +1,99 @@
+'use client';
+import { useState } from 'react';
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import Icon from '../../../components/Icon';
+import PhotoImg from '../../../components/PhotoImg';
+import PhotoGrid from '../../../components/PhotoGrid';
+import CommentBox from '../../../components/CommentBox';
+import EventEditModal from '../../../components/EventEditModal';
+import { NestIllustration } from '../../../components/Illustrations';
+import { useLibrary } from '../../../lib/store';
+import { useUI } from '../../../lib/ui';
+import { fmtDate, fmtRange, plural } from '../../../lib/utils';
+
+export default function AlbumPage() {
+  const { id } = useParams();
+  const router = useRouter();
+  const { albumMap, byAlbum, sorted, ready } = useLibrary();
+  const { openViewer, openUpload } = useUI();
+  const album = albumMap.get(id);
+  const [editing, setEditing] = useState(false);
+
+  if (!album) {
+    return ready ? (
+      <div className="empty-page">
+        <NestIllustration className="empty-art" />
+        <h1>We couldn’t find that album</h1>
+        <p>It may have been removed from Events.</p>
+        <Link href="/events" className="btn btn-primary">Go to events</Link>
+      </div>
+    ) : <div className="empty-page"><p>Loading…</p></div>;
+  }
+
+  const photos = byAlbum.get(id) || [];
+  const cover = photos.find((p) => p.id === album.cover) || photos[0];
+  const i = sorted.findIndex((a) => a.id === id);
+  const newer = i > 0 ? sorted[i - 1] : null;
+  const older = i < sorted.length - 1 ? sorted[i + 1] : null;
+  const ids = photos.map((p) => p.id);
+  const isEvent = album.type === 'event';
+  const isNewest = sorted.length > 0 && sorted[0].id === album.id;
+  return (
+    <div className="album">
+      <div className="album-top">
+        <Link href={isEvent ? '/events' : '/photos'} className="back"><Icon name="left" size={16} strokeWidth={2.4} />{isEvent ? 'Events' : 'All photos'}</Link>
+        <span className={`album-kind ${isEvent ? 'ev' : 'dy'}`}><Icon name={isEvent ? 'sparkle' : 'calendar'} size={13} />{isEvent ? 'Event' : 'Random day'}</span>
+      </div>
+
+      <header className="album-head">
+        <div className="album-info">
+          <>
+              <h1>{album.title}</h1>
+              <div className="album-chips">
+                <span className="chip"><Icon name="calendar" size={13} />{fmtRange(album.date, album.endDate)}</span>
+                <span className="chip"><Icon name="image" size={13} />{plural(photos.length, 'photo')}</span>
+                {isNewest && <span className="chip chip-sun">Latest</span>}
+              </div>
+              {album.description && <p className="album-desc">{album.description}</p>}
+              <div className="album-actions">
+                <button type="button" className="btn btn-primary" disabled={!photos.length} onClick={() => openViewer(ids, 0, { albumId: id })}><Icon name="play" size={14} />Open gallery</button>
+                <button type="button" className="btn btn-ghost" onClick={() => openUpload({ albumId: id })}><Icon name="plus" size={17} strokeWidth={2.3} />Add photos</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setEditing(true)}><Icon name="edit" size={16} />Edit {isEvent ? 'event' : 'day'}</button>
+              </div>
+          </>
+        </div>
+
+        {cover && (
+          <button type="button" className="album-cover" onClick={() => openViewer(ids, photos.indexOf(cover), { albumId: id })} aria-label="Open cover photo">
+            <span className="ph"><PhotoImg photo={cover} full eager /></span>
+            <figcaption><span>{fmtDate(album.date, false)}</span><span>{isEvent ? 'event' : 'day'}</span></figcaption>
+          </button>
+        )}
+      </header>
+
+      <div className="album-section-head">
+        <h2>{isEvent ? 'The event' : 'The day'}</h2>
+        <span style={{ color: 'var(--muted)', fontSize: 13 }}>{photos.length ? `${plural(photos.length, 'photo')} · ${fmtDate(album.date)}` : ''}</span>
+      </div>
+
+      {photos.length ? (
+        <PhotoGrid photos={photos} onOpen={(n) => openViewer(ids, n, { albumId: id })} />
+      ) : (
+        <div className="empty-inline"><NestIllustration className="empty-art sm" /><p>No photos here yet.</p><button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload({ albumId: id })}>Add photos</button></div>
+      )}
+
+      <section className="album-comments card-c" id="comments">
+        <h2>{isEvent ? 'Event comments' : 'Group comments'}</h2>
+        <CommentBox targetType="album" targetId={id} placeholder={`Comment on ${album.title}`} />
+      </section>
+
+      {editing && <EventEditModal album={album} count={photos.length} showKind onClose={() => setEditing(false)} onDeleted={() => router.push('/events')} />}
+
+      <nav className="album-pager" aria-label="Neighbouring albums">
+        {newer ? <Link href={`/albums/${newer.id}`} className="pager-link"><Icon name="left" size={17} strokeWidth={2.4} /><span><small>Newer</small>{newer.title}</span></Link> : <span />}
+        {older ? <Link href={`/albums/${older.id}`} className="pager-link right"><span><small>Older</small>{older.title}</span><Icon name="right" size={17} strokeWidth={2.4} /></Link> : <span />}
+      </nav>
+    </div>
+  );
+}

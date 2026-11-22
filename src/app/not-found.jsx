@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { NestIllustration } from '@/components/Illustrations';
+import { NestIllustration } from '../components/Illustrations';
 
 export default function NotFound() {
   return (
