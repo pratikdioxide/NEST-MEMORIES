@@ -4,9 +4,9 @@ import Link from 'next/link';
 import Icon from '../components/Icon';
 import PhotoImg from '../components/PhotoImg';
 import { NestIllustration } from '../components/Illustrations';
-import { useLibrary } from '../lib/store';
-import { useUI } from '../lib/ui';
-import { fmtDate, fmtRange, plural } from '../lib/utils';
+import { useLibrary } from '../core/store';
+import { useUI } from '../core/ui';
+import { fmtDate, fmtRange, plural } from '../core/utils';
 
 export default function HomePage() {
   const { events, sorted, byAlbum, lobby } = useLibrary();

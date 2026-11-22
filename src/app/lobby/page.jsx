@@ -5,9 +5,9 @@ import Icon from '../../components/Icon';
 import PhotoImg from '../../components/PhotoImg';
 import MoveDialog from '../../components/MoveDialog';
 import { NestIllustration } from '../../components/Illustrations';
-import { useLibrary } from '../../lib/store';
-import { useUI } from '../../lib/ui';
-import { fmtDate, plural } from '../../lib/utils';
+import { useLibrary } from '../../core/store';
+import { useUI } from '../../core/ui';
+import { fmtDate, plural } from '../../core/utils';
 
 export default function LobbyPage() {
   const { lobby, actions, ready } = useLibrary();

@@ -4,8 +4,8 @@ import Link from 'next/link';
 import Icon from '../../components/Icon';
 import EventCard from '../../components/EventCard';
 import { NestIllustration } from '../../components/Illustrations';
-import { useLibrary } from '../../lib/store';
-import { plural, todayISO, yearOf } from '../../lib/utils';
+import { useLibrary } from '../../core/store';
+import { plural, todayISO, yearOf } from '../../core/utils';
 
 function NewEventForm({ onDone }) {
   const { actions } = useLibrary();
