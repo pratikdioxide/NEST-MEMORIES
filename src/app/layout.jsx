@@ -6,7 +6,7 @@ export const metadata = {
   description: 'Pratik’s photo nest: events, a timeline, and a lobby for everything in between.',
   icons: { icon: '/favicon.svg' },
 };
-export const viewport = { themeColor: '#FBF6EF', width: 'device-width', initialScale: 1 };
+export const viewport = { themeColor: '#F1F6F2', width: 'device-width', initialScale: 1 };
 
 const themeScript = `try{var t=localStorage.getItem('nest:theme');document.documentElement.dataset.theme=t==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}`;
 
