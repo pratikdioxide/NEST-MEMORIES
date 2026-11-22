@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
 import Collage from '../../components/Collage';
+import CircleDialog, { CIRCLE_COLORS } from '../../components/CircleDialog';
 import { useLibrary } from '../../core/store';
 import { useUI } from '../../core/ui';
 import { MONTHS, fmtRange, plural } from '../../core/utils';
@@ -118,9 +119,25 @@ function YearSection({ data, narrow, author }) {
 }
 
 export default function TimelinePage() {
-  const { years, profile } = useLibrary();
+  const { years: allYears, profile, circles, actions } = useLibrary();
   const [active, setActive] = useState(null);
   const [narrow, setNarrow] = useState(false);
+  const [circleId, setCircleId] = useState('all');
+  const [dialog, setDialog] = useState(null); // null | { circle? }
+
+  const circle = circles.find((c) => c.id === circleId) || null;
+  useEffect(() => { if (circleId !== 'all' && !circle) setCircleId('all'); }, [circleId, circle]);
+
+  // Only the posts inside the selected circle; "All" shows everything.
+  const years = useMemo(() => {
+    if (!circle) return allYears;
+    const ids = new Set(circle.albumIds);
+    return allYears
+      .map((y) => ({ ...y, events: y.events.filter((a) => ids.has(a.id)), dayAlbums: y.dayAlbums.filter((a) => ids.has(a.id)) }))
+      .filter((y) => y.events.length + y.dayAlbums.length > 0);
+  }, [allYears, circle]);
+  const countOf = (c) => allYears.reduce((n, y) => n + [...y.events, ...y.dayAlbums].filter((a) => c.albumIds.includes(a.id)).length, 0);
+  const totalAll = allYears.reduce((n, y) => n + y.events.length + y.dayAlbums.length, 0);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 760px)');
@@ -140,7 +157,7 @@ export default function TimelinePage() {
     }, { rootMargin: '-45% 0px -45% 0px' });
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [years.length]);
+  }, [years, circleId]);
 
   const name = profile?.name?.trim() || 'Pratik';
   const author = { name, initial: name.slice(0, 1).toUpperCase(), handle: name.toLowerCase().replace(/\s+/g, '') };
@@ -161,8 +178,27 @@ export default function TimelinePage() {
         </div>
       </header>
 
+      <div className="circ-bar" role="tablist" aria-label="Circles">
+        <button type="button" role="tab" aria-selected={circleId === 'all'} className={`circ-chip ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => setCircleId('all')}>
+          <i />All<b>{totalAll}</b>
+        </button>
+        {circles.map((c) => (
+          <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`circ-chip ${circleId === c.id ? 'on' : ''}`} style={{ '--c': CIRCLE_COLORS[c.tint % CIRCLE_COLORS.length] }} onClick={() => setCircleId(c.id)}>
+            <i />{c.name}<b>{countOf(c)}</b>
+          </button>
+        ))}
+        <button type="button" className="circ-chip circ-new" onClick={() => setDialog({})}><Icon name="plus" size={14} strokeWidth={2.6} />New circle</button>
+        {circle && (
+          <span className="circ-manage">
+            <button type="button" className="icon-btn tiny" onClick={() => setDialog({ circle })} aria-label={`Edit ${circle.name}`} title="Edit circle"><Icon name="edit" size={14} /></button>
+            <button type="button" className="icon-btn tiny" onClick={() => { if (window.confirm(`Delete the circle “${circle.name}”? Your photos stay untouched.`)) { actions.deleteCircle(circle.id); setCircleId('all'); } }} aria-label={`Delete ${circle.name}`} title="Delete circle"><Icon name="trash" size={14} /></button>
+          </span>
+        )}
+      </div>
+      {dialog && <CircleDialog circle={dialog.circle} onClose={() => setDialog(null)} onSaved={(id) => setCircleId(id)} />}
+
       <nav className="year-rail" aria-label="Years">{links}</nav>
-      {years.length === 0 && <p className="year-empty">Nothing archived yet.</p>}
+      {years.length === 0 && <p className="year-empty">{circle ? 'Nothing in this circle yet — edit it to add events or days.' : 'Nothing archived yet.'}</p>}
       {years.map((y) => <YearSection key={y.year} data={y} narrow={narrow} author={author} />)}
     </div>
   );

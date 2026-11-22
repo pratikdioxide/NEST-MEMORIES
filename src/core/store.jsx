@@ -9,7 +9,7 @@ const Ctx = createContext(null);
 export const useLibrary = () => useContext(Ctx);
 
 const DEFAULT_PROFILE = { name: 'Pratik', email: 'pratik@nest.app', password: '' };
-const initial = { albums: seed.albums, photos: seed.photos, comments: seed.comments, profile: DEFAULT_PROFILE, ready: false };
+const initial = { albums: seed.albums, photos: seed.photos, comments: seed.comments, circles: seed.circles || [], profile: DEFAULT_PROFILE, ready: false };
 
 function reducer(state, a) {
   switch (a.type) {
@@ -48,6 +48,9 @@ function reducer(state, a) {
       };
     }
     case 'updatePhoto': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) };
+    case 'addCircle': return { ...state, circles: [...state.circles, a.circle] };
+    case 'updateCircle': return { ...state, circles: state.circles.map((c) => (c.id === a.id ? { ...c, ...a.patch } : c)) };
+    case 'deleteCircle': return { ...state, circles: state.circles.filter((c) => c.id !== a.id) };
     case 'addComment': return { ...state, comments: [...state.comments, a.comment] };
     case 'deleteComment': return { ...state, comments: state.comments.filter((c) => c.id !== a.id) };
     default: return state;
@@ -65,7 +68,7 @@ export function StoreProvider({ children }) {
       if (raw) {
         const data = JSON.parse(raw);
         if (Array.isArray(data.albums) && Array.isArray(data.photos) && Array.isArray(data.comments)) {
-          dispatch({ type: 'hydrate', data: { albums: data.albums, photos: data.photos, comments: data.comments, profile: { ...DEFAULT_PROFILE, ...(data.profile || {}) } } });
+          dispatch({ type: 'hydrate', data: { albums: data.albums, photos: data.photos, comments: data.comments, ...(Array.isArray(data.circles) ? { circles: data.circles } : {}), profile: { ...DEFAULT_PROFILE, ...(data.profile || {}) } } });
           return;
         }
       }
@@ -76,9 +79,9 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     if (!state.ready) return;
     try {
-      localStorage.setItem(KEY, JSON.stringify({ albums: state.albums, photos: state.photos, comments: state.comments, profile: state.profile }));
+      localStorage.setItem(KEY, JSON.stringify({ albums: state.albums, photos: state.photos, comments: state.comments, circles: state.circles, profile: state.profile }));
     } catch (e) {}
-  }, [state.albums, state.photos, state.comments, state.profile, state.ready]);
+  }, [state.albums, state.photos, state.comments, state.circles, state.profile, state.ready]);
 
   const derived = useMemo(() => {
     const photoMap = new Map(state.photos.map((p) => [p.id, p]));
@@ -173,6 +176,9 @@ export function StoreProvider({ children }) {
     movePhotos: (ids, albumId) => dispatch({ type: 'movePhotos', ids, albumId }),
     deletePhotos: (ids) => dispatch({ type: 'deletePhotos', ids }),
     updatePhoto: (id, patch) => dispatch({ type: 'updatePhoto', id, patch }),
+    addCircle: (name, albumIds, tint = 0) => { const id = uid('c-'); dispatch({ type: 'addCircle', circle: { id, name, albumIds, tint } }); return id; },
+    updateCircle: (id, patch) => dispatch({ type: 'updateCircle', id, patch }),
+    deleteCircle: (id) => dispatch({ type: 'deleteCircle', id }),
     updateProfile: (patch) => dispatch({ type: 'updateProfile', patch }),
     addComment: (targetType, targetId, text) => dispatch({ type: 'addComment', comment: { id: uid('c'), targetType, targetId, author: ref.current.profile?.name || 'Pratik', text, at: new Date().toISOString() } }),
     deleteComment: (id) => dispatch({ type: 'deleteComment', id }),
