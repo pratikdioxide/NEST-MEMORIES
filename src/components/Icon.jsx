@@ -1,8 +1,8 @@
 const P = {
   home: <path d="M4 11.5 12 4l8 7.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.5H9v5.5H5.5A1.5 1.5 0 0 1 4 19z" />,
-  timeline: (<><path d="M17 4c-5 0-9 2-9 5.5s9 2.5 9 6S11 20 7 20" /><circle cx="17" cy="4" r="1.6" /><circle cx="7" cy="20" r="1.6" /></>),
+  timeline: (<><path d="M12 3v18" strokeDasharray="1.8 3.2" /><rect x="3.5" y="4.5" width="5.8" height="5.2" rx="1.5" /><rect x="14.7" y="14.3" width="5.8" height="5.2" rx="1.5" /><path d="M9.3 7.1H12M12 16.9h2.7" /></>),
   plus: <path d="M12 5v14M5 12h14" />,
-  lobby: (<><rect x="3.2" y="9" width="8" height="8.4" rx="1.8" transform="rotate(-8 7.2 13.2)" /><rect x="11.6" y="6.4" width="9" height="9.4" rx="2" /><path d="M3.5 20.4h17M8 20.4v-2.6M16 20.4v-2.9" /></>),
+  lobby: (<><path d="M3.5 13.5 6 5.9a1.5 1.5 0 0 1 1.4-1h9.2a1.5 1.5 0 0 1 1.4 1l2.5 7.6V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" /><path d="M3.5 13.5h4.2a2.6 2.6 0 0 0 2.6 2.2h3.4a2.6 2.6 0 0 0 2.6-2.2h4.2" /></>),
   settings: (<><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>),
   image: (<><rect x="3" y="4" width="18" height="16" rx="4" /><circle cx="9" cy="10" r="1.6" /><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5" /></>),
   chat: <path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 4v-4A2.5 2.5 0 0 1 5 12.5z" />,
@@ -28,6 +28,9 @@ const P = {
   lock: (<><rect x="5" y="10.5" width="14" height="9.5" rx="3" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></>),
   mail: (<><rect x="3" y="5.5" width="18" height="13" rx="3" /><path d="m4.5 8 6.4 4.7a2 2 0 0 0 2.2 0L19.5 8" /></>),
   user: (<><circle cx="12" cy="8.5" r="3.7" /><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0" /></>),
+  down: <path d="m6 9.5 6 6 6-6" />,
+  share: (<><circle cx="18" cy="5.5" r="2.4" /><circle cx="6" cy="12" r="2.4" /><circle cx="18" cy="18.5" r="2.4" /><path d="m8.1 10.8 7.8-4.1M8.1 13.2l7.8 4.1" /></>),
+  external: <path d="M8 16 16 8M9 8h7v7" />,
   arrow: <path d="M5 12h13M13 6.5 18.5 12 13 17.5" />,
 };
 

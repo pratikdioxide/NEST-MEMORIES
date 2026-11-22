@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/Icon';
 import PhotoImg from '@/components/PhotoImg';
+import Dropdown from '@/components/Dropdown';
 import { NestIllustration } from '@/components/Illustrations';
 import { useLibrary } from '@/lib/store';
 import { useUI } from '@/lib/ui';
@@ -69,19 +70,15 @@ export default function PhotosPage() {
       </header>
 
       <div className="ap-toolbar">
-        <div className="ap-years" role="tablist" aria-label="Year">
-          <button type="button" role="tab" aria-selected={year === 'all'} className={`ap-year ${year === 'all' ? 'on' : ''}`} onClick={() => setYear('all')}>All years</button>
-          {years.map((y) => (
-            <button key={y} type="button" role="tab" aria-selected={year === y} className={`ap-year ${year === y ? 'on' : ''}`} onClick={() => setYear(y)}>{y}</button>
-          ))}
-        </div>
-        <div className="ap-filter">
-          <div className="seg" role="radiogroup" aria-label="Source">
-            {filters.map((f) => (
-              <button key={f.id} type="button" role="radio" aria-checked={source === f.id} className={source === f.id ? 'on' : ''} onClick={() => setSource(f.id)}>{f.label}</button>
-            ))}
-          </div>
-        </div>
+        <Dropdown
+          label="Year"
+          icon="calendar"
+          value={year}
+          onChange={setYear}
+          options={[{ value: 'all', label: 'All years', hint: all.length }, ...years.map((y) => ({ value: y, label: String(y), hint: all.filter((p) => yearOf(p.takenAt) === y).length }))]}
+        />
+        <Dropdown label="Source" icon="layers" value={source} onChange={setSource} options={filters} />
+        <span className="ap-count">{plural(filtered.length, 'photo')}</span>
       </div>
 
       {groups.length === 0 ? (

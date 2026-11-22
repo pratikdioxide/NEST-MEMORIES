@@ -144,6 +144,29 @@ export function StoreProvider({ children }) {
       if (albumId && (!target || !target.cover)) dispatch({ type: 'updateAlbum', id: albumId, patch: { cover: photos[0].id } });
       return { albumId };
     },
+    filePhotos(ids, dest) {
+      const s = ref.current;
+      let albumId = null;
+      if (dest.kind === 'event') albumId = dest.albumId;
+      else if (dest.kind === 'new') {
+        albumId = uid('e-');
+        dispatch({ type: 'addAlbum', album: { id: albumId, type: 'event', title: dest.title || 'Untitled event', date: dest.date, endDate: null, description: '', cover: null, tint: s.albums.length % 5 } });
+      } else if (dest.kind === 'day') {
+        const existing = s.albums.find((x) => x.type === 'day' && x.date === dest.date);
+        if (existing) albumId = existing.id;
+        else {
+          albumId = 'd-' + dest.date;
+          if (s.albums.some((x) => x.id === albumId)) albumId = uid('d-');
+          const wd = WEEKDAYS[new Date(dest.date + 'T00:00:00Z').getUTCDay()];
+          dispatch({ type: 'addAlbum', album: { id: albumId, type: 'day', title: ids.length === 1 ? `${wd} single` : `${wd} snaps`, date: dest.date, endDate: null, description: '', cover: null, tint: s.albums.length % 5 } });
+        }
+      }
+      if (!albumId || !ids.length) return { albumId: null };
+      dispatch({ type: 'movePhotos', ids, albumId });
+      const target = s.albums.find((x) => x.id === albumId);
+      if (!target || !target.cover) dispatch({ type: 'updateAlbum', id: albumId, patch: { cover: ids[0] } });
+      return { albumId };
+    },
     addAlbum: (album) => dispatch({ type: 'addAlbum', album: { id: uid('e-'), type: 'event', endDate: null, description: '', cover: null, tint: ref.current.albums.length % 5, ...album } }),
     updateAlbum: (id, patch) => dispatch({ type: 'updateAlbum', id, patch }),
     deleteAlbum: (id, keepPhotos) => dispatch({ type: 'deleteAlbum', id, keepPhotos }),

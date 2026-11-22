@@ -2,107 +2,101 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Icon from '@/components/Icon';
-import PhotoImg from '@/components/PhotoImg';
-import { NestIllustration } from '@/components/Illustrations';
+import Collage from '@/components/Collage';
 import { useLibrary } from '@/lib/store';
 import { useUI } from '@/lib/ui';
-import { fmtDate, monthOf, plural } from '@/lib/utils';
+import { fmtRange, plural } from '@/lib/utils';
 
-/* A fixed scrapbook rhythm: sizes and tilts repeat so a year always feels composed. */
-const PATTERN = [
-  { span: 7, tilt: -1.2, lift: 0 },
-  { span: 5, tilt: 1.4, lift: 14 },
-  { span: 4, tilt: 1.0, lift: 0 },
-  { span: 8, tilt: -0.8, lift: 10 },
-  { span: 5, tilt: 1.6, lift: 0 },
-  { span: 7, tilt: -1.4, lift: 8 },
-];
-
-function YearSection({ data }) {
-  const { byAlbum, photoMap } = useLibrary();
+/* One "post" on the train line: an event or a random day. */
+function Post({ album, side, index, author }) {
+  const { byAlbum, commentCount } = useLibrary();
   const { openViewer } = useUI();
-  const [showAll, setShowAll] = useState(false);
-  const evs = useMemo(() => [...data.events].sort((a, b) => a.date.localeCompare(b.date)), [data.events]);
-  const dayPhotos = data.dayPhotos;
-  const dayIds = useMemo(() => dayPhotos.map((d) => d.photo.id), [dayPhotos]);
-  const shownDays = showAll ? dayPhotos : dayPhotos.slice(0, 12);
+  const [copied, setCopied] = useState(false);
+  const list = byAlbum.get(album.id) || [];
+  const cover = list.find((p) => p.id === album.cover) || list[0];
+  const lead = cover ? [cover, ...list.filter((p) => p.id !== cover.id)] : list;
+  const ids = list.map((p) => p.id);
+  const isEvent = album.type === 'event';
+  const comments = commentCount.get('album:' + album.id) || 0;
 
-  const months = useMemo(() => [...new Set(evs.map((e) => monthOf(e.date)))], [evs]);
-  const lead = evs.length ? `The year of ${evs.reduce((best, ev) => {
-    const n = (byAlbum.get(ev.id) || []).length;
-    return n > best.n ? { n, title: ev.title } : best;
-  }, { n: -1, title: evs[0].title }).title}` : 'A quiet year, mostly days';
+  const share = async () => {
+    const url = `${window.location.origin}/albums/${album.id}`;
+    try {
+      if (navigator.share) await navigator.share({ title: album.title, url });
+      else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); }
+    } catch (e) {}
+  };
 
   return (
-    <section id={`y${data.year}`} data-year={data.year} className="year">
-      <header className="year-head">
-        <div className="year-title">
-          <p className="eyebrow">Chapter</p>
-          <h2 className="year-num">{String(data.year).slice(0, 2)}<em>{String(data.year).slice(2)}</em></h2>
-        </div>
-        <div className="year-meta">
-          <strong>{lead}</strong>
-          <p>{months.length ? `${months[0]} – ${months[months.length - 1]}` : 'all year long'} · {plural(evs.length, 'event')} · {plural(dayPhotos.length, 'loose photo')}</p>
-        </div>
+    <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 6) }}>
+      <span className="tl-dot" aria-hidden="true" />
+      <header className="tl-head">
+        <span className="avatar">{author.initial}</span>
+        <span className="tl-who">
+          <span className="tl-name"><strong>{author.name}</strong><span className="tl-you">YOU</span></span>
+          <small>@{author.handle} · {fmtRange(album.date, album.endDate)} · <em className={isEvent ? 'ev' : 'dy'}>{isEvent ? 'Event' : 'Random day'}</em></small>
+        </span>
       </header>
 
-      {evs.length ? (
-        <div className="year-grid">
-          {evs.map((ev, i) => {
-            const list = byAlbum.get(ev.id) || [];
-            const cover = photoMap.get(ev.cover) || list[0];
-            const p = PATTERN[i % PATTERN.length];
-            const portrait = cover && cover.h > cover.w;
-            return (
-              <Link key={ev.id} href={`/albums/${ev.id}`} className={`ycard ${portrait ? 'portrait' : ''}`}
-                style={{ '--span': p.span, '--tilt': `${p.tilt}deg`, '--lift': `${p.lift}px`, '--ar': portrait ? '3 / 4' : '4 / 3' }}>
-                <span className="ycard-img">{cover ? <PhotoImg photo={cover} /> : null}</span>
-                <span className="ycard-cap">
-                  <span className="k">
-                    <span className="when">{fmtDate(ev.date, false)}</span>
-                    <span className="name">{ev.title}</span>
-                  </span>
-                  <span className="cnt">{plural(list.length, 'photo')}</span>
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      ) : (
-        <p className="year-empty">No events this year — only quiet days.</p>
-      )}
+      <Link href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>
+      {album.description && <p className="tl-desc">{album.description}</p>}
 
-      {dayPhotos.length > 0 && (
-        <div className="year-days-block">
-          <div className="days-head">
-            <h3>The days in between</h3>
-            <span>{plural(dayPhotos.length, 'photo')} uploaded without an event</span>
-            {dayPhotos.length > 12 && (
-              <button type="button" className="btn btn-quiet btn-sm" style={{ marginLeft: 'auto' }} onClick={() => setShowAll((v) => !v)}>
-                {showAll ? 'Show fewer' : `Show all ${dayPhotos.length}`}
-              </button>
-            )}
+      <div className="tl-media">
+        {lead.length
+          ? <Collage photos={lead} total={list.length} onPick={(i) => openViewer(ids, ids.indexOf(lead[i].id), { albumId: album.id })} />
+          : <span className="tl-empty">No photos yet</span>}
+      </div>
+
+      <footer className="tl-actions">
+        <Link href={`/albums/${album.id}#comments`} className="tl-pill"><Icon name="chat" size={15} />{comments ? plural(comments, 'comment') : 'Add a comment'}</Link>
+        <button type="button" className="tl-pill" onClick={share}><Icon name={copied ? 'check' : 'share'} size={15} />{copied ? 'Link copied' : 'Share'}</button>
+        <Link href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
+      </footer>
+    </article>
+  );
+}
+
+function YearSection({ data, narrow, author }) {
+  const { byAlbum } = useLibrary();
+  const items = useMemo(() => [...data.events, ...data.dayAlbums].sort((a, b) => b.date.localeCompare(a.date)), [data]);
+  const memories = items.reduce((n, a) => n + (byAlbum.get(a.id) || []).length, 0);
+  // Alternate sides; the right column is pushed down by half a card so the two sides interlock.
+  const left = narrow ? [] : items.filter((_, i) => i % 2 === 0);
+  const right = narrow ? items : items.filter((_, i) => i % 2 === 1);
+
+  return (
+    <section id={`y${data.year}`} data-year={data.year} className="tl-sec">
+      <div className="tl-badge">
+        <strong>{data.year}</strong>
+        <small>{plural(memories, 'memory', 'memories')}</small>
+      </div>
+      <div className={`tl-cols ${narrow ? 'narrow' : ''}`}>
+        {!narrow && (
+          <div className="tl-col l">
+            {left.map((a) => <Post key={a.id} album={a} side="l" index={items.indexOf(a)} author={author} />)}
           </div>
-          <div className="days-grid">
-            {shownDays.map(({ photo, album }) => (
-              <button key={photo.id} type="button" className="day-card"
-                onClick={() => openViewer(dayIds, dayIds.indexOf(photo.id), { albumId: album.id })}
-                aria-label={`Open ${album.title} photo from ${fmtDate(photo.takenAt)}`}>
-                <PhotoImg photo={photo} />
-                <span>{fmtDate(photo.takenAt, false)}</span>
-              </button>
-            ))}
-          </div>
+        )}
+        <div className="tl-col r">
+          {!narrow && <div className="tl-spacer" aria-hidden="true" />}
+          {right.map((a) => <Post key={a.id} album={a} side="r" index={items.indexOf(a)} author={author} />)}
         </div>
-      )}
-      {evs.length === 0 && dayPhotos.length === 0 && <p className="year-empty">Nothing archived yet for {data.year}.</p>}
+      </div>
     </section>
   );
 }
 
 export default function TimelinePage() {
-  const { years } = useLibrary();
+  const { years, profile } = useLibrary();
   const [active, setActive] = useState(null);
+  const [narrow, setNarrow] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 760px)');
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
 
   useEffect(() => {
     const els = document.querySelectorAll('[data-year]');
@@ -116,6 +110,9 @@ export default function TimelinePage() {
     return () => io.disconnect();
   }, [years.length]);
 
+  const name = profile?.name?.trim() || 'Pratik';
+  const author = { name, initial: name.slice(0, 1).toUpperCase(), handle: name.toLowerCase().replace(/\s+/g, '') };
+
   const links = years.map((y) => <a key={y.year} href={`#y${y.year}`} className={active === y.year ? 'on' : ''} aria-label={`Jump to ${y.year}`}>{y.year}</a>);
 
   return (
@@ -124,7 +121,7 @@ export default function TimelinePage() {
         <div>
           <p className="eyebrow">The story so far</p>
           <h1>Timeline</h1>
-          <p>A yearbook, one chapter at a time — the events first, then all the days in between.</p>
+          <p>Every event and random day, riding one line — newest first.</p>
         </div>
         <div className="row-wrap" style={{ gap: 8 }}>
           <Link href="/photos" className="btn btn-ghost btn-sm"><Icon name="grid" size={15} />All photos</Link>
@@ -132,13 +129,9 @@ export default function TimelinePage() {
         </div>
       </header>
 
-      <nav className="year-bar" aria-label="Years">{links}</nav>
       <nav className="year-rail" aria-label="Years">{links}</nav>
-      {years.map((y) => <YearSection key={y.year} data={y} />)}
-      <div className="tl-end">
-        <NestIllustration className="tl-end-art" />
-        <p>That’s where the nest began.</p>
-      </div>
+      {years.length === 0 && <p className="year-empty">Nothing archived yet.</p>}
+      {years.map((y) => <YearSection key={y.year} data={y} narrow={narrow} author={author} />)}
     </div>
   );
 }
