@@ -2,9 +2,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { USERS } from './users';
 
-/* Name / email / icon that each person can change. Saved in this browser (same place as the library). */
+/* Name / email / photo that each person can change. Saved in this browser (same place as the library). */
 const KEY = 'nest:profiles:v1';
-export const ICONS = ['🐦', '🌿', '🌸', '🦋', '🌙', '☀️', '🔥', '🎧', '📷', '🧡', '🐱', '🌊'];
 export const initialOf = (name) => (String(name || '').trim().slice(0, 1) || '?').toUpperCase();
 
 function build(over) {
@@ -13,7 +12,7 @@ function build(over) {
     const base = USERS[id];
     const o = (over && over[id]) || {};
     const name = String(o.name || '').trim() || base.name;
-    out[id] = { ...base, name, initial: initialOf(name), email: o.email || '', icon: o.icon || '' };
+    out[id] = { ...base, name, initial: initialOf(name), email: o.email || '', image: o.image || '', icon: '' };
   }
   return out;
 }
@@ -47,4 +46,29 @@ export function ProfilesProvider({ children }) {
   }, []);
   const value = useMemo(() => ({ get, update }), [get, update]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/* Reads an image file, crops it to a centred square and shrinks it to a small JPEG data URL (fits in localStorage). */
+export function resizeImage(file, px = 256) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        const sx = (img.naturalWidth - side) / 2;
+        const sy = (img.naturalHeight - side) / 2;
+        const c = document.createElement('canvas');
+        c.width = c.height = px;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, px, px);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, px, px);
+        resolve(c.toDataURL('image/jpeg', 0.86));
+      } catch (e) { reject(e); }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+    img.src = url;
+  });
 }

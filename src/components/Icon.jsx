@@ -34,7 +34,7 @@ const P = {
   arrow: <path d="M5 12h13M13 6.5 18.5 12 13 17.5" />,
   eye: (<><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>),
   eyeoff: (<><path d="M4 4l16 16" /><path d="M9.9 5.7A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-3.2 3.9M6.3 7.5A15.5 15.5 0 0 0 2.5 12S6 18.5 12 18.5a9.4 9.4 0 0 0 4-.9" /><path d="M10 10a2.8 2.8 0 0 0 4 4" /></>),
-  logout: <path d="M9 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H9M15 8l4 4-4 4M19 12H9.5" />,
+  logout: <path d="M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5M16 16.5l4.5-4.5L16 7.5M20.5 12H9" />,
 };
 
 export default function Icon({ name, size = 22, className = '', strokeWidth = 2 }) {

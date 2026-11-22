@@ -1,24 +1,26 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
 import UserCircle from '../../components/UserCircle';
 import { useTheme } from '../../core/theme';
 import { useSession, signOut } from '../../core/session';
 import { isAdmin, USER_LIST } from '../../core/users';
-import { ICONS, initialOf, useProfiles } from '../../core/profiles';
+import { initialOf, resizeImage, useProfiles } from '../../core/profiles';
 import { useUI } from '../../core/ui';
 
-/* Name, email and icon. Everyone edits their own; the admin can also edit Ashish. Saved in this browser. */
+/* Name, email and photo. Everyone edits their own; the admin can also edit Ashish. Saved in this browser. */
 function AccountCard() {
   const me = useSession();
   const { get, update } = useProfiles();
   const admin = isAdmin(me);
   const [targetId, setTargetId] = useState(me.id);
   const target = get(targetId);
-  const [draft, setDraft] = useState({ name: target.name, email: target.email || '', icon: target.icon || '' });
+  const [draft, setDraft] = useState({ name: target.name, email: target.email || '', image: target.image || '' });
   const [saved, setSaved] = useState(false);
+  const [photoErr, setPhotoErr] = useState('');
+  const fileRef = useRef(null);
 
-  useEffect(() => { setDraft({ name: target.name, email: target.email || '', icon: target.icon || '' }); setSaved(false); }, [targetId, target.name, target.email, target.icon]);
+  useEffect(() => { setDraft({ name: target.name, email: target.email || '', image: target.image || '' }); setSaved(false); }, [targetId, target.name, target.email, target.image]);
   useEffect(() => {
     if (!saved) return;
     const t = setTimeout(() => setSaved(false), 2600);
@@ -27,19 +29,31 @@ function AccountCard() {
 
   const emailOk = !draft.email || /^\S+@\S+\.\S+$/.test(draft.email.trim());
   const valid = draft.name.trim().length > 0 && emailOk;
-  const dirty = draft.name.trim() !== target.name || draft.email.trim() !== (target.email || '') || draft.icon !== (target.icon || '');
+  const dirty = draft.name.trim() !== target.name || draft.email.trim() !== (target.email || '') || draft.image !== (target.image || '');
   const editingOther = targetId !== me.id;
+
+  const pickPhoto = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setPhotoErr('Please choose an image file.'); return; }
+    try {
+      const image = await resizeImage(file, 256);
+      setDraft((d) => ({ ...d, image }));
+      setPhotoErr('');
+    } catch (err) { setPhotoErr('Could not read that image. Try a JPG or PNG.'); }
+  };
 
   const save = (e) => {
     e.preventDefault();
     if (!valid || !dirty) return;
-    update(targetId, { name: draft.name.trim(), email: draft.email.trim(), icon: draft.icon });
+    update(targetId, { name: draft.name.trim(), email: draft.email.trim(), image: draft.image });
     setSaved(true);
   };
 
   return (
     <section className="card-a m-profile m-account2">
-      <span className={`ucircle xl u-${targetId} ${draft.icon ? 'has-icon' : ''}`} aria-hidden="true">{draft.icon || initialOf(draft.name)}</span>
+      <span className={`ucircle xl u-${targetId} ${draft.image ? 'has-image' : ''}`} aria-hidden="true">{draft.image ? <img src={draft.image} alt="" draggable={false} /> : initialOf(draft.name)}</span>
       <form onSubmit={save} style={{ display: 'contents' }}>
         <div className="m-profile-body">
           <div className="m-account2-top">
@@ -66,12 +80,12 @@ function AccountCard() {
           </div>
 
           <div className="lbl" style={{ marginTop: 14 }}>
-            <span className="row-wrap" style={{ gap: 5, color: 'var(--muted)' }}><Icon name="star" size={13} />Icon</span>
-            <div className="icon-pick" role="group" aria-label="Icon">
-              <button type="button" className={!draft.icon ? 'on' : ''} aria-pressed={!draft.icon} onClick={() => setDraft({ ...draft, icon: '' })} title="Use the first letter of the name">{initialOf(draft.name)}</button>
-              {ICONS.map((ic) => (
-                <button key={ic} type="button" className={draft.icon === ic ? 'on' : ''} aria-pressed={draft.icon === ic} onClick={() => setDraft({ ...draft, icon: ic })}>{ic}</button>
-              ))}
+            <span className="row-wrap" style={{ gap: 5, color: 'var(--muted)' }}><Icon name="image" size={13} />Profile photo</span>
+            <div className="photo-pick">
+              <input ref={fileRef} type="file" accept="image/*" onChange={pickPhoto} className="sr-only" tabIndex={-1} aria-hidden="true" />
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => fileRef.current && fileRef.current.click()}><Icon name="upload" size={15} />{draft.image ? 'Change photo' : 'Upload photo'}</button>
+              {draft.image && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setDraft({ ...draft, image: '' }); setPhotoErr(''); }}>Remove</button>}
+              <span className="hint" style={{ margin: 0 }}>{photoErr || (editingOther ? `Photo shown for ${target.name}.` : 'Shown instead of your initial.')}</span>
             </div>
           </div>
 
@@ -160,10 +174,6 @@ function PasswordCard() {
         )}
       </div>
 
-      {enabled === false && (
-        <p className="pw-msg err" role="status">Changing passwords isn’t switched on yet. Add Upstash Redis to this project on Vercel (Storage › Marketplace), redeploy, and this form will work. Steps are in the README.</p>
-      )}
-
       <form onSubmit={submit}>
         <div className={`m-pw-fields ${own ? 'own' : ''}`}>
           {own && field('current', 'Current password', 'current-password')}
@@ -203,7 +213,7 @@ export default function SettingsPage() {
 
         <section className="card-a m-appearance">
           <h2>Appearance</h2>
-          <p className="card-sub">A warm paper light theme, or the dark-room version.</p>
+          <p className="card-sub">A clean light theme, or the dark version.</p>
           <div className="seg" role="radiogroup" aria-label="Theme">
             <button type="button" role="radio" aria-checked={theme === 'light'} className={theme === 'light' ? 'on' : ''} onClick={() => setTheme('light')}><Icon name="sun" size={16} />Light</button>
             <button type="button" role="radio" aria-checked={theme === 'dark'} className={theme === 'dark' ? 'on' : ''} onClick={() => setTheme('dark')}><Icon name="moon" size={16} />Dark</button>

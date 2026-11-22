@@ -45,7 +45,7 @@ export default function HomePage() {
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    const calc = () => setCap(Math.max(2, Math.min(8, Math.floor(el.clientHeight / 68))));
+    const calc = () => setCap(Math.max(1, Math.min(8, Math.floor(el.clientHeight / 68))));
     calc();
     const ro = new ResizeObserver(calc);
     ro.observe(el);

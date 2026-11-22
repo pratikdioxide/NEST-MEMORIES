@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { hash } from '../core/utils';
 
-const FALL = ['#FF7A3D', '#FF8AC4', '#74C7FF', '#C9F04A', '#FFD43B', '#8B6CFF'];
+const FALL = ['#2a2a2a', '#3d3d3d', '#525252', '#666666', '#7a7a7a', '#8f8f8f'];
 
 export default function PhotoImg({ photo, full = false, eager = false, className = '', alt, style }) {
   const [failed, setFailed] = useState(false);

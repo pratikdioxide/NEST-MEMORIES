@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
 import Collage from '../../components/Collage';
@@ -176,6 +176,8 @@ export default function TimelinePage() {
   const [circleId, setCircleId] = useState('all');
   const [dialog, setDialog] = useState(null); // null | { circle? }
   const [manage, setManage] = useState(false);
+  const [circOpen, setCircOpen] = useState(false); // mobile: circles dropdown
+  const circRef = useRef(null);
 
   const circle = circles.find((c) => c.id === circleId) || null;
   const idsOf = useMemo(() => {
@@ -195,6 +197,14 @@ export default function TimelinePage() {
       .filter((y) => y.events.length + y.dayAlbums.length > 0);
   }, [allYears, circle, idsOf]);
   const countOf = (c) => allYears.reduce((n, y) => n + [...y.events, ...y.dayAlbums].filter((a) => (idsOf.get(c.id) || new Set()).has(a.id)).length, 0);
+  useEffect(() => {
+    if (!circOpen) return;
+    const onDown = (e) => { if (!circRef.current?.contains(e.target)) setCircOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setCircOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [circOpen]);
   const totalAll = allYears.reduce((n, y) => n + y.events.length + y.dayAlbums.length, 0);
 
   useEffect(() => {
@@ -254,18 +264,25 @@ export default function TimelinePage() {
       </header>
 
       <div className="tl-body">
-      <div className="circ-side">
-      <div className="circ-bar" role="tablist" aria-label="Circles">
+      <div className="circ-side" ref={circRef}>
+      <div className="circ-mrow">
+        <button type="button" className={`circ-toggle ${circOpen ? 'open' : ''}`} aria-haspopup="listbox" aria-expanded={circOpen} onClick={() => setCircOpen((o) => !o)} style={{ '--c': circle ? CIRCLE_COLORS[circle.tint % CIRCLE_COLORS.length] : 'var(--terra)' }}>
+          <i /><span className="circ-nm">{circle ? circle.name : 'All'}</span><b>{circle ? countOf(circle) : totalAll}</b>
+          <Icon name="down" size={16} strokeWidth={2.4} className="circ-chev" />
+        </button>
+        <button type="button" className="circ-mnew" onClick={() => { setCircOpen(false); setDialog({}); }}><Icon name="plus" size={16} strokeWidth={2.5} />New</button>
+      </div>
+      <div className={`circ-bar ${circOpen ? 'open' : ''}`} role="tablist" aria-label="Circles">
         <div className="circ-head">
           <span>Circles</span>
-          <button type="button" className="icon-btn tiny" onClick={() => setManage(true)} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={14} /></button>
+          <button type="button" className="icon-btn tiny" onClick={() => { setCircOpen(false); setManage(true); }} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={14} /></button>
         </div>
-        <button type="button" role="tab" aria-selected={circleId === 'all'} className={`circ-chip ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => setCircleId('all')}>
-          <i />All<b>{totalAll}</b>
+        <button type="button" role="tab" aria-selected={circleId === 'all'} className={`circ-chip ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => { setCircleId('all'); setCircOpen(false); }}>
+          <i /><span className="circ-nm">All</span><b>{totalAll}</b>
         </button>
         {circles.map((c) => (
-          <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`circ-chip ${circleId === c.id ? 'on' : ''}`} style={{ '--c': CIRCLE_COLORS[c.tint % CIRCLE_COLORS.length] }} onClick={() => setCircleId(c.id)}>
-            {c.builtin ? <span className="circ-av" aria-hidden="true">{c.name.slice(0, 1)}</span> : <i />}{c.name}<b>{countOf(c)}</b>
+          <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`circ-chip ${circleId === c.id ? 'on' : ''}`} style={{ '--c': CIRCLE_COLORS[c.tint % CIRCLE_COLORS.length] }} onClick={() => { setCircleId(c.id); setCircOpen(false); }}>
+            {c.builtin ? <span className="circ-av" aria-hidden="true">{c.name.slice(0, 1)}</span> : <i />}<span className="circ-nm">{c.name}</span><b>{countOf(c)}</b>
           </button>
         ))}
         <button type="button" className="circ-chip circ-new" onClick={() => setDialog({})}><Icon name="plus" size={14} strokeWidth={2.6} />New circle</button>

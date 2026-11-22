@@ -35,17 +35,18 @@ export default function Nav() {
     <>
       {/* Desktop: slim left rail, four evenly spaced boxes */}
       <aside className="sidebar" aria-label="Sidebar">
-        <Link href="/" className="sb-card sb-brand" aria-label="Nest home">
-          <LogoBadge />
-          <span className="brand-name">Nest</span>
-        </Link>
-
-        <div className="sb-card sb-userrow">
-          <Link href="/settings" className="sb-me" title="Account settings">
-            <UserCircle user={user} size="md" />
-            <span className="sb-name">{user.name}</span>
+        <div className="sb-card sb-top">
+          <Link href="/" className="sb-brand" aria-label="Nest home">
+            <LogoBadge />
+            <span className="brand-name">Nest</span>
           </Link>
-          <button type="button" className="icon-btn sb-out" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={17} /></button>
+          <div className="sb-userrow">
+            <Link href="/settings" className="sb-me" title="Account settings">
+              <UserCircle user={user} size="sm" />
+              <span className="sb-name">{user.name}</span>
+            </Link>
+            <button type="button" className="sb-out" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={20} strokeWidth={1.9} /></button>
+          </div>
         </div>
 
         <nav className="sb-card sb-nav" aria-label="Browse">
@@ -78,7 +79,7 @@ export default function Nav() {
             <Icon name="plus" size={21} strokeWidth={2.4} /><span>Add memories</span>
           </button>
           <div className="sb-themerow">
-            <Icon name="moon" size={18} /><span>Dark theme</span>
+            <span>Dark theme</span>
             <ThemeSwitch />
           </div>
         </div>
