@@ -62,6 +62,15 @@ Render's free plan sleeps after 15 minutes without traffic. Add a monitor at upt
 
 Limits to know: Telegram caps a file at 2 GB (4 GB is only for Premium accounts); the free Render disk is temporary, so a very large upload needs that much free temp space while it is being sent; Telegram does not guarantee storage forever, so keep a backup of anything precious.
 
+## Photos and videos posted straight into the channel
+
+Anything you post in the private channel from the Telegram app (photos, videos, or images/videos sent as files) is picked up automatically and shows in the **Lobby** within about a minute (or press **Check Telegram** in the Lobby). For each one the server also makes a small preview from Telegram's own thumbnail and stores it in the channel, like an app upload. From the Lobby you group them with **Add to…** (event or random day).
+
+- Messages posted while the server was asleep are caught up on the next start.
+- A quiet channel costs one Telegram request per minute and **no** database query, so Neon can still sleep.
+- Optional env: `TELEGRAM_SYNC=off` (disable), `TELEGRAM_SYNC_HISTORY=skip` (on the very first run, ignore what is already in the channel), `TELEGRAM_INGEST_OWNER=pratik|ashish` (who owns imported items, default pratik).
+- Deleting an imported item in the app also deletes its message from the channel (same as any photo).
+
 ## Design
 
 A quiet archive rather than a bold poster: warm paper background (`--bg`), soft cream cards with hairline borders, a serif display face (Playfair Display) for headings, a handwritten face (Caveat) for dates and notes, and Figtree for body copy. Accent colour is terracotta. The page pattern is a faint line-art repeat kept at 5% opacity (`public/bg-pattern.svg`).
