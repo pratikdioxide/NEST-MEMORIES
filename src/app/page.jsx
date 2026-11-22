@@ -9,8 +9,8 @@ import { useUI } from '@/lib/ui';
 import { fmtDate, fmtRange, plural } from '@/lib/utils';
 
 export default function HomePage() {
-  const { events, sorted, byAlbum, lobby, years } = useLibrary();
-  const { openViewer, openUpload } = useUI();
+  const { events, sorted, byAlbum, lobby } = useLibrary();
+  const { openViewer } = useUI();
 
   const slides = useMemo(() => {
     const out = [];
@@ -79,18 +79,6 @@ export default function HomePage() {
           )}
         </div>
 
-        <div className="dropbar">
-          <button type="button" className="dropbar-field" onClick={() => openUpload({})}>
-            <Icon name="upload" size={20} />Drop photos here, or pick them from your device
-          </button>
-          <button type="button" className="btn btn-orange dropbar-btn" onClick={() => openUpload({})}>Add photos</button>
-        </div>
-
-        <nav className="year-chips" aria-label="Jump to a year">
-          {years.map((y, i) => (
-            <Link key={y.year} href={`/timeline#y${y.year}`} className={`chip chip-year c${i % 5}`}>{y.year}<small>{plural(y.events.length, 'event')}</small></Link>
-          ))}
-        </nav>
       </div>
 
       <aside className="home-side">

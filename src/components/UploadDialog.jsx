@@ -19,9 +19,13 @@ export default function UploadDialog() {
   const [busy, setBusy] = useState(0);
   const [msg, setMsg] = useState('');
   const [over, setOver] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const requestClose = () => { if (closing) return; setClosing(true); setTimeout(closeUpload, 200); };
+  const closeRef = useRef(null);
+  closeRef.current = requestClose;
 
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && closeUpload();
+    const onKey = (e) => e.key === 'Escape' && closeRef.current();
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -51,8 +55,8 @@ export default function UploadDialog() {
     if (!out.length) { setMsg('None of those files could be read. Try JPG, PNG or WebP.'); return; }
     const dest = kind === 'event' ? { kind, albumId } : kind === 'new' ? { kind, title: title.trim(), date } : kind === 'day' ? { kind, date } : { kind };
     const { albumId: id } = actions.uploadPhotos(out, dest);
-    closeUpload();
     router.push(id ? `/albums/${id}` : '/lobby');
+    requestClose();
   };
 
   const options = [
@@ -63,12 +67,12 @@ export default function UploadDialog() {
   ];
 
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="up-title">
-      <div className="lb-scrim" onClick={closeUpload} />
+    <div className={`modal ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="up-title">
+      <div className="lb-scrim" onClick={requestClose} />
       <div className="modal-card">
         <div className="modal-head">
           <h2 id="up-title">Add photos</h2>
-          <button type="button" className="icon-btn" onClick={closeUpload} aria-label="Close"><Icon name="close" /></button>
+          <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close"><Icon name="close" /></button>
         </div>
 
         <div className="modal-body">
@@ -127,7 +131,7 @@ export default function UploadDialog() {
         </div>
 
         <div className="modal-foot">
-          <button type="button" className="btn btn-ghost" onClick={closeUpload}>Cancel</button>
+          <button type="button" className="btn btn-ghost" onClick={requestClose}>Cancel</button>
           <button type="button" className="btn btn-orange" disabled={!canSubmit} onClick={submit}>
             {busy ? `Processing ${busy} of ${files.length}` : files.length ? `Add ${files.length} ${files.length === 1 ? 'photo' : 'photos'}` : 'Add photos'}
           </button>

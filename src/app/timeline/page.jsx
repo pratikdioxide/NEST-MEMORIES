@@ -2,68 +2,60 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import PhotoImg from '@/components/PhotoImg';
-import { NestIllustration, Portal, Squiggle } from '@/components/Illustrations';
+import { NestIllustration } from '@/components/Illustrations';
 import { useLibrary } from '@/lib/store';
 import { useUI } from '@/lib/ui';
-import { TINTS, fmtRange, monthOf, plural, seeded } from '@/lib/utils';
+import { TINTS, fmtRange, plural, seeded } from '@/lib/utils';
 
-const xAt = (i) => (i % 2 ? 72 : 28);
-
-function trailPath(n) {
-  const pts = [[50, 0]];
-  for (let i = 0; i < n; i++) pts.push([xAt(i), (i + 0.5) * 100]);
-  pts.push([50, n * 100]);
-  let d = `M${pts[0][0]},${pts[0][1]}`;
-  for (let k = 1; k < pts.length; k++) {
-    const [x0, y0] = pts[k - 1];
-    const [x1, y1] = pts[k];
-    const my = (y0 + y1) / 2;
-    d += ` C${x0},${my} ${x1},${my} ${x1},${y1}`;
-  }
-  return d;
+// Lay the events of one year across the width, zig-zagging between 2 (or 3) heights so every event fits on one screen.
+function layout(n) {
+  const levels = n > 8 ? [14, 50, 86] : n > 4 ? [26, 70] : [30, 68];
+  const L = n > 8 ? 3 : 2;
+  const step = n > 1 ? 100 / (n - 1) : 100;
+  const w = n > 1 ? Math.max(8, L * step * 0.9) : 40;
+  const nodes = Array.from({ length: n }, (_, i) => ({ x: n === 1 ? 50 : (i * 100) / (n - 1), y: levels[i % levels.length] }));
+  return { nodes, w, dense: n > 7 };
 }
-const BLOBS = ['38% 62% 55% 45% / 48% 40% 60% 52%', '60% 40% 38% 62% / 55% 55% 45% 45%', '46% 54% 62% 38% / 40% 60% 40% 60%', '55% 45% 45% 55% / 62% 38% 62% 38%'];
 
-function YearSection({ data, depth }) {
+function YearSection({ data, seen }) {
   const { byAlbum, photoMap } = useLibrary();
   const { openViewer } = useUI();
   const n = data.events.length;
-  const scatter = useMemo(() => {
+  const { nodes, w, dense } = useMemo(() => layout(n), [n]);
+  const specks = useMemo(() => {
     const r = seeded(data.year);
-    return data.dayPhotos.slice(0, 16).map(({ photo, album }) => ({
-      photo, album, left: 4 + r() * 88, top: 3 + r() * 92, size: 52 + r() * 40, rot: -14 + r() * 28,
-    }));
+    return data.dayPhotos.slice(0, 14).map(({ photo, album }) => ({ photo, album, left: 3 + r() * 90, top: 14 + r() * 80, size: 36 + r() * 26, rot: -14 + r() * 28 }));
   }, [data]);
+  const path = nodes.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' ');
 
   return (
-    <section id={`y${data.year}`} className="year" data-year={data.year} style={{ '--depth': depth }}>
-      <Portal year={data.year} count={n} />
-      <div className="trail" style={{ '--rows': Math.max(n, 1) }}>
-        <div className="trail-back">
-          {scatter.map(({ photo, album, left, top, size, rot }) => (
-            <button key={photo.id} type="button" className="speck" style={{ left: `${left}%`, top: `${top}%`, width: size, height: size, transform: `rotate(${rot}deg)` }}
-              onClick={() => { const list = byAlbum.get(album.id) || []; openViewer(list.map((p) => p.id), list.findIndex((p) => p.id === photo.id), { albumId: album.id }); }}
-              aria-label={`Open a photo from ${album.title}`}>
-              <PhotoImg photo={photo} />
-            </button>
-          ))}
-        </div>
-        <svg className="trail-line" viewBox={`0 0 100 ${Math.max(n, 1) * 100}`} preserveAspectRatio="none" aria-hidden="true">
-          <path d={trailPath(n)} />
-        </svg>
+    <section id={`y${data.year}`} data-year={data.year} className={`year ${seen ? 'seen' : ''}`}>
+      <div className="trail-back">
+        {specks.map(({ photo, album, left, top, size, rot }) => (
+          <button key={photo.id} type="button" className="speck" style={{ left: `${left}%`, top: `${top}%`, width: size, height: size, transform: `rotate(${rot}deg)` }}
+            onClick={() => { const list = byAlbum.get(album.id) || []; openViewer(list.map((p) => p.id), list.findIndex((p) => p.id === photo.id), { albumId: album.id }); }}
+            aria-label={`Open a photo from ${album.title}`}>
+            <PhotoImg photo={photo} />
+          </button>
+        ))}
+      </div>
+
+      <div className="year-tag"><strong>{data.year}</strong><small>{plural(n, 'event')}</small></div>
+
+      <div className="year-stage" style={{ '--w': `${w}%` }}>
+        {n > 1 && (
+          <svg className="trail-line" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d={path} /></svg>
+        )}
         {data.events.map((ev, i) => {
           const list = byAlbum.get(ev.id) || [];
           const cover = photoMap.get(ev.cover) || list[0];
-          const top = ((i + 0.5) / n) * 100;
           return (
-            <div key={ev.id}>
-              <span className="month" style={{ left: `${100 - xAt(i)}%`, top: `${top}%` }}>{monthOf(ev.date)}</span>
-              <Link href={`/albums/${ev.id}`} className="node" style={{ left: `${xAt(i)}%`, top: `${top}%`, '--c': TINTS[ev.tint % 5], '--blob': BLOBS[i % 4] }}>
-                <span className="node-photo">{cover && <PhotoImg photo={cover} />}</span>
-                <span className="node-title">{ev.title}</span>
-                <span className="node-meta">{fmtRange(ev.date, ev.endDate)} · {plural(list.length, 'photo')}</span>
-              </Link>
-            </div>
+            <Link key={ev.id} href={`/albums/${ev.id}`} className={`node ${dense ? 'dense' : ''} nr${i % 4}`}
+              style={{ left: `${nodes[i].x}%`, top: `${nodes[i].y}%`, '--c': TINTS[ev.tint % 5], '--i': i }}>
+              <span className="node-photo">{cover && <PhotoImg photo={cover} />}</span>
+              <span className="node-title">{ev.title}</span>
+              {!dense && <span className="node-meta">{fmtRange(ev.date, ev.endDate)}</span>}
+            </Link>
           );
         })}
         {n === 0 && <p className="trail-empty">No events this year yet.</p>}
@@ -75,33 +67,32 @@ function YearSection({ data, depth }) {
 export default function TimelinePage() {
   const { years } = useLibrary();
   const [active, setActive] = useState(null);
+  const [seen, setSeen] = useState(() => new Set());
 
   useEffect(() => {
     const els = document.querySelectorAll('[data-year]');
     if (!els.length) return;
     const io = new IntersectionObserver((entries) => {
-      entries.forEach((e) => { if (e.isIntersecting) setActive(Number(e.target.dataset.year)); });
-    }, { rootMargin: '-35% 0px -55% 0px' });
+      entries.forEach((e) => {
+        if (e.isIntersecting && e.intersectionRatio >= 0.35) {
+          const y = Number(e.target.dataset.year);
+          setActive(y);
+          setSeen((s) => (s.has(y) ? s : new Set(s).add(y)));
+        }
+      });
+    }, { threshold: [0.35, 0.6] });
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, [years.length]);
 
+  const links = years.map((y) => <a key={y.year} href={`#y${y.year}`} className={active === y.year ? 'on' : ''} aria-label={`Jump to ${y.year}`}>{y.year}</a>);
+
   return (
     <div className="tl">
-      <header className="page-head">
-        <h1>Timeline</h1>
-        <p>Newest year on top. Keep scrolling to travel further back.</p>
-        <Squiggle className="squiggle" />
-      </header>
-
-      <nav className="year-bar" aria-label="Years">
-        {years.map((y) => (
-          <a key={y.year} href={`#y${y.year}`} className={active === y.year ? 'on' : ''}>{y.year}</a>
-        ))}
-      </nav>
-
-      {years.map((y, i) => <YearSection key={y.year} data={y} depth={years.length > 1 ? i / (years.length - 1) : 0} />)}
-
+      <h1 className="sr-only">Timeline</h1>
+      <nav className="year-bar" aria-label="Years">{links}</nav>
+      <nav className="year-rail" aria-label="Years">{links}</nav>
+      {years.map((y) => <YearSection key={y.year} data={y} seen={seen.has(y.year)} />)}
       <div className="tl-end">
         <NestIllustration className="tl-end-art" />
         <p>That’s where the nest began.</p>

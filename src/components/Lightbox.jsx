@@ -12,6 +12,8 @@ export default function Lightbox() {
   const { viewer, closeViewer, setViewerIndex } = useUI();
   const { photoMap, albumMap, commentCount, actions } = useLibrary();
   const [tab, setTab] = useState('photo');
+  const [closing, setClosing] = useState(false);
+  const requestClose = () => { if (closing) return; setClosing(true); setTimeout(closeViewer, 200); };
   const railRef = useRef(null);
 
   const photos = useMemo(() => (viewer ? viewer.ids.map((id) => photoMap.get(id)).filter(Boolean) : []), [viewer, photoMap]);
@@ -29,7 +31,7 @@ export default function Lightbox() {
   useEffect(() => {
     const onKey = (e) => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') { if (e.key === 'Escape') e.target.blur(); return; }
-      if (e.key === 'Escape') closeViewer();
+      if (e.key === 'Escape') requestClose();
       if (e.key === 'ArrowRight') go(1);
       if (e.key === 'ArrowLeft') go(-1);
     };
@@ -46,8 +48,8 @@ export default function Lightbox() {
   const ac = album ? commentCount.get('album:' + album.id) || 0 : 0;
 
   return (
-    <div className="lb" role="dialog" aria-modal="true" aria-label="Photo viewer">
-      <div className="lb-scrim" onClick={closeViewer} />
+    <div className={`lb ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-label="Photo viewer">
+      <div className="lb-scrim" onClick={requestClose} />
       <div className="lb-card">
         <div className="lb-main">
           <div className="lb-bar">
@@ -55,7 +57,7 @@ export default function Lightbox() {
               <strong>{album ? album.title : viewer.title || 'Lobby'}</strong>
               <span>{index + 1} of {photos.length}</span>
             </div>
-            <button type="button" className="icon-btn" onClick={closeViewer} aria-label="Close viewer"><Icon name="close" /></button>
+            <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close viewer"><Icon name="close" /></button>
           </div>
           <div className="lb-stage">
             <button type="button" className="lb-nav lb-prev" onClick={() => go(-1)} aria-label="Previous photo"><Icon name="left" size={26} strokeWidth={2.6} /></button>
