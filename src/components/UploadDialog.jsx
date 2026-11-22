@@ -39,6 +39,24 @@ export default function UploadDialog() {
     setMsg('');
     setFiles((cur) => [...cur, ...imgs.map((file, i) => ({ id: Date.now() + '-' + i, file, url: URL.createObjectURL(file) }))].slice(0, 60));
   };
+  const addRef = useRef(null);
+  addRef.current = addFiles;
+
+  // Ctrl/Cmd+V anywhere while the dialog is open: paste copied images or screenshots.
+  useEffect(() => {
+    const onPaste = (e) => {
+      const t = e.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !(e.clipboardData?.files?.length)) return;
+      const items = [...(e.clipboardData?.items || [])];
+      const pics = items.filter((it) => it.kind === 'file' && it.type.startsWith('image/')).map((it) => it.getAsFile()).filter(Boolean);
+      if (!pics.length) return;
+      e.preventDefault();
+      addRef.current(pics);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
+
   const remove = (id) => setFiles((cur) => cur.filter((f) => { if (f.id === id) URL.revokeObjectURL(f.url); return f.id !== id; }));
 
   const canSubmit = files.length > 0 && !busy && (kind !== 'event' || albumId) && (kind !== 'new' || title.trim()) && (kind === 'lobby' || date);
@@ -69,19 +87,19 @@ export default function UploadDialog() {
   return (
     <div className={`modal ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="up-title">
       <div className="lb-scrim" onClick={requestClose} />
-      <div className="modal-card">
+      <div className={`modal-card ${over ? 'drag-over' : ''}`}
+        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }}
+        onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files); }}>
         <div className="modal-head">
           <h2 id="up-title">Add photos</h2>
           <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close"><Icon name="close" /></button>
         </div>
 
         <div className="modal-body">
-          <div className={`drop ${over ? 'over' : ''}`}
-            onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files); }}>
+          <div className={`drop ${over ? 'over' : ''}`}>
             <Icon name="upload" size={30} />
-            <p><strong>Drop photos here</strong> or</p>
+            <p><strong>Drag &amp; drop photos here</strong>, paste with <kbd>Ctrl</kbd> + <kbd>V</kbd>, or</p>
             <button type="button" className="btn btn-sky btn-sm" onClick={() => input.current?.click()}>Pick from device</button>
             <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           </div>

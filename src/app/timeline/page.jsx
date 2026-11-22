@@ -30,11 +30,12 @@ function Post({ album, side, index, author }) {
   return (
     <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 6) }}>
       <span className="tl-dot" aria-hidden="true" />
+      <span className={`tl-kind ${isEvent ? 'ev' : 'dy'}`}><Icon name={isEvent ? 'sparkle' : 'calendar'} size={12} strokeWidth={2.4} />{isEvent ? 'Event' : 'Random'}</span>
       <header className="tl-head">
         <span className="avatar">{author.initial}</span>
         <span className="tl-who">
           <span className="tl-name"><strong>{author.name}</strong><span className="tl-you">YOU</span></span>
-          <small>@{author.handle} · {fmtRange(album.date, album.endDate)} · <em className={isEvent ? 'ev' : 'dy'}>{isEvent ? 'Event' : 'Random day'}</em></small>
+          <small>@{author.handle} · {fmtRange(album.date, album.endDate)}</small>
         </span>
       </header>
 
@@ -68,8 +69,11 @@ function MonthGroup({ month, items, narrow, author }) {
   return (
     <div className="tl-month" id={`m-${month.key}`}>
       <div className="tl-mark" title={MONTH_LONG[month.m]}>
-        <span className="tl-mark-circle">{MONTHS[month.m]}</span>
-        <span className="tl-mark-label">{plural(memories, 'memory', 'memories')}</span>
+        <span className="tl-mark-pill">
+          <i className="tl-mark-dot" aria-hidden="true" />
+          <b>{MONTH_LONG[month.m]}</b>
+          <em>{memories}</em>
+        </span>
       </div>
       <div className={`tl-cols ${narrow ? 'narrow' : ''}`}>
         {!narrow && (
