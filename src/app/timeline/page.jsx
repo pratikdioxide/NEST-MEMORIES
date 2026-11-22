@@ -5,8 +5,12 @@ import Icon from '../../components/Icon';
 import Collage from '../../components/Collage';
 import CircleDialog, { CIRCLE_COLORS } from '../../components/CircleDialog';
 import Dropdown from '../../components/Dropdown';
+import UserCircle from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
 import { useUI } from '../../core/ui';
+import { useSession } from '../../core/session';
+import { useProfiles } from '../../core/profiles';
+import { ownerOf } from '../../core/users';
 import { MONTHS, fmtRange, plural } from '../../core/utils';
 
 /* One "post" on the train line: an event or a random day. */
@@ -35,9 +39,9 @@ function Post({ album, side, index, authorFor }) {
       <span className="tl-dot" aria-hidden="true" />
       <span className={`tl-kind ${isEvent ? 'ev' : 'dy'}`}><Icon name={isEvent ? 'sparkle' : 'calendar'} size={12} strokeWidth={2.4} />{isEvent ? 'Event' : 'Random'}</span>
       <header className="tl-head">
-        <span className={`avatar ${author.other ? 'avatar-ashish' : ''}`}>{author.initial}</span>
+        <UserCircle user={author.id} size="md" />
         <span className="tl-who">
-          <span className="tl-name"><strong>{author.name}</strong>{!author.other && <span className="tl-you">YOU</span>}</span>
+          <span className="tl-name"><strong>{author.name}</strong>{author.you && <span className="tl-you">YOU</span>}</span>
           <small>@{author.handle} · {fmtRange(album.date, album.endDate)}</small>
         </span>
       </header>
@@ -164,7 +168,9 @@ function ManageCircles({ circles, countOf, onEdit, onNew, onDelete, onClose }) {
 }
 
 export default function TimelinePage() {
-  const { years: allYears, profile, circles, actions } = useLibrary();
+  const { years: allYears, albums, circles, actions } = useLibrary();
+  const session = useSession();
+  const { get } = useProfiles();
   const [active, setActive] = useState(null);
   const [narrow, setNarrow] = useState(false);
   const [circleId, setCircleId] = useState('all');
@@ -172,17 +178,23 @@ export default function TimelinePage() {
   const [manage, setManage] = useState(false);
 
   const circle = circles.find((c) => c.id === circleId) || null;
+  const idsOf = useMemo(() => {
+    const mine = albums.filter((a) => ownerOf(a) === 'ashish').map((a) => a.id);
+    const m = new Map();
+    for (const c of circles) m.set(c.id, new Set(c.builtin ? [...c.albumIds, ...mine] : c.albumIds));
+    return m;
+  }, [circles, albums]);
   useEffect(() => { if (circleId !== 'all' && !circle) setCircleId('all'); }, [circleId, circle]);
 
   // Only the posts inside the selected circle; "All" shows everything.
   const years = useMemo(() => {
     if (!circle) return allYears;
-    const ids = new Set(circle.albumIds);
+    const ids = idsOf.get(circle.id) || new Set();
     return allYears
       .map((y) => ({ ...y, events: y.events.filter((a) => ids.has(a.id)), dayAlbums: y.dayAlbums.filter((a) => ids.has(a.id)) }))
       .filter((y) => y.events.length + y.dayAlbums.length > 0);
-  }, [allYears, circle]);
-  const countOf = (c) => allYears.reduce((n, y) => n + [...y.events, ...y.dayAlbums].filter((a) => c.albumIds.includes(a.id)).length, 0);
+  }, [allYears, circle, idsOf]);
+  const countOf = (c) => allYears.reduce((n, y) => n + [...y.events, ...y.dayAlbums].filter((a) => (idsOf.get(c.id) || new Set()).has(a.id)).length, 0);
   const totalAll = allYears.reduce((n, y) => n + y.events.length + y.dayAlbums.length, 0);
 
   useEffect(() => {
@@ -205,11 +217,11 @@ export default function TimelinePage() {
     return () => io.disconnect();
   }, [years, circleId]);
 
-  const name = profile?.name?.trim() || 'Pratik';
-  const me = { name, initial: name.slice(0, 1).toUpperCase(), handle: name.toLowerCase().replace(/\s+/g, '') };
-  const ashish = { name: 'Ashish', initial: 'A', handle: 'ashish', other: true };
-  const ashishIds = useMemo(() => new Set((circles.find((c) => c.id === 'c-ashish') || {}).albumIds || []), [circles]);
-  const authorFor = (album) => (ashishIds.has(album.id) ? ashish : me);
+  const authorFor = (album) => {
+    const id = ownerOf(album);
+    const u = get(id);
+    return { id, name: u.name, handle: u.name.toLowerCase().replace(/\s+/g, ''), you: id === session?.id };
+  };
 
   const jumpTo = (year) => {
     setActive(year);
@@ -237,7 +249,6 @@ export default function TimelinePage() {
               options={years.map((y) => ({ value: y.year, label: String(y.year), hint: [...y.events, ...y.dayAlbums].length }))}
             />
           )}
-          <Link href="/photos" className="btn btn-ghost btn-sm"><Icon name="grid" size={15} />All photos</Link>
           <Link href="/events" className="btn btn-primary btn-sm">Events<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
         </div>
       </header>

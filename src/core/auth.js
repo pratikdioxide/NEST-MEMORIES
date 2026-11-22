@@ -1,5 +1,6 @@
 /* Session + password helpers. Web Crypto only, so this runs in middleware (edge) and in route handlers (node). */
 import { USERS } from './users';
+import { getStoredHash, verifyHash } from './passwords';
 
 export const COOKIE = 'nest_session';
 export const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
@@ -57,6 +58,14 @@ export async function readSession(token) {
 
 /* Constant-time comparison: compare keyed hashes of both values instead of the raw strings. */
 export async function checkPassword(userId, attempt) {
+  // A password changed from Settings wins over the one in the environment variables.
+  // If it is stored but can't be read right now, refuse the login rather than fall back to the old password.
+  try {
+    const stored = await getStoredHash(userId);
+    if (stored) return await verifyHash(stored, attempt);
+  } catch (e) {
+    return false;
+  }
   const key = await hmacKey();
   const real = passwordFor(userId);
   if (!key || !real || typeof attempt !== 'string') return false;

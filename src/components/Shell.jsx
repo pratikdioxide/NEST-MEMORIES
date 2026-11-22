@@ -4,11 +4,18 @@ import { usePathname } from 'next/navigation';
 import { ThemeProvider } from '../core/theme';
 import { StoreProvider } from '../core/store';
 import { SessionProvider } from '../core/session';
+import { ProfilesProvider, useProfiles } from '../core/profiles';
 import { UIProvider, useUI } from '../core/ui';
 import { USERS } from '../core/users';
 import Nav from './Nav';
 import Lightbox from './Lightbox';
 import UploadDialog from './UploadDialog';
+
+/* The signed-in user, with any name / email / icon they have changed. */
+function LiveSession({ userId, children }) {
+  const { get } = useProfiles();
+  return <SessionProvider user={get(userId)}>{children}</SessionProvider>;
+}
 
 function Overlays() {
   const { viewer, upload } = useUI();
@@ -39,16 +46,18 @@ export default function Shell({ userId, children }) {
 
   return (
     <ThemeProvider>
-      <SessionProvider user={user}>
-        <StoreProvider>
-          <UIProvider>
-            <div className="bg-pattern" aria-hidden="true" />
-            <Nav />
-            <main className="page">{children}</main>
-            <Overlays />
-          </UIProvider>
-        </StoreProvider>
-      </SessionProvider>
+      <ProfilesProvider>
+        <LiveSession userId={userId}>
+          <StoreProvider>
+            <UIProvider>
+              <div className="bg-pattern" aria-hidden="true" />
+              <Nav />
+              <main className="page">{children}</main>
+              <Overlays />
+            </UIProvider>
+          </StoreProvider>
+        </LiveSession>
+      </ProfilesProvider>
     </ThemeProvider>
   );
 }

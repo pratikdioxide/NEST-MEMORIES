@@ -3,11 +3,13 @@ import { useMemo, useState } from 'react';
 import Icon from './Icon';
 import UserCircle from './UserCircle';
 import { userByName } from '../core/users';
+import { useProfiles } from '../core/profiles';
 import { useLibrary } from '../core/store';
 import { fmtDate } from '../core/utils';
 
 export default function CommentBox({ targetType, targetId, placeholder = 'Write a comment' }) {
   const { comments, actions } = useLibrary();
+  const { get } = useProfiles();
   const [text, setText] = useState('');
   const list = useMemo(
     () => comments.filter((c) => c.targetType === targetType && c.targetId === targetId).sort((a, b) => a.at.localeCompare(b.at)),
@@ -26,16 +28,20 @@ export default function CommentBox({ targetType, targetId, placeholder = 'Write 
         <p className="comments-empty">No comments yet. Say something about this {targetType === 'album' ? 'event' : 'photo'}.</p>
       ) : (
         <ul className="comment-list">
-          {list.map((c) => (
+          {list.map((c) => {
+            const who = get(c.authorId) || userByName(c.author);
+            const shown = who ? get(who.id).name : c.author;
+            return (
             <li key={c.id} className="comment">
-              {userByName(c.author) ? <UserCircle user={userByName(c.author)} size="md" /> : <span className="avatar" aria-hidden="true">{c.author.slice(0, 1)}</span>}
+              {who ? <UserCircle user={who.id} size="md" /> : <span className="avatar" aria-hidden="true">{c.author.slice(0, 1)}</span>}
               <div className="comment-body">
-                <div className="comment-head"><strong>{c.author}</strong><time dateTime={c.at}>{fmtDate(c.at)}</time></div>
+                <div className="comment-head"><strong>{shown}</strong><time dateTime={c.at}>{fmtDate(c.at)}</time></div>
                 <p>{c.text}</p>
               </div>
               <button type="button" className="icon-btn tiny" onClick={() => actions.deleteComment(c.id)} aria-label="Delete comment"><Icon name="close" size={14} /></button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       <form className="comment-form" onSubmit={submit}>

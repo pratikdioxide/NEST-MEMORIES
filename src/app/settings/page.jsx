@@ -1,43 +1,190 @@
 'use client';
-import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import Icon from '../../components/Icon';
 import UserCircle from '../../components/UserCircle';
-import { useLibrary } from '../../core/store';
 import { useTheme } from '../../core/theme';
 import { useSession, signOut } from '../../core/session';
-import { isAdmin } from '../../core/users';
+import { isAdmin, USER_LIST } from '../../core/users';
+import { ICONS, initialOf, useProfiles } from '../../core/profiles';
 import { useUI } from '../../core/ui';
-import { plural } from '../../core/utils';
 
+/* Name, email and icon. Everyone edits their own; the admin can also edit Ashish. Saved in this browser. */
 function AccountCard() {
-  const user = useSession();
+  const me = useSession();
+  const { get, update } = useProfiles();
+  const admin = isAdmin(me);
+  const [targetId, setTargetId] = useState(me.id);
+  const target = get(targetId);
+  const [draft, setDraft] = useState({ name: target.name, email: target.email || '', icon: target.icon || '' });
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => { setDraft({ name: target.name, email: target.email || '', icon: target.icon || '' }); setSaved(false); }, [targetId, target.name, target.email, target.icon]);
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setSaved(false), 2600);
+    return () => clearTimeout(t);
+  }, [saved]);
+
+  const emailOk = !draft.email || /^\S+@\S+\.\S+$/.test(draft.email.trim());
+  const valid = draft.name.trim().length > 0 && emailOk;
+  const dirty = draft.name.trim() !== target.name || draft.email.trim() !== (target.email || '') || draft.icon !== (target.icon || '');
+  const editingOther = targetId !== me.id;
+
+  const save = (e) => {
+    e.preventDefault();
+    if (!valid || !dirty) return;
+    update(targetId, { name: draft.name.trim(), email: draft.email.trim(), icon: draft.icon });
+    setSaved(true);
+  };
+
   return (
-    <section className="card-a m-account">
-      <UserCircle user={user} size="xl" />
-      <div className="m-account-text">
-        <h2>{user.name}</h2>
-        <p className="card-sub">{user.role === 'admin' ? 'Admin · you can see everything in the nest.' : 'Member · you see what you add.'}</p>
-        <p className="hint" style={{ marginTop: 6 }}>Passwords are set on the server, so they can’t be changed from here.</p>
+    <section className="card-a m-profile m-account2">
+      <span className={`ucircle xl u-${targetId} ${draft.icon ? 'has-icon' : ''}`} aria-hidden="true">{draft.icon || initialOf(draft.name)}</span>
+      <form onSubmit={save} style={{ display: 'contents' }}>
+        <div className="m-profile-body">
+          <div className="m-account2-top">
+            <div>
+              <h2>{editingOther ? `${target.name}’s profile` : 'Your profile'}</h2>
+              <p className="card-sub" style={{ marginBottom: 0 }}>{target.role === 'admin' ? 'Admin · you can see everything in the nest.' : 'Member · sees what they add.'}</p>
+            </div>
+            {admin && (
+              <div className="seg" role="group" aria-label="Whose profile">
+                {USER_LIST.map((u) => (
+                  <button key={u.id} type="button" className={targetId === u.id ? 'on' : ''} aria-pressed={targetId === u.id} onClick={() => setTargetId(u.id)}>
+                    <UserCircle user={u.id} size="xs" />{get(u.id).name}{u.id === me.id ? ' (you)' : ''}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="m-profile-fields m-profile-fields2">
+            <label className="lbl"><span className="row-wrap" style={{ gap: 5 }}><Icon name="user" size={13} />Name</span>
+              <input className="field" value={draft.name} maxLength={30} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Name" autoComplete="off" /></label>
+            <label className="lbl"><span className="row-wrap" style={{ gap: 5 }}><Icon name="mail" size={13} />Email</span>
+              <input className="field" type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} placeholder="name@example.com" autoComplete="off" /></label>
+          </div>
+
+          <div className="lbl" style={{ marginTop: 14 }}>
+            <span className="row-wrap" style={{ gap: 5, color: 'var(--muted)' }}><Icon name="star" size={13} />Icon</span>
+            <div className="icon-pick" role="group" aria-label="Icon">
+              <button type="button" className={!draft.icon ? 'on' : ''} aria-pressed={!draft.icon} onClick={() => setDraft({ ...draft, icon: '' })} title="Use the first letter of the name">{initialOf(draft.name)}</button>
+              {ICONS.map((ic) => (
+                <button key={ic} type="button" className={draft.icon === ic ? 'on' : ''} aria-pressed={draft.icon === ic} onClick={() => setDraft({ ...draft, icon: ic })}>{ic}</button>
+              ))}
+            </div>
+          </div>
+
+          <div className="m-profile-actions">
+            <button type="submit" className="btn btn-primary btn-sm" disabled={!valid || !dirty}>Save profile</button>
+            {saved && <span className="m-profile-saved"><Icon name="check" size={14} strokeWidth={2.6} /> Saved</span>}
+            {!emailOk && <span className="hint" style={{ margin: 0 }}>That email doesn’t look right yet.</span>}
+            <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={signOut}><Icon name="logout" size={16} />Sign out</button>
+          </div>
+          <p className="hint" style={{ marginTop: 10 }}>Saved in this browser. Passwords are set on the server, so they can’t be changed from here.</p>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/* Change a password. Everyone changes their own (current password needed); the admin can also set Ashish's. */
+function PasswordCard() {
+  const me = useSession();
+  const { get } = useProfiles();
+  const admin = isAdmin(me);
+  const [targetId, setTargetId] = useState(me.id);
+  const [enabled, setEnabled] = useState(null); // null = still checking
+  const [f, setF] = useState({ current: '', next: '', again: '' });
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null); // { ok, text }
+  const own = targetId === me.id;
+  const target = get(targetId);
+
+  useEffect(() => {
+    let live = true;
+    fetch('/api/password').then((r) => r.json()).then((d) => { if (live) setEnabled(Boolean(d.enabled)); }).catch(() => { if (live) setEnabled(false); });
+    return () => { live = false; };
+  }, []);
+  useEffect(() => { setF({ current: '', next: '', again: '' }); setMsg(null); }, [targetId]);
+
+  const tooShort = f.next.length > 0 && f.next.length < 8;
+  const mismatch = f.again.length > 0 && f.next !== f.again;
+  const ready = enabled && f.next.length >= 8 && f.next === f.again && (!own || f.current.length > 0) && !busy;
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!ready) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch('/api/password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ userId: targetId, currentPassword: own ? f.current : undefined, newPassword: f.next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setF({ current: '', next: '', again: '' });
+        setMsg({ ok: true, text: own ? 'Password updated. Use it next time you sign in.' : `${target.name}’s password was updated. They use it next time they sign in.` });
+      } else {
+        setMsg({ ok: false, text: data.error || 'Could not update the password.' });
+      }
+    } catch (err) {
+      setMsg({ ok: false, text: 'No connection. Try again.' });
+    }
+    setBusy(false);
+  };
+
+  const field = (key, label, auto) => (
+    <label className="lbl"><span className="row-wrap" style={{ gap: 5 }}><Icon name="lock" size={13} />{label}</span>
+      <input className="field" type={show ? 'text' : 'password'} value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} autoComplete={auto} /></label>
+  );
+
+  return (
+    <section className="card-a m-pw">
+      <div className="m-account2-top">
+        <div>
+          <h2>Password</h2>
+          <p className="card-sub" style={{ marginBottom: 0 }}>{own ? 'Change the password you sign in with.' : `Set a new password for ${target.name}. You don’t need their current one.`}</p>
+        </div>
+        {admin && (
+          <div className="seg" role="group" aria-label="Whose password">
+            {USER_LIST.map((u) => (
+              <button key={u.id} type="button" className={targetId === u.id ? 'on' : ''} aria-pressed={targetId === u.id} onClick={() => setTargetId(u.id)}>
+                <UserCircle user={u.id} size="xs" />{get(u.id).name}{u.id === me.id ? ' (you)' : ''}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={signOut}><Icon name="logout" size={16} />Sign out</button>
+
+      {enabled === false && (
+        <p className="pw-msg err" role="status">Changing passwords isn’t switched on yet. Add Upstash Redis to this project on Vercel (Storage › Marketplace), redeploy, and this form will work. Steps are in the README.</p>
+      )}
+
+      <form onSubmit={submit}>
+        <div className={`m-pw-fields ${own ? 'own' : ''}`}>
+          {own && field('current', 'Current password', 'current-password')}
+          {field('next', 'New password', 'new-password')}
+          {field('again', 'Repeat new password', 'new-password')}
+        </div>
+        <div className="m-profile-actions">
+          <button type="submit" className="btn btn-primary btn-sm" disabled={!ready}>{busy ? 'Saving…' : 'Update password'}</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShow((v) => !v)} aria-pressed={show}><Icon name={show ? 'eyeoff' : 'eye'} size={15} />{show ? 'Hide' : 'Show'}</button>
+          {tooShort && <span className="hint" style={{ margin: 0 }}>Use at least 8 characters.</span>}
+          {mismatch && <span className="hint" style={{ margin: 0 }}>The two new passwords don’t match.</span>}
+        </div>
+        {msg && <p className={`pw-msg ${msg.ok ? 'ok' : 'err'}`} role="status">{msg.text}</p>}
+      </form>
     </section>
   );
 }
 
 export default function SettingsPage() {
-  const { albums, photos, comments, events, lobby, years, actions } = useLibrary();
   const { theme, setTheme } = useTheme();
   const { openUpload } = useUI();
-  const user = useSession();
-
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify({ albums, photos, comments }, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'nest-library.json';
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
 
   return (
     <div className="manage">
@@ -45,13 +192,14 @@ export default function SettingsPage() {
         <div>
           <p className="eyebrow">Your nest</p>
           <h1>Settings</h1>
-          <p>Your account, the theme, and the library underneath it all.</p>
+          <p>Your profile, your password and the theme.</p>
         </div>
         <button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload({})}><Icon name="plus" size={16} strokeWidth={2.3} />Add photos</button>
       </header>
 
       <div className="manage-grid">
         <AccountCard />
+        <PasswordCard />
 
         <section className="card-a m-appearance">
           <h2>Appearance</h2>
@@ -59,32 +207,6 @@ export default function SettingsPage() {
           <div className="seg" role="radiogroup" aria-label="Theme">
             <button type="button" role="radio" aria-checked={theme === 'light'} className={theme === 'light' ? 'on' : ''} onClick={() => setTheme('light')}><Icon name="sun" size={16} />Light</button>
             <button type="button" role="radio" aria-checked={theme === 'dark'} className={theme === 'dark' ? 'on' : ''} onClick={() => setTheme('dark')}><Icon name="moon" size={16} />Dark</button>
-          </div>
-        </section>
-
-        <section className="card-a m-library">
-          <h2>Library</h2>
-          <p className="card-sub">What you can see here, stored in this browser.</p>
-          <dl className="stats">
-            <div><dt>Events</dt><dd>{events.length}</dd></div>
-            <div><dt>Years</dt><dd>{years.length}</dd></div>
-            <div><dt>Photos</dt><dd>{photos.length}</dd></div>
-            <div><dt>In lobby</dt><dd>{lobby.length}</dd></div>
-          </dl>
-          <div className="m-btns">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={exportJson}><Icon name="download" size={15} />Export JSON</button>
-            {isAdmin(user) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('Reset everything back to the demo library?')) actions.reset(); }}><Icon name="refresh" size={15} />Reset demo data</button>}
-          </div>
-        </section>
-
-        <section className="card-a m-loops">
-          <h2>Quick links</h2>
-          <p className="card-sub">The other rooms in the nest.</p>
-          <div className="m-launch">
-            <Link href="/photos" className="m-launch-link"><Icon name="grid" size={18} /><span>All photos<small>{plural(photos.length, 'photo')} by date, year and month</small></span><Icon name="arrow" size={15} /></Link>
-            <Link href="/events" className="m-launch-link"><Icon name="sparkle" size={18} /><span>Events<small>{plural(events.length, 'event')} · edit them from there</small></span><Icon name="arrow" size={15} /></Link>
-            <Link href="/timeline" className="m-launch-link"><Icon name="timeline" size={18} /><span>Timeline<small>A yearbook view of everything</small></span><Icon name="arrow" size={15} /></Link>
-            <Link href="/lobby" className="m-launch-link"><Icon name="lobby" size={18} /><span>Lobby<small>{lobby.length ? `${plural(lobby.length, 'photo')} waiting for a home` : 'Everything has a home'}</small></span><Icon name="arrow" size={15} /></Link>
           </div>
         </section>
       </div>

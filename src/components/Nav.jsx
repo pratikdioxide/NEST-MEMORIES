@@ -40,6 +40,14 @@ export default function Nav() {
           <span className="brand-name">Nest</span>
         </Link>
 
+        <div className="sb-card sb-userrow">
+          <Link href="/settings" className="sb-me" title="Account settings">
+            <UserCircle user={user} size="md" />
+            <span className="sb-name">{user.name}</span>
+          </Link>
+          <button type="button" className="icon-btn sb-out" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={17} /></button>
+        </div>
+
         <nav className="sb-card sb-nav" aria-label="Browse">
           <Link href="/" className={`sb-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}>
             <Icon name="home" size={21} /><span>Home</span>
@@ -69,12 +77,10 @@ export default function Nav() {
           <button type="button" className="sb-item sb-add" onClick={() => openUpload({})}>
             <Icon name="plus" size={21} strokeWidth={2.4} /><span>Add memories</span>
           </button>
-          <Link href="/settings" className="sb-me" title="Account settings">
-            <UserCircle user={user} size="md" />
-            <span className="sb-name">{user.name}</span>
-          </Link>
-          <ThemeSwitch />
-          <button type="button" className="icon-btn sb-out" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={17} /></button>
+          <div className="sb-themerow">
+            <Icon name="moon" size={18} /><span>Dark theme</span>
+            <ThemeSwitch />
+          </div>
         </div>
       </aside>
 

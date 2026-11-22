@@ -22,7 +22,9 @@ Two fixed accounts, no sign-up. Set three environment variables (copy `.env.loca
 
 Without them nobody can sign in. Sessions last 30 days (HTTP-only cookie). `src/middleware.js` sends every signed-out request to `/login`, and the root layout checks the cookie again.
 
-**Who sees what.** Every event, random day and photo is stamped with the user who made it (anything from before accounts counts as Pratik's). Pratik sees everything, and Ashish's items carry a gold **A** circle (Timeline, Events, Lobby, All photos, album pages). Ashish only sees his own, in the same places. In Settings, Reset demo data is admin-only.
+**Changing passwords from Settings (optional).** The three variables above are the starting passwords. To let people change them in the app, add a Redis database to the project: in Vercel open **Storage › Marketplace › Upstash for Redis**, create one and connect it to this project (Vercel adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` for you), then redeploy. A changed password is stored as a salted PBKDF2 hash and takes priority over the environment variable. Everyone changes their own password (the current one is required); Pratik can also set Ashish's without knowing his. Until Redis is connected, the Password form in Settings says it isn't switched on and the environment passwords keep working. People already signed in stay signed in until their 30-day session ends.
+
+**Who sees what.** Every event, random day and photo is stamped with the user who made it (anything from before accounts counts as Pratik's). Pratik sees everything, and Ashish's items carry a gold **A** circle (Timeline, Events, Lobby, All photos, album pages). Ashish only sees his own, in the same places. 
 
 > Data still lives in each browser's `localStorage`, so this separation is a display rule, not a security boundary, and Pratik and Ashish will not see each other's uploads from different devices. Real sharing needs the Neon + Telegram storage; stamp rows with an `owner` column and filter on the server.
 
@@ -55,7 +57,7 @@ Fonts are **self-hosted** in `public/fonts` (no Google Fonts request at build or
 | `/login` | Sign in as Pratik or Ashish. |
 | `/timeline` | Every event and random day, newest first, grouped by year and month with the author's circle on each card. Desktop: cards alternate either side of a centre line. Phone: the line runs down the left, cards stack one under another and the author circle sits on the line. Pratik gets an Everyone / Pratik / Ashish filter. |
 | `/lobby` | Small dense grid of photos waiting for a home, small/large toggle, quick "just added" bar with move-to-event, multi-select to move or delete. |
-| `/settings` | Profile (name, email, password), appearance (light/dark), library stats, export JSON, reset, quick links. |
+| `/settings` | Profile (name, email, icon), password change, appearance (light/dark). The admin can edit Ashish's profile and set his password too. |
 
 ## Navigation
 
