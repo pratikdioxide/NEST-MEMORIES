@@ -8,13 +8,15 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const Ctx = createContext(null);
 export const useLibrary = () => useContext(Ctx);
 
-const initial = { albums: seed.albums, photos: seed.photos, comments: seed.comments, ready: false };
+const DEFAULT_PROFILE = { name: 'Pratik', email: 'pratik@nest.app', password: '' };
+const initial = { albums: seed.albums, photos: seed.photos, comments: seed.comments, profile: DEFAULT_PROFILE, ready: false };
 
 function reducer(state, a) {
   switch (a.type) {
     case 'hydrate': return { ...state, ...a.data, ready: true };
     case 'ready': return { ...state, ready: true };
-    case 'reset': return { ...initial, ready: true };
+    case 'reset': return { ...initial, profile: state.profile, ready: true };
+    case 'updateProfile': return { ...state, profile: { ...state.profile, ...a.patch } };
     case 'addPhotos': return { ...state, photos: [...state.photos, ...a.photos] };
     case 'addAlbum': return { ...state, albums: [...state.albums, a.album] };
     case 'updateAlbum': return { ...state, albums: state.albums.map((x) => (x.id === a.id ? { ...x, ...a.patch } : x)) };
@@ -63,7 +65,7 @@ export function StoreProvider({ children }) {
       if (raw) {
         const data = JSON.parse(raw);
         if (Array.isArray(data.albums) && Array.isArray(data.photos) && Array.isArray(data.comments)) {
-          dispatch({ type: 'hydrate', data: { albums: data.albums, photos: data.photos, comments: data.comments } });
+          dispatch({ type: 'hydrate', data: { albums: data.albums, photos: data.photos, comments: data.comments, profile: { ...DEFAULT_PROFILE, ...(data.profile || {}) } } });
           return;
         }
       }
@@ -74,9 +76,9 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     if (!state.ready) return;
     try {
-      localStorage.setItem(KEY, JSON.stringify({ albums: state.albums, photos: state.photos, comments: state.comments }));
+      localStorage.setItem(KEY, JSON.stringify({ albums: state.albums, photos: state.photos, comments: state.comments, profile: state.profile }));
     } catch (e) {}
-  }, [state.albums, state.photos, state.comments, state.ready]);
+  }, [state.albums, state.photos, state.comments, state.profile, state.ready]);
 
   const derived = useMemo(() => {
     const photoMap = new Map(state.photos.map((p) => [p.id, p]));
@@ -148,7 +150,8 @@ export function StoreProvider({ children }) {
     movePhotos: (ids, albumId) => dispatch({ type: 'movePhotos', ids, albumId }),
     deletePhotos: (ids) => dispatch({ type: 'deletePhotos', ids }),
     updatePhoto: (id, patch) => dispatch({ type: 'updatePhoto', id, patch }),
-    addComment: (targetType, targetId, text) => dispatch({ type: 'addComment', comment: { id: uid('c'), targetType, targetId, author: 'Pratik', text, at: new Date().toISOString() } }),
+    updateProfile: (patch) => dispatch({ type: 'updateProfile', patch }),
+    addComment: (targetType, targetId, text) => dispatch({ type: 'addComment', comment: { id: uid('c'), targetType, targetId, author: ref.current.profile?.name || 'Pratik', text, at: new Date().toISOString() } }),
     deleteComment: (id) => dispatch({ type: 'deleteComment', id }),
     reset: () => { try { localStorage.removeItem(KEY); } catch (e) {} dispatch({ type: 'reset' }); },
   }), []);
