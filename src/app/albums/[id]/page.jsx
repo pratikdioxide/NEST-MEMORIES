@@ -8,6 +8,7 @@ import PhotoGrid from '../../../components/PhotoGrid';
 import CommentBox from '../../../components/CommentBox';
 import EventEditModal from '../../../components/EventEditModal';
 import { NestIllustration } from '../../../components/Illustrations';
+import { OwnerBadge } from '../../../components/UserCircle';
 import { useLibrary } from '../../../core/store';
 import { useUI } from '../../../core/ui';
 import { fmtDate, fmtRange, plural } from '../../../core/utils';
@@ -54,6 +55,7 @@ export default function AlbumPage() {
                 <span className="chip"><Icon name="calendar" size={13} />{fmtRange(album.date, album.endDate)}</span>
                 <span className="chip"><Icon name="image" size={13} />{plural(photos.length, 'photo')}</span>
                 {isNewest && <span className="chip chip-sun">Latest</span>}
+                <OwnerBadge item={album} className="chip-owner" />
               </div>
               {album.description && <p className="album-desc">{album.description}</p>}
               <div className="album-actions">

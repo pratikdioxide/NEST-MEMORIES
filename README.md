@@ -1,6 +1,6 @@
 # Nest
 
-A warm, paper-textured photo journal built with Next.js (App Router). Fully frontend: no database, no backend, no environment variables.
+A warm, paper-textured photo journal built with Next.js (App Router) for two people: **Pratik (admin)** and **Ashish**. Login only, no sign-up. Photos and events are still stored in the browser (no database yet).
 
 ## Run
 
@@ -9,6 +9,22 @@ npm install
 npm run dev      # http://localhost:3000
 npm run build && npm start
 ```
+
+## Login
+
+Two fixed accounts, no sign-up. Set three environment variables (copy `.env.local.example` to `.env.local` locally, or add them in Vercel › Settings › Environment Variables):
+
+| Variable | What it is |
+| --- | --- |
+| `AUTH_SECRET` | 32+ random characters, signs the login cookie (`openssl rand -hex 32`) |
+| `PRATIK_PASSWORD` | Pratik's password |
+| `ASHISH_PASSWORD` | Ashish's password |
+
+Without them nobody can sign in. Sessions last 30 days (HTTP-only cookie). `src/middleware.js` sends every signed-out request to `/login`, and the root layout checks the cookie again.
+
+**Who sees what.** Every event, random day and photo is stamped with the user who made it (anything from before accounts counts as Pratik's). Pratik sees everything, and Ashish's items carry a gold **A** circle (Timeline, Events, Lobby, All photos, album pages). Ashish only sees his own, in the same places. In Settings, Reset demo data is admin-only.
+
+> Data still lives in each browser's `localStorage`, so this separation is a display rule, not a security boundary, and Pratik and Ashish will not see each other's uploads from different devices. Real sharing needs the Neon + Telegram storage; stamp rows with an `owner` column and filter on the server.
 
 ## Deploy to Vercel
 
@@ -36,10 +52,13 @@ Fonts are **self-hosted** in `public/fonts` (no Google Fonts request at build or
 | `/photos` | **All photos** grouped by year and month, filter by year or source (events / random days / lobby). |
 | `/events` | **Events** grouped by year with inline editing on each card (rename, dates, description, delete). Also lists random upload days. |
 | `/albums/[id]` | A single event or day: cover print, masonry photos, inline "Edit event" (name, dates, description, kind, delete), comments, neighbour pager. |
-| `/timeline` | **Yearbook view**: one chapter per year — big year numeral, scrapbook cards taped to the page, then a "days in between" strip. A year rail tracks your position. |
+| `/login` | Sign in as Pratik or Ashish. |
+| `/timeline` | Every event and random day, newest first, grouped by year and month with the author's circle on each card. Desktop: cards alternate either side of a centre line. Phone: the line runs down the left, cards stack one under another and the author circle sits on the line. Pratik gets an Everyone / Pratik / Ashish filter. |
 | `/lobby` | Small dense grid of photos waiting for a home, small/large toggle, quick "just added" bar with move-to-event, multi-select to move or delete. |
 | `/settings` | Profile (name, email, password), appearance (light/dark), library stats, export JSON, reset, quick links. |
 
-## Sidebar (desktop)
+## Navigation
 
-Add photos is the first item, directly under the logo (as is the floating pill's centre button on mobile). Order: Add photos → Home → All photos → Events → Timeline → Lobby → Settings. The theme switch sits **above** the profile card at the bottom; the profile card shows the current name and email and links to Settings.
+**Desktop sidebar:** Add memories → Home → Timeline → Events → All photos → Lobby → Settings, with the theme switch and Sign out at the bottom.
+
+**Phone:** the bottom bar is Home, Timeline, **+** (add photos, centre), Events, Photos. Lobby, Settings, theme and Sign out are in the user dropdown at the top right.

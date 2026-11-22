@@ -5,6 +5,7 @@ import Icon from '../../components/Icon';
 import PhotoImg from '../../components/PhotoImg';
 import MoveDialog from '../../components/MoveDialog';
 import { NestIllustration } from '../../components/Illustrations';
+import { OwnerBadge } from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
 import { useUI } from '../../core/ui';
 import { fmtDate, plural } from '../../core/utils';
@@ -93,6 +94,7 @@ export default function LobbyPage() {
                     <span className="lobby-tile-date">{fmtDate(p.takenAt, false)}</span>
                     {selecting && <span className="tile-check">{on && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
                   </button>
+                  <OwnerBadge item={p} compact className="lobby-owner" />
                   {!selecting && (
                     <button type="button" className="lobby-add" onClick={() => setMover([p.id])} aria-label={`Add photo ${i + 1} to an event or random day`} title="Add to an event or random day">
                       <Icon name="folder" size={15} />
