@@ -4,18 +4,20 @@ import Icon from '../../components/Icon';
 import { USERS } from '../../core/users';
 
 /* Secret sign-in: the page shows only the word NEST.
-   Tap N three times → Pratik. Tap T three times → Ashish. The bird bursts out of the letter and flies away,
+   Tap N five times → Pratik (bird flies right). Tap T five times → Ashish (bird flies left). The bird bursts out of the letter and flies away,
    then the password field appears. */
 const WORD = ['N', 'E', 'S', 'T'];
 const WHO = { N: 'pratik', T: 'ashish' };
+const DIR = { N: 1, T: -1 }; // N: bird flies off to the right, T: off to the left
+const TAPS = 5;
 const NATIVE_HEADING = -28; // the bird in /nest-icon.svg faces up-right (degrees, CSS y-down)
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 
 /* Builds the flight: a take-off, one loop-the-loop, then soaring off the top-right of the screen. */
-function planFlight(x0, y0, W, H, size) {
-  const x1 = W + size * 1.6;
+function planFlight(x0, y0, W, H, size, dir) {
+  const x1 = dir > 0 ? W + size * 1.6 : -size * 1.6;
   const y1 = -size * 1.6;
   const R = Math.min(W, H) * 0.14;
   const N = 140;
@@ -28,7 +30,7 @@ function planFlight(x0, y0, W, H, size) {
     const u = Math.min(1, Math.max(0, (t - 0.14) / 0.36)); // loop window
     if (u > 0 && u < 1) {
       const a = u * Math.PI * 2;
-      x += R * Math.sin(a);
+      x += dir * R * Math.sin(a);
       y -= R * (1 - Math.cos(a));
     } else if (u >= 1) {
       /* offset returns to zero at the end of the loop */
@@ -41,7 +43,7 @@ function planFlight(x0, y0, W, H, size) {
   for (let i = 0; i <= N; i++) {
     const a = raw[Math.min(N, i + 1)];
     const b = raw[Math.max(0, i - 1)];
-    let deg = (Math.atan2(a.y - b.y, a.x - b.x) * 180) / Math.PI;
+    let deg = (Math.atan2(a.y - b.y, dir * (a.x - b.x)) * 180) / Math.PI; // measured as if flying right; the bird is mirrored for left
     if (i > 0) { while (deg - prev > 180) deg -= 360; while (deg - prev < -180) deg += 360; }
     ang.push(deg); prev = deg;
   }
@@ -58,14 +60,14 @@ function planFlight(x0, y0, W, H, size) {
   });
 }
 
-function fly(layer, origin) {
+function fly(layer, origin, dir) {
   const W = window.innerWidth;
   const H = window.innerHeight;
   const size = Math.max(70, Math.min(170, origin.width * 1.05));
   const x0 = origin.left + origin.width / 2;
   const y0 = origin.top + origin.height / 2;
   const DUR = 3400;
-  const pts = planFlight(x0, y0, W, H, size);
+  const pts = planFlight(x0, y0, W, H, size, dir);
 
   // ripple where the letter lets go of the bird
   const ring = document.createElement('span');
@@ -84,7 +86,7 @@ function fly(layer, origin) {
   layer.appendChild(bird);
 
   bird.animate(
-    pts.map((p) => ({ offset: p.t, opacity: p.opacity, transform: `translate(${p.x - size / 2}px, ${p.y - size / 2}px) rotate(${p.rot}deg) scale(${p.scale})` })),
+    pts.map((p) => ({ offset: p.t, opacity: p.opacity, transform: `translate(${p.x - size / 2}px, ${p.y - size / 2}px) scale(${dir}, 1) rotate(${p.rot}deg) scale(${p.scale})` })),
     { duration: DUR, easing: 'linear', fill: 'forwards' }
   ).onfinish = () => bird.remove();
 
@@ -125,7 +127,7 @@ function fly(layer, origin) {
 }
 
 export default function LoginPage() {
-  const [user, setUser] = useState(null);       // null until N×3 or T×3
+  const [user, setUser] = useState(null);       // null until N×5 or T×5
   const [panel, setPanel] = useState(false);    // password field visible
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -154,7 +156,7 @@ export default function LoginPage() {
     const now = Date.now();
     if (c.letter === letter && now - c.t < 1800) c.n += 1; else { c.letter = letter; c.n = 1; }
     c.t = now;
-    if (c.n < 3) return;
+    if (c.n < TAPS) return;
     c.n = 0;
     const who = WHO[letter];
     if (!who) return; // E and S do nothing
@@ -164,7 +166,7 @@ export default function LoginPage() {
     setAway(i);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced || !layer.current || !el) { setPanel(true); setAway(-1); return; }
-    const dur = fly(layer.current, el.getBoundingClientRect());
+    const dur = fly(layer.current, el.getBoundingClientRect(), DIR[letter] || 1);
     later(() => setPanel(true), 1100);
     later(() => setAway(-1), Math.min(dur, 2600));
   };
@@ -205,7 +207,6 @@ export default function LoginPage() {
 
   return (
     <div className="lg">
-      <div className="lg-pattern" aria-hidden="true" />
       <div className="lg-fly" ref={layer} aria-hidden="true" />
 
       <h1 className="sr-only">Nest</h1>
