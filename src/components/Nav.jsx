@@ -97,13 +97,13 @@ export default function Nav() {
       </header>
 
       <nav className="pill" aria-label="Main">
-        <Link href="/" className={`pill-item ${isActive('/') ? 'is-active' : ''}`}><Icon name="home" size={20} /><span>Home</span></Link>
-        <Link href="/timeline" className={`pill-item ${isActive('/timeline') ? 'is-active' : ''}`}><Icon name="timeline" size={20} /><span>Timeline</span></Link>
+        <Link href="/" className={`pill-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}><Icon name="home" size={20} /><span>Home</span></Link>
+        <Link href="/timeline" className={`pill-item ${isActive('/timeline') ? 'is-active' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}><Icon name="timeline" size={20} /><span>Timeline</span></Link>
         <button type="button" className="pill-item pill-add" onClick={() => openUpload({})} aria-label="Add photos">
           <span className="pill-add-dot"><Icon name="plus" size={22} strokeWidth={2.4} /></span>
         </button>
-        <Link href="/events" className={`pill-item ${eventsActive ? 'is-active' : ''}`}><Icon name="sparkle" size={20} /><span>Events</span></Link>
-        <Link href="/photos" className={`pill-item ${isActive('/photos') ? 'is-active' : ''}`}><Icon name="grid" size={20} /><span>Photos</span></Link>
+        <Link href="/events" className={`pill-item ${eventsActive ? 'is-active' : ''}`} aria-current={eventsActive ? 'page' : undefined}><Icon name="sparkle" size={20} /><span>Events</span></Link>
+        <Link href="/photos" className={`pill-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}><Icon name="grid" size={20} /><span>Photos</span></Link>
       </nav>
     </>
   );

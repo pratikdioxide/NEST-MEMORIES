@@ -1631,3 +1631,80 @@ video.lb-img { background: #000; }
     max-height: calc(100vh - 44px);
   }
 }
+
+/* =====================================================================
+   Mobile / tablet bottom bar (final): five equal slots, a sliding highlight that follows the open page,
+   a raised "add" button, press feedback on touch, hover only where a mouse exists.
+   ===================================================================== */
+@media (max-width: 900px) {
+  .pill {
+    --i: 0; --on: 0; --slot: calc((100% - 12px) / 5);
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; justify-content: stretch;
+    width: min(520px, calc(100% - 24px)); padding: 6px; gap: 0;
+    bottom: max(12px, calc(env(safe-area-inset-bottom) + 6px));
+    border-radius: 28px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16), 0 1px 0 rgba(255, 255, 255, 0.6) inset;
+    -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  }
+  /* sliding highlight: moves to the slot of the open page, hidden on pages that are not in the bar */
+  .pill::before {
+    content: ''; position: absolute; z-index: 0; top: 6px; bottom: 6px; left: 6px; width: var(--slot);
+    border-radius: 22px; pointer-events: none;
+    background: color-mix(in srgb, var(--text) 9%, transparent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    transform: translateX(calc(var(--i) * 100%)); opacity: var(--on);
+    transition: transform 0.42s var(--ease), opacity 0.2s;
+  }
+  .pill:has(.pill-item:nth-child(1).is-active) { --i: 0; --on: 1; }
+  .pill:has(.pill-item:nth-child(2).is-active) { --i: 1; --on: 1; }
+  .pill:has(.pill-item:nth-child(4).is-active) { --i: 3; --on: 1; }
+  .pill:has(.pill-item:nth-child(5).is-active) { --i: 4; --on: 1; }
+
+  .pill-item:not(.pill-add)::before { display: none; } /* old sloped tab replaced by the sliding highlight */
+  .pill-item {
+    z-index: 1; flex: none; min-height: 54px; justify-content: center; gap: 3px; padding: 6px 2px 5px;
+    border-radius: 22px; font-size: 10.5px; letter-spacing: 0.01em; -webkit-tap-highlight-color: transparent;
+    transition: color 0.2s, transform 0.18s var(--ease);
+  }
+  .pill-item .icon { transition: transform 0.3s var(--ease), color 0.2s; }
+  .pill-item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; transition: color 0.2s, font-weight 0.2s; }
+  .pill-item.is-active { color: var(--text); }
+  .pill-item.is-active .icon { color: var(--terra); transform: translateY(-1px) scale(1.12); }
+  .pill-item.is-active span { font-weight: 800; }
+  .pill-item:not(.pill-add):active { transform: scale(0.93); }
+  .pill-item:focus-visible { outline: 2px solid var(--terra); outline-offset: -2px; }
+
+  /* raised add button in the middle slot */
+  .pill-add { padding: 0; min-height: 0; justify-self: center; }
+  .pill-add-dot {
+    width: 50px; height: 50px; margin-top: -14px; background: var(--terra); color: var(--ink);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28), 0 0 0 5px color-mix(in srgb, var(--bg) 92%, transparent);
+    transition: transform 0.25s var(--ease), box-shadow 0.25s;
+  }
+  .pill-add:active .pill-add-dot { transform: scale(0.9) rotate(90deg); }
+  .pill-add:focus-visible { outline: none; }
+  .pill-add:focus-visible .pill-add-dot { outline: 2px solid var(--text); outline-offset: 3px; }
+
+  [data-theme='dark'] .pill { box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6); }
+  [data-theme='dark'] .pill::before { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+  [data-theme='dark'] .pill-add-dot { box-shadow: 0 8px 18px rgba(0, 0, 0, 0.6), 0 0 0 5px rgba(0, 0, 0, 0.85); }
+}
+/* hover only for devices that really hover (mouse / trackpad), so touch screens do not get stuck states */
+@media (max-width: 900px) and (hover: hover) {
+  .pill-item:not(.pill-add):not(.is-active):hover { color: var(--text); }
+  .pill-item:not(.pill-add):hover .icon { transform: translateY(-2px); color: var(--terra); }
+  .pill-add:hover .pill-add-dot { transform: translateY(-2px) scale(1.06); }
+}
+@media (max-width: 380px) {
+  .pill { width: calc(100% - 16px); padding: 5px; --slot: calc((100% - 10px) / 5); }
+  .pill::before { left: 5px; top: 5px; bottom: 5px; }
+  .pill-item { font-size: 9.5px; min-height: 50px; }
+  .pill-add-dot { width: 46px; height: 46px; margin-top: -12px; }
+}
+@media (max-width: 900px) and (max-height: 480px) and (orientation: landscape) {
+  .pill { width: min(420px, calc(100% - 24px)); }
+  .pill-item { min-height: 44px; }
+  .pill-item span { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pill::before, .pill-item, .pill-item .icon, .pill-add-dot { transition: none !important; }
+}
