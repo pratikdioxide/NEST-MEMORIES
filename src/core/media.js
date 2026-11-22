@@ -1,0 +1,134 @@
+/* Browser side of uploads: make a small preview, then push the file to /api/media/upload (which stores it in Telegram). */
+
+export const MAX_BYTES = 2 * 1024 * 1024 * 1024; // Telegram's limit per file
+export const isVideo = (f) => f.type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv)$/i.test(f.name);
+export const isImage = (f) => f.type.startsWith('image/');
+
+const toBlob = (canvas, type, q) => new Promise((res) => canvas.toBlob((b) => res(b), type, q));
+
+function drawScaled(source, sw, sh, max) {
+  const scale = Math.min(1, max / Math.max(sw, sh));
+  const w = Math.max(1, Math.round(sw * scale));
+  const h = Math.max(1, Math.round(sh * scale));
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  c.getContext('2d').drawImage(source, 0, 0, w, h);
+  return { canvas: c, w, h };
+}
+
+async function loadImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    return await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/* Photo: a resized copy (max 2560px) as the stored file, plus a 520px preview. GIFs are kept as they are. */
+export async function prepareImage(file) {
+  try {
+    const img = await loadImage(file);
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const thumb = await toBlob(drawScaled(img, W, H, 520).canvas, 'image/jpeg', 0.74);
+    if (file.type === 'image/gif') return { main: file, mime: 'image/gif', name: file.name, w: W, h: H, thumb };
+    const { canvas, w, h } = drawScaled(img, W, H, 2560);
+    const main = await toBlob(canvas, 'image/jpeg', 0.86);
+    if (!main) throw new Error('encode');
+    return { main, mime: 'image/jpeg', name: file.name.replace(/\.[^.]+$/, '') + '.jpg', w, h, thumb };
+  } catch (e) {
+    // e.g. a HEIC the browser can't decode: store it untouched, without a preview
+    return { main: file, mime: file.type || 'image/jpeg', name: file.name, w: 1600, h: 1200, thumb: null };
+  }
+}
+
+/* Video: stored untouched. We only grab a poster frame, the size and the length. */
+export function prepareVideo(file) {
+  return new Promise((resolve) => {
+    const fallback = { main: file, mime: file.type || 'video/mp4', name: file.name, w: 1280, h: 720, duration: null, thumb: null };
+    const url = URL.createObjectURL(file);
+    const v = document.createElement('video');
+    v.preload = 'metadata'; v.muted = true; v.playsInline = true;
+    let done = false;
+    const finish = (val) => { if (done) return; done = true; clearTimeout(timer); URL.revokeObjectURL(url); v.removeAttribute('src'); v.load(); resolve(val); };
+    const timer = setTimeout(() => finish(fallback), 12000);
+    v.onerror = () => finish(fallback);
+    v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 2); };
+    v.onseeked = async () => {
+      try {
+        const W = v.videoWidth || 1280, H = v.videoHeight || 720;
+        const thumb = await toBlob(drawScaled(v, W, H, 960).canvas, 'image/jpeg', 0.8);
+        finish({ ...fallback, w: W, h: H, duration: Number.isFinite(v.duration) ? v.duration : null, thumb });
+      } catch (e) { finish(fallback); }
+    };
+    v.src = url;
+  });
+}
+
+const PART = 24 * 1024 * 1024; // each request carries at most this much
+
+/* Sends the bytes in parts. onPct gets 0-100: the first half is browser to server, the second half is server to Telegram. */
+async function sendBlob(blob, name, mime, onPct) {
+  const uploadId = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+  let up = 0, tg = 0;
+  const report = () => onPct && onPct(Math.min(99, Math.round(up * 0.5 + tg * 0.5)));
+  const poll = blob.size > 2 * 1024 * 1024
+    ? setInterval(async () => {
+        try { const r = await fetch(`/api/media/progress/${uploadId}`, { cache: 'no-store' }); const d = await r.json(); tg = d.pct || 0; report(); } catch (e) {}
+      }, 900)
+    : null;
+
+  const putPart = (slice, offset, last, onBytes) => new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', `/api/media/upload?uploadId=${uploadId}&name=${encodeURIComponent(name)}&offset=${offset}&last=${last ? 1 : 0}`);
+    xhr.setRequestHeader('Content-Type', mime || 'application/octet-stream');
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onBytes(e.loaded); };
+    xhr.onload = () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+      else reject(Object.assign(new Error(data.error || `Upload failed (${xhr.status})`), { fatal: xhr.status >= 400 && xhr.status < 500 }));
+    };
+    xhr.onerror = () => reject(new Error('No connection while uploading.'));
+    xhr.send(slice);
+  });
+
+  try {
+    const total = blob.size;
+    let offset = 0;
+    let result = {};
+    do {
+      const end = Math.min(total, offset + PART);
+      const last = end >= total;
+      let attempt = 0;
+      for (;;) {
+        try {
+          result = await putPart(blob.slice(offset, end), offset, last, (loaded) => { up = ((offset + loaded) / total) * 100; report(); });
+          break;
+        } catch (e) {
+          if (e.fatal || ++attempt >= 3) throw e;
+          await new Promise((r) => setTimeout(r, 800 * attempt)); // brief pause, then retry this part
+        }
+      }
+      up = (end / total) * 100; report();
+      offset = end;
+    } while (offset < total);
+    if (!result.msgId) throw new Error('Upload failed.');
+    onPct && onPct(100);
+    return result.msgId;
+  } finally {
+    if (poll) clearInterval(poll);
+  }
+}
+
+/* Prepares and uploads one file (and its preview). Returns what the library needs to record it. */
+export async function uploadMedia(file, onPct) {
+  const video = isVideo(file);
+  const p = video ? await prepareVideo(file) : await prepareImage(file);
+  const mainShare = p.thumb ? 0.92 : 1;
+  const tgMsgId = await sendBlob(p.main, p.name, p.mime, (x) => onPct && onPct(x * mainShare));
+  let thumbMsgId = null;
+  if (p.thumb) {
+    try { thumbMsgId = await sendBlob(p.thumb, 'preview.jpg', 'image/jpeg'); } catch (e) { thumbMsgId = null; }
+  }
+  onPct && onPct(100);
+  return { tgMsgId, thumbMsgId, kind: video ? 'video' : 'image', mime: p.mime, name: p.name, size: p.main.size, w: p.w, h: p.h, duration: p.duration ?? null };
+}

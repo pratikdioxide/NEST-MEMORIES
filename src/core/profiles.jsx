@@ -1,0 +1,72 @@
+'use client';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { USERS } from './users';
+
+/* Name / email / photo that each person can change. Saved in Neon, so both of you see the same names and icons on every device. */
+export const initialOf = (name) => (String(name || '').trim().slice(0, 1) || '?').toUpperCase();
+
+function build(over) {
+  const out = {};
+  for (const id of Object.keys(USERS)) {
+    const base = USERS[id];
+    const o = (over && over[id]) || {};
+    const name = String(o.name || '').trim() || base.name;
+    out[id] = { ...base, name, initial: initialOf(name), email: o.email || '', image: o.image || '', icon: '' };
+  }
+  return out;
+}
+
+const fallback = build(null);
+const Ctx = createContext({ get: (id) => fallback[id] || null, update() {} });
+export const useProfiles = () => useContext(Ctx);
+
+export function ProfilesProvider({ children }) {
+  const [over, setOver] = useState({});
+
+  useEffect(() => {
+    let live = true;
+    fetch('/api/profile', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d) => { if (live && d && typeof d === 'object') setOver(d); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  const users = useMemo(() => build(over), [over]);
+  const get = useCallback((id) => users[id] || null, [users]);
+  const update = useCallback((id, patch) => {
+    if (!USERS[id]) return;
+    setOver((o) => {
+      const next = { ...(o[id] || {}), ...patch };
+      fetch('/api/profile', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ userId: id, name: next.name || '', email: next.email || '', image: next.image || '' }) }).catch(() => {});
+      return { ...o, [id]: next };
+    });
+  }, []);
+  const value = useMemo(() => ({ get, update }), [get, update]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/* Reads an image file, crops it to a centred square and shrinks it to a small JPEG data URL (small enough to store in the database). */
+export function resizeImage(file, px = 256) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const side = Math.min(img.naturalWidth, img.naturalHeight);
+        const sx = (img.naturalWidth - side) / 2;
+        const sy = (img.naturalHeight - side) / 2;
+        const c = document.createElement('canvas');
+        c.width = c.height = px;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, px, px);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, px, px);
+        resolve(c.toDataURL('image/jpeg', 0.86));
+      } catch (e) { reject(e); }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad image')); };
+    img.src = url;
+  });
+}

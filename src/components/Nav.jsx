@@ -1,0 +1,110 @@
+'use client';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import Icon from './Icon';
+import UserCircle from './UserCircle';
+import UserMenu from './UserMenu';
+import { useLibrary } from '../core/store';
+import { useSession, signOut } from '../core/session';
+import { useTheme } from '../core/theme';
+import { useUI } from '../core/ui';
+
+function LogoBadge() {
+  // The bird only: the SVG is used as a mask so it takes the accent colour (no tile behind it).
+  return <span className="logo" aria-hidden="true" />;
+}
+
+function ThemeSwitch() {
+  const { theme, toggle } = useTheme();
+  return (
+    <button type="button" className="theme-toggle" onClick={toggle} role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme">
+      <span className="theme-knob"><Icon name={theme === 'dark' ? 'moon' : 'sun'} size={13} strokeWidth={2.2} /></span>
+    </button>
+  );
+}
+
+export default function Nav() {
+  const path = usePathname();
+  const { openUpload } = useUI();
+  const { lobby } = useLibrary();
+  const user = useSession();
+  const isActive = (href) => (href === '/' ? path === '/' : path.startsWith(href));
+  const eventsActive = isActive('/events') || path.startsWith('/albums');
+
+  return (
+    <>
+      {/* Desktop: slim left rail, four evenly spaced boxes */}
+      <aside className="sidebar" aria-label="Sidebar">
+        <div className="sb-card sb-top">
+          <Link href="/" className="sb-brand" aria-label="Nest home">
+            <LogoBadge />
+            <span className="brand-name">Nest</span>
+          </Link>
+          <div className="sb-userrow">
+            <Link href="/settings" className="sb-me" title="Account settings">
+              <UserCircle user={user} size="sm" />
+              <span className="sb-name">{user.name}</span>
+            </Link>
+            <button type="button" className="sb-out" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={20} strokeWidth={1.9} /></button>
+          </div>
+        </div>
+
+        <nav className="sb-card sb-nav" aria-label="Browse">
+          <Link href="/" className={`sb-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}>
+            <Icon name="home" size={21} /><span>Home</span>
+          </Link>
+          <Link href="/timeline" className={`sb-item ${isActive('/timeline') ? 'is-active' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}>
+            <Icon name="timeline" size={21} /><span>Timeline</span>
+          </Link>
+          <Link href="/events" className={`sb-item ${eventsActive ? 'is-active' : ''}`} aria-current={isActive('/events') ? 'page' : undefined}>
+            <Icon name="sparkle" size={21} /><span>Events</span>
+          </Link>
+        </nav>
+
+        <nav className="sb-card sb-nav" aria-label="Library">
+          <Link href="/photos" className={`sb-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}>
+            <Icon name="grid" size={21} /><span>All photos</span>
+          </Link>
+          <Link href="/lobby" className={`sb-item ${isActive('/lobby') ? 'is-active' : ''}`} aria-current={isActive('/lobby') ? 'page' : undefined}>
+            <Icon name="lobby" size={21} /><span>Lobby</span>
+            {lobby.length > 0 && <b className="sb-badge">{lobby.length}</b>}
+          </Link>
+          <Link href="/settings" className={`sb-item ${isActive('/settings') ? 'is-active' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>
+            <Icon name="settings" size={21} /><span>Settings</span>
+          </Link>
+        </nav>
+
+        <div className="sb-card sb-profile">
+          <button type="button" className="sb-item sb-add" onClick={() => openUpload({})}>
+            <Icon name="plus" size={21} strokeWidth={2.4} /><span>Add memories</span>
+          </button>
+          <div className="sb-themerow">
+            <span>Dark theme</span>
+            <ThemeSwitch />
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile / tablet: top strip with the user menu, bottom pill with five slots */}
+      <header className="topbar">
+        <Link href="/" className="brand" aria-label="Nest home">
+          <LogoBadge />
+          <span className="brand-name">Nest</span>
+        </Link>
+        <div className="topbar-right">
+          <UserMenu />
+        </div>
+      </header>
+
+      <nav className="pill" aria-label="Main">
+        <Link href="/" className={`pill-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}><Icon name="home" size={20} /><span>Home</span></Link>
+        <Link href="/timeline" className={`pill-item ${isActive('/timeline') ? 'is-active' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}><Icon name="timeline" size={20} /><span>Timeline</span></Link>
+        <button type="button" className="pill-item pill-add" onClick={() => openUpload({})} aria-label="Add photos">
+          <span className="pill-add-dot"><Icon name="plus" size={22} strokeWidth={2.4} /></span>
+        </button>
+        <Link href="/events" className={`pill-item ${eventsActive ? 'is-active' : ''}`} aria-current={eventsActive ? 'page' : undefined}><Icon name="sparkle" size={20} /><span>Events</span></Link>
+        <Link href="/photos" className={`pill-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}><Icon name="grid" size={20} /><span>Photos</span></Link>
+      </nav>
+    </>
+  );
+}
