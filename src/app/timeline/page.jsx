@@ -178,6 +178,7 @@ export default function TimelinePage() {
         </div>
       </header>
 
+      <div className="tl-body">
       <div className="circ-bar" role="tablist" aria-label="Circles">
         <button type="button" role="tab" aria-selected={circleId === 'all'} className={`circ-chip ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => setCircleId('all')}>
           <i />All<b>{totalAll}</b>
@@ -195,11 +196,14 @@ export default function TimelinePage() {
           </span>
         )}
       </div>
+      <div className="tl-main">
       {dialog && <CircleDialog circle={dialog.circle} onClose={() => setDialog(null)} onSaved={(id) => setCircleId(id)} />}
 
       <nav className="year-rail" aria-label="Years">{links}</nav>
       {years.length === 0 && <p className="year-empty">{circle ? 'Nothing in this circle yet — edit it to add events or days.' : 'Nothing archived yet.'}</p>}
       {years.map((y) => <YearSection key={y.year} data={y} narrow={narrow} author={author} />)}
+      </div>
+      </div>
     </div>
   );
 }
