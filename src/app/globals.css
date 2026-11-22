@@ -1587,3 +1587,19 @@ html { scroll-behavior: smooth; }
   .lg-pattern::before { animation: none; }
   .lg-letter { animation-duration: 0.01s; animation-delay: 0s; }
 }
+
+/* ---------- Timeline (PC): sticky circles panel with a fixed height; extra circles scroll inside it ---------- */
+@media (min-width: 1100px) {
+  .circ-side { position: sticky; top: 22px; max-height: none; overflow: visible; align-self: start; }
+  .circ-bar {
+    max-height: min(306px, calc(100vh - 170px)); overflow-y: auto; overscroll-behavior: contain;
+    padding-top: 0; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
+  }
+  .circ-bar::-webkit-scrollbar { width: 6px; }
+  .circ-bar::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 6px; }
+  .circ-bar::-webkit-scrollbar-track { background: transparent; margin: 14px 0; }
+  /* the "Circles" title + edit button stay pinned while the list scrolls */
+  .circ-head { position: sticky; top: 0; z-index: 2; padding-top: 12px; background: var(--surface); }
+  [data-theme='dark'] .circ-head { background: #0b0b0b; }
+  .circ-addcard { flex: none; }
+}
