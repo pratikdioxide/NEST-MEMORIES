@@ -13,6 +13,7 @@ import path from 'path';
 import { NewMessage } from 'telegram/events';
 import { dbConfigured, query } from './db';
 import { USERS } from '../core/users';
+import { dateFromFilename } from '../core/photoDate';
 import { describeMessage, fetchAfter, getTelegram, isOwnRecent, latestMessageId, previewBuffer, telegramConfigured, uploadFromDisk } from './telegram';
 
 const g = globalThis;
@@ -64,13 +65,20 @@ async function storePreview(m, info) {
   }
 }
 
+/* A date in the file name (IMG_20230415_…) is when it was taken; otherwise the time it was posted in the channel. */
+function takenFor(info) {
+  const n = dateFromFilename(info.name);
+  if (n) return `${n.date}T${n.time || '12:00'}:00.000Z`;
+  return new Date(info.date * 1000).toISOString();
+}
+
 async function ingest(m, info) {
   const thumbMsgId = await storePreview(m, info);
   const r = await query(
     `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner)
      values ($1, null, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) on conflict (id) do nothing`,
     [`tg${info.id}`, info.kind, info.mime, info.name.slice(0, 300), info.size, Math.max(1, info.w), Math.max(1, info.h), info.duration, info.id, thumbMsgId,
-      new Date(info.date * 1000).toISOString(), info.caption, OWNER()]
+      takenFor(info), info.caption, OWNER()]
   );
   return r.rowCount || 0;
 }

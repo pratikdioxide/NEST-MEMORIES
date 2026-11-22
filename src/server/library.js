@@ -13,6 +13,7 @@ const photo = (r) => ({
   id: r.id, albumId: r.album_id, kind: r.kind, mime: r.mime, name: r.name, size: Number(r.size), w: r.w, h: r.h, duration: r.duration,
   src: `/api/media/${r.id}`, thumb: r.thumb_msg_id ? `/api/media/${r.id}?thumb=1` : null,
   takenAt: r.taken_at, caption: r.caption, owner: r.owner, sharedWith: Array.isArray(r.shared_with) ? r.shared_with : [],
+  circleIds: Array.isArray(r.circle_ids) ? r.circle_ids : [],
 });
 const comment = (r) => ({ id: r.id, targetType: r.target_type, targetId: r.target_id, author: r.author, authorId: r.author_id, text: r.text, at: r.at });
 const circle = (r) => ({ id: r.id, name: r.name, tint: r.tint, albumIds: Array.isArray(r.album_ids) ? r.album_ids : [] });
@@ -47,7 +48,7 @@ export async function photoAccess(me, id) {
 
 /* ---------- patches (only these fields can be changed) ---------- */
 const ALBUM_COLS = { title: 'title', type: 'type', date: 'date', endDate: 'end_date', description: 'description', cover: 'cover', tint: 'tint' };
-const PHOTO_COLS = { caption: 'caption', albumId: 'album_id' };
+const PHOTO_COLS = { caption: 'caption', albumId: 'album_id', takenAt: 'taken_at', circleIds: 'circle_ids' };
 const CIRCLE_COLS = { name: 'name', tint: 'tint', albumIds: 'album_ids' };
 
 function setClause(patch, cols, from) {
@@ -56,7 +57,8 @@ function setClause(patch, cols, from) {
   for (const [k, col] of Object.entries(cols)) {
     if (!(k in (patch || {}))) continue;
     let v = patch[k];
-    if (k === 'albumIds') v = JSON.stringify(Array.isArray(v) ? v.map((x) => str(x, 80)).slice(0, 2000) : []);
+    if (k === 'takenAt') { if (!isDate(v)) continue; v = str(v, 40); } // the date the person chose; never empty or malformed
+    else if (k === 'albumIds' || k === 'circleIds') v = JSON.stringify(Array.isArray(v) ? v.map((x) => str(x, 80)).slice(0, 2000) : []);
     else if (k === 'tint') v = int(v);
     else if (k === 'title') v = str(v, 200);
     else if (k === 'description') v = str(v, 4000);
@@ -108,12 +110,33 @@ async function apply(c, me, admin, op) {
       for (const p of (op.photos || []).slice(0, 100)) {
         const tg = int(p.tgMsgId);
         if (!p.id || tg <= 0) continue;
+        const taken = isDate(p.takenAt) ? str(p.takenAt, 40) : new Date().toISOString(); // the date the person confirmed, not the upload time
+        const circles = Array.isArray(p.circleIds) ? [...new Set(p.circleIds.map((x) => str(x, 80)))].slice(0, 200) : [];
         await c.query(
-          `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) on conflict (id) do nothing`,
+          `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, circle_ids)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) on conflict (id) do nothing`,
           [str(p.id, 80), p.albumId ? str(p.albumId, 80) : null, p.kind === 'video' ? 'video' : 'image', str(p.mime, 100), str(p.name, 300), int(p.size), Math.max(1, int(p.w, 1)), Math.max(1, int(p.h, 1)),
-            Number.isFinite(Number(p.duration)) ? Number(p.duration) : null, tg, int(p.thumbMsgId) > 0 ? int(p.thumbMsgId) : null, str(p.takenAt, 40), str(p.caption, 2000), me]
+            Number.isFinite(Number(p.duration)) ? Number(p.duration) : null, tg, int(p.thumbMsgId) > 0 ? int(p.thumbMsgId) : null, taken, str(p.caption, 2000), me, JSON.stringify(circles)]
         );
+      }
+      break;
+    }
+    case 'setPhotosDate': { // one day for a whole group; every photo keeps its own time of day so the order inside the day stays
+      const ids = (op.ids || []).map((x) => str(x, 80)).slice(0, 500);
+      if (!ids.length || !isDate(op.date)) break;
+      await c.query(`update photos set taken_at = $2::text || substr(taken_at, 11) where id = any($1) and ${mine()}`, [ids, str(op.date, 10)]);
+      break;
+    }
+    case 'circlePhotos': { // add / remove circles on a group of photos; circles of the other person on the same photo are left alone
+      const ids = (op.ids || []).map((x) => str(x, 80)).slice(0, 500);
+      const add = (op.add || []).map((x) => str(x, 80)).slice(0, 200);
+      const remove = new Set((op.remove || []).map((x) => str(x, 80)).slice(0, 200));
+      if (!ids.length || (!add.length && !remove.size)) break;
+      const { rows } = await c.query(`select id, circle_ids from photos where id = any($1) and ${mine()}`, [ids]);
+      for (const r of rows) {
+        const cur = Array.isArray(r.circle_ids) ? r.circle_ids : [];
+        const next = [...new Set([...cur.filter((x) => !remove.has(x)), ...add])].slice(0, 200);
+        if (next.length !== cur.length || next.some((x, i) => x !== cur[i])) await c.query('update photos set circle_ids = $2::jsonb where id = $1', [r.id, JSON.stringify(next)]);
       }
       break;
     }

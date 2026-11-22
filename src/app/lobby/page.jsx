@@ -4,13 +4,15 @@ import Link from 'next/link';
 import Icon from '../../components/Icon';
 import PhotoImg from '../../components/PhotoImg';
 import MoveDialog from '../../components/MoveDialog';
+import PhotoEditDialog from '../../components/PhotoEditDialog';
+import { CopyButton, DownloadButton } from '../../components/PhotoActions';
 import { NestIllustration } from '../../components/Illustrations';
 import { OwnerBadge } from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
 import { useUI } from '../../core/ui';
 import { useSession } from '../../core/session';
 import { useProfiles } from '../../core/profiles';
-import { USER_LIST, ownerOf } from '../../core/users';
+import { ownerOf } from '../../core/users';
 import { fmtDate, plural } from '../../core/utils';
 
 export default function LobbyPage() {
@@ -18,14 +20,12 @@ export default function LobbyPage() {
   const me = useSession();
   const { get } = useProfiles();
   const admin = me?.role === 'admin';
-  // The admin can share items with the other person; they only see what is shared with them (or what they added).
-  const other = USER_LIST.find((u) => u.role !== 'admin') || null;
-  const otherName = other ? get(other.id)?.name || other.name : '';
   const editable = (p) => admin || ownerOf(p) === me?.id; // shared-with-you items are view-only
   const { openViewer, openUpload } = useUI();
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState(new Set());
   const [mover, setMover] = useState(null); // array of photo ids being filed
+  const [editor, setEditor] = useState(null); // array of photo ids whose date / circles are being edited
   const [justAdded, setJustAdded] = useState(false);
   const mounted = useRef(false);
   const [syncing, setSyncing] = useState(false);
@@ -60,9 +60,6 @@ export default function LobbyPage() {
   const allOn = selectable.length > 0 && sel.size === selectable.length;
   const toggle = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const toggleAll = () => setSel(allOn ? new Set() : new Set(selectable.map((p) => p.id)));
-  const isShared = (p) => Boolean(other && (p.sharedWith || []).includes(other.id));
-  const shareSel = (on) => { if (other && sel.size) { actions.sharePhotos([...sel], other.id, on); setSyncMsg(on ? `Shared ${plural(sel.size, 'item')} with ${otherName}` : `Stopped sharing ${plural(sel.size, 'item')}`); setTimeout(() => setSyncMsg(''), 5000); stop(); } };
-  const shareOne = (p) => actions.sharePhotos([p.id], other.id, !isShared(p));
   const stop = () => { setSelecting(false); setSel(new Set()); };
   const del = () => { if (sel.size && window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } };
 
@@ -74,7 +71,7 @@ export default function LobbyPage() {
         <div>
           <p className="eyebrow">Waiting room</p>
           <h1>Lobby</h1>
-          <p>{admin ? 'Photos and videos that don’t belong to an event yet, including anything you post straight into the Telegram channel. Only you see those until you share them.' : 'Photos that don’t belong to an event yet. They wait here until you give them a home.'}</p>
+          <p>{admin ? 'Photos and videos that don’t belong to an event yet, including anything you post straight into the Telegram channel.' : 'Photos that don’t belong to an event yet. They wait here until you give them a home.'}</p>
           <div className="lobby-actions">
             <button type="button" className="btn btn-primary" onClick={() => openUpload({ dest: 'lobby' })}><Icon name="plus" size={17} strokeWidth={2.3} />Add to lobby</button>
             <button type="button" className={`btn ${selecting ? 'btn-sun' : 'btn-ghost'}`} disabled={!selectable.length} onClick={() => (selecting ? stop() : setSelecting(true))}>
@@ -116,7 +113,7 @@ export default function LobbyPage() {
       ) : (
         <>
           <div className="lobby-toolbar">
-            <h2>{plural(lobby.length, 'item')} waiting<small>Newest arrived {fmtDate(lobby[0].takenAt)}</small></h2>
+            <h2>{plural(lobby.length, 'item')} waiting<small>Latest taken {fmtDate(lobby[0].takenAt)}</small></h2>
           </div>
           <div className="lobby-grid">
             {lobby.map((p, i) => {
@@ -132,11 +129,10 @@ export default function LobbyPage() {
                     {selecting && editable(p) && <span className="tile-check">{on && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
                   </button>
                   <OwnerBadge item={p} compact className="lobby-owner" />
-                  {admin && isShared(p) && <span className="lobby-chip" title={`Shared with ${otherName}`}><Icon name="share" size={11} strokeWidth={2.6} />Shared</span>}
-                  {!admin && !editable(p) && <span className="lobby-chip" title="Shared with you"><Icon name="share" size={11} strokeWidth={2.6} />Shared with you</span>}
-                  {!selecting && admin && other && (
-                    <button type="button" className={`lobby-add share ${isShared(p) ? 'on' : ''}`} onClick={() => shareOne(p)} aria-label={isShared(p) ? `Stop sharing photo ${i + 1} with ${otherName}` : `Share photo ${i + 1} with ${otherName}`} title={isShared(p) ? `Shared with ${otherName} (click to stop)` : `Share with ${otherName}`}>
-                      <Icon name="share" size={15} />
+                  {!admin && !editable(p) && <span className="lobby-chip" title="You can look at this one, but only its owner can change it">View only</span>}
+                  {!selecting && editable(p) && (
+                    <button type="button" className={`lobby-add edit`} onClick={() => setEditor([p.id])} aria-label={`Change date or circles of photo ${i + 1}`} title="Date taken and circles">
+                      <Icon name="calendar" size={15} />
                     </button>
                   )}
                   {!selecting && editable(p) && (
@@ -156,15 +152,14 @@ export default function LobbyPage() {
           <span className="selbar-count">{sel.size} selected</span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>{allOn ? 'Clear' : 'Select all'}</button>
           <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Add to…</button>
-          {admin && other && (
-            <>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => shareSel(true)}><Icon name="share" size={15} />Share with {otherName}</button>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => shareSel(false)}>Unshare</button>
-            </>
-          )}
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
+          <DownloadButton photos={lobby.filter((p) => sel.has(p.id))} />
+          {sel.size === 1 && <CopyButton photo={lobby.find((p) => sel.has(p.id))} />}
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={del}><Icon name="trash" size={15} />Delete</button>
         </div>
       )}
+
+      {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={() => { if (selecting) stop(); }} />}
 
       {mover && (
         <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={() => { stop(); setJustAdded(false); }} />

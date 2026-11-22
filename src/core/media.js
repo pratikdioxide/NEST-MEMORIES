@@ -66,7 +66,7 @@ export function prepareVideo(file) {
 const PART = 24 * 1024 * 1024; // each request carries at most this much
 
 /* Sends the bytes in parts. onPct gets 0-100: the first half is browser to server, the second half is server to Telegram. */
-async function sendBlob(blob, name, mime, onPct) {
+async function sendBlob(blob, name, mime, onPct, extra = '') {
   const uploadId = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
   let up = 0, tg = 0;
   const report = () => onPct && onPct(Math.min(99, Math.round(up * 0.5 + tg * 0.5)));
@@ -78,7 +78,7 @@ async function sendBlob(blob, name, mime, onPct) {
 
   const putPart = (slice, offset, last, onBytes) => new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('PUT', `/api/media/upload?uploadId=${uploadId}&name=${encodeURIComponent(name)}&offset=${offset}&last=${last ? 1 : 0}`);
+    xhr.open('PUT', `/api/media/upload?uploadId=${uploadId}&name=${encodeURIComponent(name)}&offset=${offset}&last=${last ? 1 : 0}${extra}`);
     xhr.setRequestHeader('Content-Type', mime || 'application/octet-stream');
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onBytes(e.loaded); };
     xhr.onload = () => {
@@ -124,7 +124,8 @@ export async function uploadMedia(file, onPct) {
   const video = isVideo(file);
   const p = video ? await prepareVideo(file) : await prepareImage(file);
   const mainShare = p.thumb ? 0.92 : 1;
-  const tgMsgId = await sendBlob(p.main, p.name, p.mime, (x) => onPct && onPct(x * mainShare));
+  const extra = video ? `&video=1&w=${p.w || 0}&h=${p.h || 0}&dur=${p.duration || 0}` : '';
+  const tgMsgId = await sendBlob(p.main, p.name, p.mime, (x) => onPct && onPct(x * mainShare), extra);
   let thumbMsgId = null;
   if (p.thumb) {
     try { thumbMsgId = await sendBlob(p.thumb, 'preview.jpg', 'image/jpeg'); } catch (e) { thumbMsgId = null; }

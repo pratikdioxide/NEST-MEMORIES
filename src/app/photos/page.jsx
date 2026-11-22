@@ -4,19 +4,34 @@ import Link from 'next/link';
 import Icon from '../../components/Icon';
 import PhotoImg from '../../components/PhotoImg';
 import Dropdown from '../../components/Dropdown';
+import PhotoEditDialog from '../../components/PhotoEditDialog';
+import MoveDialog from '../../components/MoveDialog';
+import { CopyButton, DownloadButton } from '../../components/PhotoActions';
 import { NestIllustration } from '../../components/Illustrations';
 import { OwnerBadge } from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
 import { useUI } from '../../core/ui';
+import { useSession } from '../../core/session';
+import { ownerOf } from '../../core/users';
 import { fmtDate, plural, yearOf } from '../../core/utils';
 
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 export default function PhotosPage() {
-  const { photos, albumMap } = useLibrary();
+  const { photos, albumMap, circles, photoCircles, actions } = useLibrary();
+  const me = useSession();
+  const editable = (p) => me?.role === 'admin' || ownerOf(p) === me?.id; // shared-with-you items are view-only
   const { openViewer } = useUI();
   const [year, setYear] = useState('all');
   const [source, setSource] = useState('all');
+  const [circleSel, setCircleId] = useState('all');
+  const circleId = circleSel === 'all' || circles.some((c) => c.id === circleSel) ? circleSel : 'all'; // a deleted circle falls back to All
+  const [selecting, setSelecting] = useState(false);
+  const [sel, setSel] = useState(() => new Set());
+  const [editor, setEditor] = useState(null);
+  const [mover, setMover] = useState(null);
+  const stop = () => { setSelecting(false); setSel(new Set()); };
+  const toggle = (id) => setSel((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   const all = useMemo(() => [...photos].sort((a, b) => b.takenAt.localeCompare(a.takenAt)), [photos]);
   const years = useMemo(() => [...new Set(all.map((p) => yearOf(p.takenAt)))].sort((a, b) => b - a), [all]);
@@ -25,9 +40,10 @@ export default function PhotosPage() {
     if (year !== 'all' && yearOf(p.takenAt) !== year) return false;
     if (source === 'events' && !(p.albumId && albumMap.get(p.albumId)?.type === 'event')) return false;
     if (source === 'lobby' && p.albumId) return false;
+    if (circleId !== 'all' && !photoCircles.get(p.id)?.has(circleId)) return false; // "All" shows everything; a circle shows what is in it
     if (source === 'days' && !(p.albumId && albumMap.get(p.albumId)?.type === 'day')) return false;
     return true;
-  }), [all, year, source, albumMap]);
+  }), [all, year, source, albumMap, circleId, photoCircles]);
 
   // group year → month → photos
   const groups = useMemo(() => {
@@ -79,6 +95,11 @@ export default function PhotosPage() {
           options={[{ value: 'all', label: 'All years', hint: all.length }, ...years.map((y) => ({ value: y, label: String(y), hint: all.filter((p) => yearOf(p.takenAt) === y).length }))]}
         />
         <Dropdown label="Source" icon="layers" value={source} onChange={setSource} options={filters} />
+        <Dropdown label="Circle" icon="layers" value={circleId} onChange={setCircleId}
+          options={[{ value: 'all', label: 'All', hint: all.length }, ...circles.map((c) => ({ value: c.id, label: c.name, hint: all.filter((p) => photoCircles.get(p.id)?.has(c.id)).length }))]} />
+        <button type="button" className={`btn btn-sm ${selecting ? 'btn-sun' : 'btn-ghost'}`} onClick={() => (selecting ? stop() : setSelecting(true))}>
+          <Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
+        </button>
         <span className="ap-count">{plural(filtered.length, 'photo')}</span>
       </div>
 
@@ -103,9 +124,12 @@ export default function PhotosPage() {
                     const i = ids.indexOf(p.id);
                     const al = p.albumId ? albumMap.get(p.albumId) : null;
                     return (
-                      <button key={p.id} type="button" className="ap-cell" onClick={() => openViewer(ids, i, al ? { albumId: al.id } : undefined)}
+                      <button key={p.id} type="button" className={`ap-cell ${sel.has(p.id) ? 'is-selected' : ''}`}
+                        onClick={() => (selecting ? (editable(p) && toggle(p.id)) : openViewer(ids, i, al ? { albumId: al.id } : undefined))}
+                        aria-pressed={selecting ? sel.has(p.id) : undefined}
                         aria-label={`Open ${al ? al.title + ' · ' : ''}${fmtDate(p.takenAt)}`}>
                         <PhotoImg photo={p} />
+                        {selecting && editable(p) && <span className="tile-check">{sel.has(p.id) && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
                         <OwnerBadge item={p} compact className="ap-owner" />
                         <span className="ap-cell-time">{al ? al.title : 'Lobby'} · {fmtDate(p.takenAt, false)}</span>
                       </button>
@@ -117,6 +141,20 @@ export default function PhotosPage() {
           </section>
         ))
       )}
+
+      {selecting && (
+        <div className="selbar" role="region" aria-label="Selection actions">
+          <span className="selbar-count">{sel.size} selected</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSel(sel.size ? new Set() : new Set(filtered.filter(editable).map((p) => p.id)))}>{sel.size ? 'Clear' : 'Select all'}</button>
+          <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Move to…</button>
+          <DownloadButton photos={filtered.filter((p) => sel.has(p.id))} />
+          {sel.size === 1 && <CopyButton photo={filtered.find((p) => sel.has(p.id))} />}
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
+        </div>
+      )}
+      {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={stop} />}
+      {mover && <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={stop} />}
     </div>
   );
 }

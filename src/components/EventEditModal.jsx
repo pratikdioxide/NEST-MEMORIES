@@ -1,14 +1,19 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import Icon from './Icon';
-import { useLibrary } from '../core/store';
+import CirclePicker from './CirclePicker';
+import { ASHISH_ID, useLibrary } from '../core/store';
+import { ownerOf } from '../core/users';
 
 /* Pop-up editor for an event (or random day when showKind). Animated in/out like the other dialogs. */
 export default function EventEditModal({ album, count = 0, showKind = false, onClose, onDeleted }) {
-  const { actions } = useLibrary();
+  const { actions, circles, albumCircles } = useLibrary();
   const [draft, setDraft] = useState({ title: album.title, date: album.date, endDate: album.endDate || '', description: album.description || '', type: album.type });
+  const lockedIds = useMemo(() => new Set(ownerOf(album) === 'ashish' ? [ASHISH_ID] : []), [album]); // Ashish's own events are always in his circle
+  const [inCircles, setInCircles] = useState(() => new Set([...(albumCircles.get(album.id) || [])].filter((id) => !lockedIds.has(id))));
+  const toggleCircle = (id) => setInCircles((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState(false);
   const closeRef = useRef(null);
@@ -33,6 +38,7 @@ export default function EventEditModal({ album, count = 0, showKind = false, onC
     const patch = { title: draft.title.trim(), date: draft.date, endDate: draft.endDate || null, description: draft.description.trim() };
     if (showKind) patch.type = draft.type;
     actions.updateAlbum(album.id, patch);
+    actions.setAlbumCircles(album.id, [...inCircles]);
     requestClose();
   };
   const destroy = (keep) => { actions.deleteAlbum(album.id, keep); onDeleted?.(); };
@@ -62,6 +68,8 @@ export default function EventEditModal({ album, count = 0, showKind = false, onC
                 </div>
               )}
             </div>
+            <CirclePicker circles={circles} on={inCircles} locked={lockedIds} onToggle={toggleCircle}
+              note={`Everything in this ${isEvent ? 'event' : 'day'} shows in these circles too. Everything always shows in All.`} />
             {confirming && (
               <p className="edit-warn">Delete “{album.title}”? {count > 0 ? 'Choose whether its photos should wait in the lobby.' : 'This cannot be undone.'}</p>
             )}

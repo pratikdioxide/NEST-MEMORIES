@@ -4,14 +4,17 @@ import { createPortal } from 'react-dom';
 import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import { useLibrary } from '../core/store';
+import CirclePicker from './CirclePicker';
 import { fmtDate, plural, todayISO } from '../core/utils';
+import { takenDate } from '../core/photoDate';
 
 /* "Add to…" dialog: file lobby photos into an existing event, a random day, or a brand-new event. */
 export default function MoveDialog({ ids, onClose, onDone }) {
-  const { events, albums, photoMap, actions } = useLibrary();
+  const { events, albums, photoMap, circles, actions } = useLibrary();
   const [mode, setMode] = useState(events.length ? 'event' : 'day');
   const [albumId, setAlbumId] = useState(events[0]?.id || '');
-  const [date, setDate] = useState(todayISO());
+  const [date, setDate] = useState(''); // empty = use the date the photos were taken
+  const [circleSel, setCircleSel] = useState(() => new Set());
   const [title, setTitle] = useState('');
   const [closing, setClosing] = useState(false);
   const closeRef = useRef(null);
@@ -26,15 +29,24 @@ export default function MoveDialog({ ids, onClose, onDone }) {
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
   }, []);
 
+  /* The photos already have dates (read from them when they were added). A day / new event starts from those, not from today. */
+  const taken = ids.map((id) => takenDate(photoMap.get(id)?.takenAt)).filter(Boolean).sort();
+  const common = (() => { const n = new Map(); for (const d of taken) n.set(d, (n.get(d) || 0) + 1); return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0]; })();
+  const autoDate = (mode === 'new' ? taken[0] : common) || todayISO();
+  const when = date || autoDate;
+  const movesDates = mode === 'day' && taken.some((d) => d !== when);
+  const toggleCircle = (id) => setCircleSel((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; });
+
+  const moving = ids.some((id) => photoMap.get(id)?.albumId); // already in an event or day: this is a move
   const thumbs = ids.slice(0, 5).map((id) => photoMap.get(id)).filter(Boolean);
-  const existingDay = albums.find((a) => a.type === 'day' && a.date === date);
-  const canSubmit = ids.length > 0 && (mode === 'event' ? !!albumId : mode === 'day' ? !!date : title.trim() && date);
+  const existingDay = albums.find((a) => a.type === 'day' && a.date === when);
+  const canSubmit = ids.length > 0 && (mode === 'lobby' || mode === 'event' ? !!albumId : mode === 'day' ? !!when : title.trim() && when);
 
   const submit = (e) => {
     e.preventDefault();
     if (!canSubmit) return;
-    const dest = mode === 'event' ? { kind: 'event', albumId } : mode === 'day' ? { kind: 'day', date } : { kind: 'new', title: title.trim(), date };
-    const res = actions.filePhotos(ids, dest);
+    const dest = mode === 'lobby' ? { kind: 'lobby' } : mode === 'event' ? { kind: 'event', albumId } : mode === 'day' ? { kind: 'day', date: when } : { kind: 'new', title: title.trim(), date: when };
+    const res = actions.filePhotos(ids, dest, { circleIds: [...circleSel] });
     onDone?.(res);
     requestClose();
   };
@@ -43,6 +55,7 @@ export default function MoveDialog({ ids, onClose, onDone }) {
     { id: 'event', label: 'Event', icon: 'folder' },
     { id: 'day', label: 'Random day', icon: 'calendar' },
     { id: 'new', label: 'New event', icon: 'sparkle' },
+    { id: 'lobby', label: 'Lobby', icon: 'lobby' },
   ];
 
   return createPortal(
@@ -50,7 +63,7 @@ export default function MoveDialog({ ids, onClose, onDone }) {
       <div className="lb-scrim" onClick={requestClose} />
       <div className="modal-card sm">
         <div className="modal-head">
-          <h2 id="mv-title">Add {plural(ids.length, 'photo')} to…</h2>
+          <h2 id="mv-title">{moving ? 'Move' : 'Add'} {plural(ids.length, 'photo')} to…</h2>
           <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close"><Icon name="close" /></button>
         </div>
         <form className="modal-form" onSubmit={submit}>
@@ -80,21 +93,24 @@ export default function MoveDialog({ ids, onClose, onDone }) {
               )}
               {mode === 'day' && (
                 <>
-                  <label className="lbl">Which day?<input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
-                  <p className="hint">{existingDay ? `Joins “${existingDay.title}” on ${fmtDate(date)}.` : `Starts a random day on ${date ? fmtDate(date) : 'that date'}.`}</p>
+                  <label className="lbl">Which day?<input className="field" type="date" value={when} onChange={(e) => setDate(e.target.value)} /></label>
+                  <p className="hint">{existingDay ? `Joins “${existingDay.title}” on ${fmtDate(when)}.` : `Starts a random day on ${fmtDate(when)}.`}{movesDates ? ` Photos taken on another day will show on ${fmtDate(when)} instead.` : ''}</p>
                 </>
               )}
+              {mode === 'lobby' && <p className="hint">They leave their event or day and wait in the lobby until you file them somewhere else.</p>}
               {mode === 'new' && (
                 <div className="row2">
                   <label className="lbl">Event name<input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Goa trip" autoFocus /></label>
-                  <label className="lbl">Date<input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+                  <label className="lbl">Date<input className="field" type="date" value={when} onChange={(e) => setDate(e.target.value)} /></label>
                 </div>
               )}
             </div>
+            {mode !== 'lobby' && <CirclePicker circles={circles} on={circleSel} onToggle={toggleCircle}
+              note={mode === 'new' ? 'The new event will show in these circles. Everything always shows in All.' : 'These photos will show in these circles too. Everything always shows in All.'} />}
           </div>
           <div className="modal-foot">
             <button type="button" className="btn btn-ghost" onClick={requestClose}>Cancel</button>
-            <button type="submit" className="btn btn-orange" disabled={!canSubmit}>Add {plural(ids.length, 'photo')}</button>
+            <button type="submit" className="btn btn-orange" disabled={!canSubmit}>{mode === 'lobby' ? 'Move to lobby' : `${moving ? 'Move' : 'Add'} ${plural(ids.length, 'photo')}`}</button>
           </div>
         </form>
       </div>

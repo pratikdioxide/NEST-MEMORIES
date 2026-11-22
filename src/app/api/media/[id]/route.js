@@ -18,7 +18,9 @@ export async function GET(req, { params }) {
   if (!row) return json({ error: 'Not found.' }, 404);
   if (row === 'denied') return json({ error: 'Not allowed.' }, 403);
 
-  const thumb = new URL(req.url).searchParams.get('thumb') === '1';
+  const sp = new URL(req.url).searchParams;
+  const thumb = sp.get('thumb') === '1';
+  const download = sp.get('download') === '1';
   const msgId = Number(thumb ? row.thumb_msg_id : row.tg_msg_id);
   if (!msgId) return json({ error: 'Not found.' }, 404);
 
@@ -30,11 +32,13 @@ export async function GET(req, { params }) {
   const ext = String(row.name).split('.').pop().toLowerCase();
   const mime = thumb ? 'image/jpeg' : (row.mime && row.mime !== 'application/octet-stream' ? row.mime : MIME_BY_EXT[ext] || info.mime || 'application/octet-stream');
 
+  // Browsers play iPhone .mov (H.264) fine when it is served as mp4, but not under the quicktime type.
+  const type = !download && mime === 'video/quicktime' ? 'video/mp4' : mime;
   const headers = {
-    'Content-Type': mime,
+    'Content-Type': type,
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'private, max-age=31536000, immutable',
-    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(row.name || 'file')}`,
+    'Content-Disposition': `${download ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(row.name || 'file')}`,
   };
 
   let start = 0;

@@ -93,14 +93,26 @@ export const getProgress = (id) => prog.get(id)?.pct ?? 0;
 export const clearProgress = (id) => { if (id) setTimeout(() => prog.delete(id), 30000).unref?.(); };
 
 /* ---------- upload one file (from disk) into the channel; returns the message id ---------- */
-export async function uploadFromDisk({ path, name, size, uploadId }) {
+export async function uploadFromDisk({ path, name, size, uploadId, video }) {
   const { client, peer } = await getTelegram();
   const file = await client.uploadFile({
     file: new CustomFile(name, size, path),
     workers: 8,
     onProgress: (p) => setProgress(uploadId, Math.round(p * 100)),
   });
-  const message = await client.sendFile(peer, { file, forceDocument: true, caption: name });
+  let message;
+  if (video) {
+    // Tell Telegram it is a streamable video (size + length) so it makes its own preview and the file plays while loading.
+    try {
+      message = await client.sendFile(peer, {
+        file, forceDocument: true, caption: name, supportsStreaming: true,
+        attributes: [new Api.DocumentAttributeVideo({ duration: Math.max(0, Math.round(video.duration || 0)), w: video.w || 1280, h: video.h || 720, supportsStreaming: true })],
+      });
+    } catch (e) {
+      console.error('[telegram] video send with attributes failed, sending plain:', e.message);
+    }
+  }
+  if (!message) message = await client.sendFile(peer, { file, forceDocument: true, caption: name });
   S.own.set(Number(message.id), Date.now());
   setProgress(uploadId, 100);
   return message.id;
@@ -287,7 +299,8 @@ export function describeMessage(m) {
 export async function previewBuffer(m) {
   const media = m?.media;
   const sizes = media?.photo ? media.photo.sizes : media?.document?.thumbs;
-  const pick = pickThumb(sizes);
+  // Some videos only carry Telegram's tiny "stripped" preview; GramJS turns that into a (small, blurry) JPEG, which beats no preview.
+  const pick = pickThumb(sizes) || (sizes || []).find((x) => x.className === 'PhotoStrippedSize');
   if (!pick) return null;
   const { client } = await getTelegram();
   const buf = await client.downloadMedia(m, { thumb: pick });

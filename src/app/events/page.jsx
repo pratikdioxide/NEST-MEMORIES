@@ -5,16 +5,19 @@ import Icon from '../../components/Icon';
 import EventCard from '../../components/EventCard';
 import Dropdown from '../../components/Dropdown';
 import { NestIllustration } from '../../components/Illustrations';
+import CirclePicker from '../../components/CirclePicker';
 import { useLibrary } from '../../core/store';
 import { plural, todayISO, yearOf } from '../../core/utils';
 
 function NewEventForm({ onDone }) {
-  const { actions } = useLibrary();
+  const { actions, circles } = useLibrary();
+  const [inCircles, setInCircles] = useState(() => new Set());
   const [form, setForm] = useState({ title: '', date: todayISO(), endDate: '', description: '' });
   const submit = (e) => {
     e.preventDefault();
     if (!form.title.trim()) return;
-    actions.addAlbum({ title: form.title.trim(), date: form.date, endDate: form.endDate || null, description: form.description.trim() });
+    const id = actions.addAlbum({ title: form.title.trim(), date: form.date, endDate: form.endDate || null, description: form.description.trim() });
+    if (inCircles.size) actions.setAlbumCircles(id, [...inCircles]);
     onDone?.();
   };
   return (
@@ -23,6 +26,9 @@ function NewEventForm({ onDone }) {
       <label className="lbl">Starts<input className="field" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></label>
       <label className="lbl">Ends (optional)<input className="field" type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></label>
       <label className="lbl wide">Description<input className="field" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+      <div className="wide">
+        <CirclePicker circles={circles} on={inCircles} onToggle={(id) => setInCircles((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; })} />
+      </div>
       <div className="ecard-panel-actions">
         <button type="submit" className="btn btn-primary btn-sm" disabled={!form.title.trim()}>Create event</button>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onDone}>Cancel</button>

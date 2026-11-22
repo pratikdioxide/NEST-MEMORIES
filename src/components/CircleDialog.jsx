@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import Icon from './Icon';
+import PhotoImg from './PhotoImg';
 import { useLibrary } from '../core/store';
 import { fmtDate, plural } from '../core/utils';
 
@@ -8,7 +9,8 @@ export const CIRCLE_COLORS = ['var(--terra)', 'var(--sky)', 'var(--rose)', 'var(
 
 /* Create or edit a circle: a name, a colour and a hand-picked set of events / random days. */
 export default function CircleDialog({ circle, onClose, onSaved }) {
-  const { albums, actions } = useLibrary();
+  const { albums, byAlbum, actions } = useLibrary();
+  const coverOf = (a) => { const l = byAlbum.get(a.id) || []; return l.find((p) => p.id === a.cover) || l[0] || null; };
   const [name, setName] = useState(circle?.name || '');
   const [tint, setTint] = useState(circle?.tint ?? 0);
   const [picked, setPicked] = useState(() => new Set(circle?.albumIds || []));
@@ -74,12 +76,19 @@ export default function CircleDialog({ circle, onClose, onSaved }) {
             </div>
           </div>
 
+          {picked.size > 0 && (
+            <div className="circ-strip" aria-label="Chosen so far">
+              {albums.filter((a) => picked.has(a.id)).slice(0, 12).map((a) => { const c = coverOf(a); return <span key={a.id} className="circ-mini" title={a.title}>{c ? <PhotoImg photo={c} /> : null}</span>; })}
+              {picked.size > 12 && <span className="circ-mini more">+{picked.size - 12}</span>}
+            </div>
+          )}
           <ul className="circ-list">
             {list.map((a) => (
               <li key={a.id}>
                 <label className={`circ-row ${picked.has(a.id) ? 'on' : ''}`}>
                   <input type="checkbox" checked={picked.has(a.id)} onChange={() => toggle(a.id)} />
                   <span className="circ-check"><Icon name="check" size={13} strokeWidth={3} /></span>
+                  <span className="circ-thumb" aria-hidden="true">{coverOf(a) ? <PhotoImg photo={coverOf(a)} /> : <Icon name="image" size={16} />}</span>
                   <span className="circ-title">{a.title}</span>
                   <small>{fmtDate(a.date)}</small>
                   <span className={`tl-kind static ${a.type === 'event' ? 'ev' : 'dy'}`}>{a.type === 'event' ? 'Event' : 'Random'}</span>

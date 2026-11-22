@@ -1,6 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { uid, yearOf } from './utils';
+import { makeTaken } from './photoDate';
 import { useSession } from './session';
 import { isAdmin, ownerOf } from './users';
 
@@ -59,6 +60,15 @@ function reducer(state, a) {
         const cur = p.sharedWith || [];
         return { ...p, sharedWith: a.shared === false ? cur.filter((x) => x !== a.userId) : [...new Set([...cur, a.userId])] };
       }) };
+    }
+    case 'setPhotosDate': {
+      const ids = new Set(a.ids);
+      return { ...state, photos: state.photos.map((p) => (ids.has(p.id) ? { ...p, takenAt: a.date + String(p.takenAt || '').slice(10) } : p)) };
+    }
+    case 'circlePhotos': {
+      const ids = new Set(a.ids);
+      const rm = new Set(a.remove || []);
+      return { ...state, photos: state.photos.map((p) => (ids.has(p.id) ? { ...p, circleIds: [...new Set([...(p.circleIds || []).filter((x) => !rm.has(x)), ...(a.add || [])])] } : p)) };
     }
     case 'updatePhoto': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) };
     case 'addCircle': return { ...state, circles: [...state.circles, a.circle] };
@@ -163,76 +173,150 @@ export function StoreProvider({ children }) {
       const dayPhotos = dayAlbums.flatMap((a) => (byAlbum.get(a.id) || []).map((p) => ({ photo: p, album: a })));
       return { year, events: evs, dayAlbums, dayPhotos };
     });
-    return { photoMap, albumMap, byAlbum, lobby, commentCount, sorted, events, years };
-  }, [visible]);
+
+    /* Which circles each event / photo shows in. "All" is not stored: everything is always in it. */
+    const albumCircles = new Map(); // albumId -> Set(circleId)
+    const put = (m, k, id) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(id); };
+    for (const c of state.circles) for (const aid of c.albumIds || []) put(albumCircles, aid, c.id);
+    for (const a of visible.albums) if (ownerOf(a) === 'ashish') put(albumCircles, a.id, ASHISH_ID); // the built-in Ashish circle holds everything he adds
+    const known = new Set(state.circles.map((c) => c.id));
+    const photoCircles = new Map(); // photoId -> Set(circleId): its own circles plus the ones it gets from its event
+    for (const p of visible.photos) {
+      const set = new Set((p.circleIds || []).filter((id) => known.has(id)));
+      if (p.albumId) for (const id of albumCircles.get(p.albumId) || []) set.add(id);
+      if (ownerOf(p) === 'ashish') set.add(ASHISH_ID);
+      photoCircles.set(p.id, set);
+    }
+    return { photoMap, albumMap, byAlbum, lobby, commentCount, sorted, events, years, albumCircles, photoCircles };
+  }, [visible, state.circles]);
 
   const actions = useMemo(() => {
     const act = (a) => { dispatch(a); sendRef.current(a); };
-    return {
-    uploadPhotos(files, dest) {
+    const me = () => userRef.current?.id;
+
+    /* The random-day album for a date (made if it does not exist yet). */
+    const ensureDay = (date, count) => {
       const s = ref.current;
-      const me = userRef.current?.id;
-      let albumId = null;
-      let takenAt = new Date().toISOString();
-      if (dest.kind === 'event') {
-        albumId = dest.albumId;
-        const al = s.albums.find((x) => x.id === albumId);
-        if (al) takenAt = al.date + 'T12:00:00Z';
-      } else if (dest.kind === 'new') {
-        albumId = uid('e-');
-        takenAt = dest.date + 'T12:00:00Z';
-        act({ type: 'addAlbum', album: { id: albumId, type: 'event', title: dest.title || 'Untitled event', date: dest.date, endDate: null, description: dest.description || '', cover: null, tint: s.albums.length % 5, owner: me } });
-      } else if (dest.kind === 'day') {
-        takenAt = dest.date + 'T12:00:00Z';
-        const existing = s.albums.find((x) => x.type === 'day' && x.date === dest.date && ownerOf(x) === ownerOf({ owner: me }));
-        if (existing) albumId = existing.id;
-        else {
-          albumId = 'd-' + dest.date;
-          if (s.albums.some((x) => x.id === albumId)) albumId = uid('d-');
-          const wd = WEEKDAYS[new Date(dest.date + 'T00:00:00Z').getUTCDay()];
-          act({ type: 'addAlbum', album: { id: albumId, type: 'day', title: files.length === 1 ? `${wd} single` : `${wd} snaps`, date: dest.date, endDate: null, description: '', cover: null, tint: s.albums.length % 5, owner: me } });
-        }
+      const existing = s.albums.find((x) => x.type === 'day' && x.date === date && ownerOf(x) === ownerOf({ owner: me() }));
+      if (existing) return existing.id;
+      let id = 'd-' + date;
+      if (s.albums.some((x) => x.id === id)) id = uid('d-');
+      const wd = WEEKDAYS[new Date(date + 'T00:00:00Z').getUTCDay()];
+      act({ type: 'addAlbum', album: { id, type: 'day', title: count === 1 ? `${wd} single` : `${wd} snaps`, date, endDate: null, description: '', cover: null, tint: s.albums.length % 5, owner: me() } });
+      return id;
+    };
+    const newEvent = (title, date, description = '') => {
+      const id = uid('e-');
+      act({ type: 'addAlbum', album: { id, type: 'event', title: title || 'Untitled event', date, endDate: null, description, cover: null, tint: ref.current.albums.length % 5, owner: me() } });
+      return id;
+    };
+    const ensureCover = (albumId, photoId) => {
+      const target = ref.current.albums.find((x) => x.id === albumId);
+      if (!target || !target.cover) act({ type: 'updateAlbum', id: albumId, patch: { cover: photoId } });
+    };
+    /* Put an event into exactly these circles (every other circle loses it). */
+    const setAlbumCircles = (albumId, circleIds) => {
+      for (const c of ref.current.circles) {
+        const want = circleIds.includes(c.id);
+        const has = (c.albumIds || []).includes(albumId);
+        if (want !== has) act({ type: 'updateCircle', id: c.id, patch: { albumIds: want ? [...(c.albumIds || []), albumId] : c.albumIds.filter((x) => x !== albumId) } });
       }
-      /* `files` are items already stored in Telegram: { tgMsgId, thumbMsgId, kind, mime, name, size, w, h, duration } */
-      const photos = files.map((f, i) => {
-        const id = uid('p');
-        return {
-          id, albumId, kind: f.kind, mime: f.mime, name: f.name, size: f.size, w: f.w, h: f.h, duration: f.duration ?? null,
-          tgMsgId: f.tgMsgId, thumbMsgId: f.thumbMsgId || null,
-          src: `/api/media/${id}`, thumb: f.thumbMsgId ? `/api/media/${id}?thumb=1` : null,
-          takenAt: new Date(new Date(takenAt).getTime() + i * 1000).toISOString(), caption: '', owner: me,
-        };
-      });
-      act({ type: 'addPhotos', photos });
-      const target = albumId ? s.albums.find((x) => x.id === albumId) : null;
-      if (albumId && (!target || !target.cover)) act({ type: 'updateAlbum', id: albumId, patch: { cover: photos[0].id } });
-      return { albumId };
-    },
-    filePhotos(ids, dest) {
+    };
+    const setPhotoCircles = (ids, add, remove = []) => { if (ids.length && (add.length || remove.length)) act({ type: 'circlePhotos', ids, add, remove }); };
+
+    /* Dates are the ones the person confirmed (detected from the photo, then editable), never the upload time. */
+    const changePhotoDate = (ids, { date, time } = {}) => {
+      if (!ids.length || !date) return;
       const s = ref.current;
-      const me = userRef.current?.id;
+      const list = s.photos.filter((p) => ids.includes(p.id));
+      if (time && ids.length === 1) act({ type: 'updatePhoto', id: ids[0], patch: { takenAt: makeTaken(date, time) } });
+      else act({ type: 'setPhotosDate', ids, date });
+      // A photo in a random-day album follows its date into the day it now belongs to (the old day goes away if it is left empty).
+      const moving = list.filter((p) => { const al = p.albumId && s.albums.find((x) => x.id === p.albumId); return al && al.type === 'day' && al.date !== date && ownerOf(al) === me(); });
+      if (!moving.length) return;
+      const mids = moving.map((p) => p.id);
+      const target = ensureDay(date, mids.length);
+      act({ type: 'movePhotos', ids: mids, albumId: target });
+      ensureCover(target, mids[0]);
+      for (const oid of new Set(moving.map((p) => p.albumId))) {
+        if (!s.photos.some((p) => p.albumId === oid && !mids.includes(p.id))) act({ type: 'deleteAlbum', id: oid, keepPhotos: true });
+      }
+    };
+
+    const filePhotos = (ids, dest, opts = {}) => {
+      const circleIds = opts.circleIds || [];
+      const s = ref.current;
+      const from = new Set(s.photos.filter((p) => ids.includes(p.id) && p.albumId).map((p) => p.albumId)); // where they are now
+      /* A random day left with nothing in it goes away. */
+      const tidy = (target) => {
+        for (const oid of from) {
+          const al = s.albums.find((x) => x.id === oid);
+          if (oid !== target && al && al.type === 'day' && ownerOf(al) === me() && !s.photos.some((p) => p.albumId === oid && !ids.includes(p.id))) act({ type: 'deleteAlbum', id: oid, keepPhotos: true });
+        }
+      };
+      if (!ids.length) return { albumId: null };
+      if (dest.kind === 'lobby') { // back to the lobby
+        act({ type: 'movePhotos', ids, albumId: null });
+        tidy(null);
+        return { albumId: null };
+      }
       let albumId = null;
       if (dest.kind === 'event') albumId = dest.albumId;
       else if (dest.kind === 'new') {
-        albumId = uid('e-');
-        act({ type: 'addAlbum', album: { id: albumId, type: 'event', title: dest.title || 'Untitled event', date: dest.date, endDate: null, description: '', cover: null, tint: s.albums.length % 5, owner: me } });
+        albumId = newEvent(dest.title, dest.date);
+        if (circleIds.length) setAlbumCircles(albumId, circleIds); // a new event carries its circles itself
       } else if (dest.kind === 'day') {
-        const existing = s.albums.find((x) => x.type === 'day' && x.date === dest.date && ownerOf(x) === ownerOf({ owner: me }));
-        if (existing) albumId = existing.id;
-        else {
-          albumId = 'd-' + dest.date;
-          if (s.albums.some((x) => x.id === albumId)) albumId = uid('d-');
-          const wd = WEEKDAYS[new Date(dest.date + 'T00:00:00Z').getUTCDay()];
-          act({ type: 'addAlbum', album: { id: albumId, type: 'day', title: ids.length === 1 ? `${wd} single` : `${wd} snaps`, date: dest.date, endDate: null, description: '', cover: null, tint: s.albums.length % 5, owner: me } });
-        }
+        albumId = ensureDay(dest.date, ids.length);
+        const off = s.photos.filter((p) => ids.includes(p.id) && String(p.takenAt).slice(0, 10) !== dest.date).map((p) => p.id);
+        if (off.length) act({ type: 'setPhotosDate', ids: off, date: dest.date }); // the photo shows on the day it was filed under
       }
-      if (!albumId || !ids.length) return { albumId: null };
+      if (!albumId) return { albumId: null };
       act({ type: 'movePhotos', ids, albumId });
-      const target = s.albums.find((x) => x.id === albumId);
-      if (!target || !target.cover) act({ type: 'updateAlbum', id: albumId, patch: { cover: ids[0] } });
+      ensureCover(albumId, ids[0]);
+      tidy(albumId);
+      if (dest.kind !== 'new') setPhotoCircles(ids, circleIds);
       return { albumId };
+    };
+
+    return {
+    uploadPhotos(files, dest, opts = {}) {
+      /* `files` are items already stored in Telegram: { tgMsgId, thumbMsgId, kind, mime, name, size, w, h, duration, takenAt } */
+      const circleIds = opts.circleIds || [];
+      const fallback = new Date().toISOString();
+      let fixedAlbum = null;
+      if (dest.kind === 'event') fixedAlbum = dest.albumId;
+      else if (dest.kind === 'new') {
+        fixedAlbum = newEvent(dest.title, dest.date, dest.description);
+        if (circleIds.length) setAlbumCircles(fixedAlbum, circleIds);
+      }
+      const dayOf = new Map(); // date -> album id (random days: each photo goes to the day it was taken)
+      if (dest.kind === 'day') {
+        const counts = new Map();
+        for (const f of files) { const d = String(f.takenAt || fallback).slice(0, 10); counts.set(d, (counts.get(d) || 0) + 1); }
+        for (const [d, n] of counts) dayOf.set(d, ensureDay(d, n));
+      }
+      const photos = files.map((f) => {
+        const id = uid('p');
+        const takenAt = f.takenAt || fallback;
+        const albumId = fixedAlbum || (dest.kind === 'day' ? dayOf.get(takenAt.slice(0, 10)) : null);
+        return {
+          id, albumId: albumId || null, kind: f.kind, mime: f.mime, name: f.name, size: f.size, w: f.w, h: f.h, duration: f.duration ?? null,
+          tgMsgId: f.tgMsgId, thumbMsgId: f.thumbMsgId || null,
+          src: `/api/media/${id}`, thumb: f.thumbMsgId ? `/api/media/${id}?thumb=1` : null,
+          takenAt, caption: String(f.caption || '').slice(0, 2000), owner: me(), circleIds: dest.kind === 'new' ? [] : circleIds,
+        };
+      });
+      act({ type: 'addPhotos', photos });
+      const firstIn = new Map();
+      for (const p of photos) if (p.albumId && !firstIn.has(p.albumId)) firstIn.set(p.albumId, p.id);
+      for (const [aid, pid] of firstIn) ensureCover(aid, pid);
+      return { albumId: firstIn.size === 1 ? [...firstIn.keys()][0] : null, albumIds: [...firstIn.keys()] };
     },
-    addAlbum: (album) => act({ type: 'addAlbum', album: { id: uid('e-'), type: 'event', endDate: null, description: '', cover: null, tint: ref.current.albums.length % 5, owner: userRef.current?.id, ...album } }),
+    filePhotos,
+    changePhotoDate,
+    setPhotoCircles,
+    setAlbumCircles,
+    addAlbum: (album) => { const id = uid('e-'); act({ type: 'addAlbum', album: { id, type: 'event', endDate: null, description: '', cover: null, tint: ref.current.albums.length % 5, owner: me(), ...album } }); return id; },
     updateAlbum: (id, patch) => act({ type: 'updateAlbum', id, patch }),
     deleteAlbum: (id, keepPhotos) => act({ type: 'deleteAlbum', id, keepPhotos }),
     movePhotos: (ids, albumId) => act({ type: 'movePhotos', ids, albumId }),

@@ -14,25 +14,17 @@ import { ownerOf } from '../../core/users';
 import { MONTHS, fmtRange, plural } from '../../core/utils';
 
 /* One "post" on the train line: an event or a random day. */
-function Post({ album, side, index, authorFor }) {
+function Post({ album, side, index, authorFor, only }) {
   const author = authorFor(album);
   const { byAlbum, commentCount } = useLibrary();
   const { openViewer } = useUI();
-  const [copied, setCopied] = useState(false);
-  const list = byAlbum.get(album.id) || [];
+  const full = byAlbum.get(album.id) || [];
+  const list = only ? full.filter((p) => only.has(p.id)) : full; // in a circle, a post shows just the photos that are in it
   const cover = list.find((p) => p.id === album.cover) || list[0];
   const lead = cover ? [cover, ...list.filter((p) => p.id !== cover.id)] : list;
   const ids = list.map((p) => p.id);
   const isEvent = album.type === 'event';
   const comments = commentCount.get('album:' + album.id) || 0;
-
-  const share = async () => {
-    const url = `${window.location.origin}/albums/${album.id}`;
-    try {
-      if (navigator.share) await navigator.share({ title: album.title, url });
-      else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); }
-    } catch (e) {}
-  };
 
   return (
     <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 6) }}>
@@ -57,7 +49,6 @@ function Post({ album, side, index, authorFor }) {
 
       <footer className="tl-actions">
         <Link href={`/albums/${album.id}#comments`} className="tl-pill"><Icon name="chat" size={15} />{comments ? plural(comments, 'comment') : 'Add a comment'}</Link>
-        <button type="button" className="tl-pill" onClick={share}><Icon name={copied ? 'check' : 'share'} size={15} />{copied ? 'Link copied' : 'Share'}</button>
         <Link href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
       </footer>
     </article>
@@ -66,7 +57,7 @@ function Post({ album, side, index, authorFor }) {
 
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-function MonthGroup({ month, items, narrow, authorFor }) {
+function MonthGroup({ month, items, narrow, authorFor, onlyFor }) {
   const { byAlbum } = useLibrary();
   const memories = items.reduce((n, a) => n + (byAlbum.get(a.id) || []).length, 0);
   // Alternate sides; the right column starts lower than the left so the two sides interlock.
@@ -85,19 +76,19 @@ function MonthGroup({ month, items, narrow, authorFor }) {
       <div className={`tl-cols ${narrow ? 'narrow' : ''}`}>
         {!narrow && (
           <div className="tl-col l">
-            {left.map((a) => <Post key={a.id} album={a} side="l" index={items.indexOf(a)} authorFor={authorFor} />)}
+            {left.map((a) => <Post key={a.id} album={a} side="l" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} />)}
           </div>
         )}
         <div className="tl-col r">
           {!narrow && <div className="tl-spacer" aria-hidden="true" />}
-          {right.map((a) => <Post key={a.id} album={a} side="r" index={items.indexOf(a)} authorFor={authorFor} />)}
+          {right.map((a) => <Post key={a.id} album={a} side="r" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} />)}
         </div>
       </div>
     </div>
   );
 }
 
-function YearSection({ data, narrow, authorFor }) {
+function YearSection({ data, narrow, authorFor, onlyFor }) {
   const { byAlbum } = useLibrary();
   const items = useMemo(() => [...data.events, ...data.dayAlbums].sort((a, b) => b.date.localeCompare(a.date)), [data]);
   const months = useMemo(() => {
@@ -118,7 +109,7 @@ function YearSection({ data, narrow, authorFor }) {
         <small>{plural(memories, 'memory', 'memories')}</small>
       </div>
       {months.map(({ month, list }) => (
-        <MonthGroup key={month.key} month={month} items={list} narrow={narrow} authorFor={authorFor} />
+        <MonthGroup key={month.key} month={month} items={list} narrow={narrow} authorFor={authorFor} onlyFor={onlyFor} />
       ))}
     </section>
   );
@@ -168,7 +159,7 @@ function ManageCircles({ circles, countOf, onEdit, onNew, onDelete, onClose }) {
 }
 
 export default function TimelinePage() {
-  const { years: allYears, albums, circles, actions } = useLibrary();
+  const { years: allYears, albums, circles, byAlbum, photoCircles, actions } = useLibrary();
   const session = useSession();
   const { get } = useProfiles();
   const [active, setActive] = useState(null);
@@ -180,12 +171,25 @@ export default function TimelinePage() {
   const circRef = useRef(null);
 
   const circle = circles.find((c) => c.id === circleId) || null;
-  const idsOf = useMemo(() => {
+  /* An event / day is in a circle when the whole thing is in it, or when some of its photos are. */
+  const { idsOf, partial } = useMemo(() => {
     const mine = albums.filter((a) => ownerOf(a) === 'ashish').map((a) => a.id);
     const m = new Map();
-    for (const c of circles) m.set(c.id, new Set(c.builtin ? [...c.albumIds, ...mine] : c.albumIds));
-    return m;
-  }, [circles, albums]);
+    const part = new Map(); // circleId -> Map(albumId -> Set(photoId)) for events that are only partly in the circle
+    for (const c of circles) {
+      const whole = new Set(c.builtin ? [...c.albumIds, ...mine] : c.albumIds);
+      const some = new Map();
+      for (const a of albums) {
+        if (whole.has(a.id)) continue;
+        const inside = (byAlbum.get(a.id) || []).filter((p) => (p.circleIds || []).includes(c.id));
+        if (inside.length) some.set(a.id, new Set(inside.map((p) => p.id)));
+      }
+      m.set(c.id, new Set([...whole, ...some.keys()]));
+      part.set(c.id, some);
+    }
+    return { idsOf: m, partial: part };
+  }, [circles, albums, byAlbum, photoCircles]);
+  const onlyFor = (a) => (circle ? partial.get(circle.id)?.get(a.id) || null : null);
   useEffect(() => { if (circleId !== 'all' && !circle) setCircleId('all'); }, [circleId, circle]);
 
   // Only the posts inside the selected circle; "All" shows everything.
@@ -301,7 +305,7 @@ export default function TimelinePage() {
 
       <nav className="year-rail" aria-label="Years">{links}</nav>
       {years.length === 0 && <p className="year-empty">{circle ? 'Nothing in this circle yet — edit it to add events or days.' : 'Nothing archived yet.'}</p>}
-      {years.map((y) => <YearSection key={y.year} data={y} narrow={narrow} authorFor={authorFor} />)}
+      {years.map((y) => <YearSection key={y.year} data={y} narrow={narrow} authorFor={authorFor} onlyFor={onlyFor} />)}
       </div>
       </div>
     </div>

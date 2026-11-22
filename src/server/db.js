@@ -51,6 +51,7 @@ create table if not exists photos (
   created_at timestamptz not null default now()
 );
 alter table photos add column if not exists shared_with jsonb not null default '[]'::jsonb;
+alter table photos add column if not exists circle_ids jsonb not null default '[]'::jsonb;
 create index if not exists photos_album_idx on photos (album_id);
 create index if not exists photos_owner_idx on photos (owner);
 create table if not exists comments (

@@ -4,19 +4,23 @@ import { useRouter } from 'next/navigation';
 import Icon from './Icon';
 import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
-import { fmtDate, todayISO } from '../core/utils';
+import { fmtDate, plural, todayISO } from '../core/utils';
 import { MAX_BYTES, isImage, isVideo, uploadMedia } from '../core/media';
+import { SOURCE_LABEL, detectTakenAt, makeTaken, quickGuess } from '../core/photoDate';
+import CirclePicker from './CirclePicker';
 
 export default function UploadDialog() {
   const { upload, closeUpload } = useUI();
-  const { events, actions } = useLibrary();
+  const { events, circles, actions } = useLibrary();
   const router = useRouter();
   const input = useRef(null);
   const [files, setFiles] = useState([]);
   const [kind, setKind] = useState(upload.albumId ? 'event' : upload.dest || 'day');
   const [albumId, setAlbumId] = useState(upload.albumId || events[0]?.id || '');
   const [title, setTitle] = useState('');
-  const [date, setDate] = useState(todayISO());
+  const [date, setDate] = useState(''); // new event's date; empty = the earliest photo's date
+  const [circleSel, setCircleSel] = useState(() => new Set()); // circles besides All (All is always on)
+  const [allDate, setAllDate] = useState('');
   const [busy, setBusy] = useState(0);
   const [pct, setPct] = useState(0);
   const [msg, setMsg] = useState('');
@@ -41,7 +45,15 @@ export default function UploadDialog() {
     const imgs = all.filter((f) => f.size <= MAX_BYTES);
     setMsg(imgs.length < all.length ? 'Telegram takes files up to 2 GB, so the bigger ones were skipped.' : '');
     if (!imgs.length) return;
-    setFiles((cur) => [...cur, ...imgs.map((file, i) => ({ id: Date.now() + '-' + i, file, url: URL.createObjectURL(file) }))].slice(0, 60));
+    // Each file starts with a quick guess (file name / file date) and is then read for the real date taken (photo info, video info).
+    const entries = imgs.map((file, i) => {
+      const guess = quickGuess(file);
+      return { id: Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 6), file, url: URL.createObjectURL(file), ...guess, auto: guess, detecting: true, edited: false, caption: '' };
+    });
+    setFiles((cur) => [...cur, ...entries].slice(0, 60));
+    for (const en of entries) {
+      detectTakenAt(en.file).then((r) => setFiles((cur) => cur.map((f) => (f.id !== en.id ? f : { ...f, detecting: false, auto: r, ...(f.edited ? {} : r) }))));
+    }
   };
   const addRef = useRef(null);
   addRef.current = addFiles;
@@ -63,7 +75,16 @@ export default function UploadDialog() {
 
   const remove = (id) => setFiles((cur) => cur.filter((f) => { if (f.id === id) URL.revokeObjectURL(f.url); return f.id !== id; }));
 
-  const canSubmit = files.length > 0 && !busy && (kind !== 'event' || albumId) && (kind !== 'new' || title.trim()) && (kind === 'lobby' || date);
+  const setWhen = (id, patch) => setFiles((cur) => cur.map((f) => (f.id === id ? { ...f, ...patch, edited: true, source: 'manual' } : f)));
+  const resetWhen = (id) => setFiles((cur) => cur.map((f) => (f.id === id ? { ...f, date: f.auto.date, time: f.auto.time, source: f.auto.source, edited: false } : f)));
+  const applyAll = () => { if (allDate) setFiles((cur) => cur.map((f) => ({ ...f, date: allDate, edited: true, source: 'manual' }))); };
+  const toggleCircle = (id) => setCircleSel((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; });
+
+  const dates = files.map((f) => f.date).filter(Boolean).sort();
+  const evDate = date || dates[0] || todayISO(); // a new event starts on the earliest photo's day unless changed
+  const dayCount = new Set(dates).size;
+  const detecting = files.some((f) => f.detecting);
+  const canSubmit = files.length > 0 && !busy && !detecting && files.every((f) => f.date) && (kind !== 'event' || albumId) && (kind !== 'new' || (title.trim() && evDate));
 
   const submit = async () => {
     setMsg('');
@@ -72,14 +93,14 @@ export default function UploadDialog() {
     for (let i = 0; i < files.length; i++) {
       setBusy(i + 1);
       setPct(0);
-      try { out.push(await uploadMedia(files[i].file, setPct)); } catch (e) { lastErr = e.message || 'Upload failed.'; }
+      try { out.push({ ...(await uploadMedia(files[i].file, setPct)), takenAt: makeTaken(files[i].date, files[i].time), caption: files[i].caption.trim() }); } catch (e) { lastErr = e.message || 'Upload failed.'; }
     }
     setBusy(0);
     setPct(0);
     if (!out.length) { setMsg(lastErr || 'None of those files could be uploaded. Try again.'); return; }
-    const dest = kind === 'event' ? { kind, albumId } : kind === 'new' ? { kind, title: title.trim(), date } : kind === 'day' ? { kind, date } : { kind };
-    const { albumId: id } = actions.uploadPhotos(out, dest);
-    router.push(id ? `/albums/${id}` : '/lobby');
+    const dest = kind === 'event' ? { kind, albumId } : kind === 'new' ? { kind, title: title.trim(), date: evDate } : { kind };
+    const { albumId: id, albumIds } = actions.uploadPhotos(out, dest, { circleIds: [...circleSel] });
+    router.push(id ? `/albums/${id}` : albumIds.length > 1 ? '/photos' : '/lobby');
     requestClose();
   };
 
@@ -111,16 +132,40 @@ export default function UploadDialog() {
           </div>
 
           {files.length > 0 && (
-            <ul className="up-previews" aria-label="Selected photos">
-              {files.map((f) => (
-                <li key={f.id}>
-                  {isVideo(f.file)
-                    ? <video src={f.url} muted playsInline preload="metadata" />
-                    : /* eslint-disable-next-line @next/next/no-img-element */ <img src={f.url} alt="" />}
-                  <button type="button" onClick={() => remove(f.id)} aria-label="Remove photo"><Icon name="close" size={12} strokeWidth={3} /></button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <div className="up-bulk">
+                <label className="lbl">Same day for all
+                  <input className="field" type="date" value={allDate} onChange={(e) => setAllDate(e.target.value)} />
+                </label>
+                <button type="button" className="btn btn-ghost btn-sm" disabled={!allDate} onClick={applyAll}><Icon name="calendar" size={15} />Apply to all</button>
+              </div>
+              <p className="hint" style={{ marginTop: 8 }}>{detecting ? 'Reading the dates from your photos…' : 'The date taken was found from each photo or video. Change any of them if it is wrong; they show on that date everywhere.'}</p>
+              <ul className="up-files" aria-label="Selected photos and videos">
+                {files.map((f) => (
+                  <li key={f.id} className="up-file">
+                    <span className="up-thumb">
+                      {isVideo(f.file)
+                        ? <video src={f.url} muted playsInline preload="metadata" />
+                        : /* eslint-disable-next-line @next/next/no-img-element */ <img src={f.url} alt="" />}
+                    </span>
+                    <span className="up-info">
+                      <span className="up-name" title={f.file.name}>{f.file.name}</span>
+                      <span className={`up-src ${f.source === 'exif' || f.source === 'video' || f.source === 'name' ? 'is-found' : ''}`}>
+                        {f.detecting ? 'Looking for the date…' : SOURCE_LABEL[f.source]}
+                        {f.edited && <button type="button" onClick={() => resetWhen(f.id)}>Undo</button>}
+                      </span>
+                    </span>
+                    <span className="up-when">
+                      <input className="field" type="date" value={f.date} onChange={(e) => setWhen(f.id, { date: e.target.value })} aria-label={`Date for ${f.file.name}`} />
+                      <input className="field" type="time" value={f.time} onChange={(e) => setWhen(f.id, { time: e.target.value || '12:00' })} aria-label={`Time for ${f.file.name}`} />
+                    </span>
+                    <button type="button" className="up-rm" onClick={() => remove(f.id)} aria-label={`Remove ${f.file.name}`}><Icon name="close" size={13} strokeWidth={3} /></button>
+                    <input className="field up-cap" value={f.caption} maxLength={2000} placeholder="Caption (optional)" aria-label={`Caption for ${f.file.name}`}
+                      onChange={(e) => setFiles((cur) => cur.map((x) => (x.id === f.id ? { ...x, caption: e.target.value } : x)))} />
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
 
           <fieldset className="dest">
@@ -144,14 +189,17 @@ export default function UploadDialog() {
             {kind === 'new' && (
               <div className="row2">
                 <label className="lbl">Event name<input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Goa trip" /></label>
-                <label className="lbl">Date<input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+                <label className="lbl">Event date<input className="field" type="date" value={evDate} onChange={(e) => setDate(e.target.value)} /></label>
               </div>
             )}
             {kind === 'day' && (
-              <label className="lbl">Day<input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+              <p className="hint">{files.length ? (dayCount > 1 ? `Each photo goes to the day it was taken: ${plural(dayCount, 'day')} (${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}).` : `They go to ${fmtDate(dates[0])}.`) : 'Each photo goes to the day it was taken. You can change a date above.'}</p>
             )}
             {kind === 'lobby' && <p className="hint">They will wait in the lobby until you move them into an event.</p>}
           </fieldset>
+
+          <CirclePicker circles={circles} on={circleSel} onToggle={toggleCircle}
+            note={kind === 'new' ? 'The new event will show in these circles. Everything always shows in All.' : 'These photos will show in these circles. Everything always shows in All.'} />
           {msg && <p className="form-msg" role="alert">{msg}</p>}
         </div>
 

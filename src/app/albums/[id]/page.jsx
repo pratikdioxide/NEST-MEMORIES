@@ -7,19 +7,31 @@ import PhotoImg from '../../../components/PhotoImg';
 import PhotoGrid from '../../../components/PhotoGrid';
 import CommentBox from '../../../components/CommentBox';
 import EventEditModal from '../../../components/EventEditModal';
+import PhotoEditDialog from '../../../components/PhotoEditDialog';
+import MoveDialog from '../../../components/MoveDialog';
+import { CopyButton, DownloadButton } from '../../../components/PhotoActions';
 import { NestIllustration } from '../../../components/Illustrations';
 import { OwnerBadge } from '../../../components/UserCircle';
 import { useLibrary } from '../../../core/store';
 import { useUI } from '../../../core/ui';
+import { useSession } from '../../../core/session';
+import { ownerOf } from '../../../core/users';
 import { fmtDate, fmtRange, plural } from '../../../core/utils';
 
 export default function AlbumPage() {
   const { id } = useParams();
   const router = useRouter();
-  const { albumMap, byAlbum, sorted, ready } = useLibrary();
+  const { albumMap, byAlbum, sorted, ready, actions } = useLibrary();
+  const me = useSession();
   const { openViewer, openUpload } = useUI();
   const album = albumMap.get(id);
   const [editing, setEditing] = useState(false);
+  const [selecting, setSelecting] = useState(false);
+  const [sel, setSel] = useState(() => new Set());
+  const [editor, setEditor] = useState(null);
+  const [mover, setMover] = useState(null);
+  const stop = () => { setSelecting(false); setSel(new Set()); };
+  const toggle = (pid) => setSel((cur) => { const n = new Set(cur); n.has(pid) ? n.delete(pid) : n.add(pid); return n; });
 
   if (!album) {
     return ready ? (
@@ -62,6 +74,7 @@ export default function AlbumPage() {
                 <button type="button" className="btn btn-primary" disabled={!photos.length} onClick={() => openViewer(ids, 0, { albumId: id })}><Icon name="play" size={14} />Open gallery</button>
                 <button type="button" className="btn btn-ghost" onClick={() => openUpload({ albumId: id })}><Icon name="plus" size={17} strokeWidth={2.3} />Add photos</button>
                 <button type="button" className="btn btn-ghost" onClick={() => setEditing(true)}><Icon name="edit" size={16} />Edit {isEvent ? 'event' : 'day'}</button>
+                <button type="button" className={`btn ${selecting ? 'btn-sun' : 'btn-ghost'}`} disabled={!photos.length} onClick={() => (selecting ? stop() : setSelecting(true))}><Icon name={selecting ? 'close' : 'check'} size={16} strokeWidth={2.3} />{selecting ? 'Done selecting' : 'Select photos'}</button>
               </div>
           </>
         </div>
@@ -80,7 +93,7 @@ export default function AlbumPage() {
       </div>
 
       {photos.length ? (
-        <PhotoGrid photos={photos} onOpen={(n) => openViewer(ids, n, { albumId: id })} />
+        <PhotoGrid photos={photos} onOpen={(n) => openViewer(ids, n, { albumId: id })} selecting={selecting} selected={sel} onToggle={(pid) => { const ph = photos.find((x) => x.id === pid); if (ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)) toggle(pid); }} />
       ) : (
         <div className="empty-inline"><NestIllustration className="empty-art sm" /><p>No photos here yet.</p><button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload({ albumId: id })}>Add photos</button></div>
       )}
@@ -89,6 +102,20 @@ export default function AlbumPage() {
         <h2>{isEvent ? 'Event comments' : 'Group comments'}</h2>
         <CommentBox targetType="album" targetId={id} placeholder={`Comment on ${album.title}`} />
       </section>
+
+      {selecting && (
+        <div className="selbar" role="region" aria-label="Selection actions">
+          <span className="selbar-count">{sel.size} selected</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSel(sel.size ? new Set() : new Set(photos.filter((x) => me?.role === 'admin' || ownerOf(x) === me?.id).map((x) => x.id)))}>{sel.size ? 'Clear' : 'Select all'}</button>
+          <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Move to…</button>
+          <DownloadButton photos={photos.filter((x) => sel.has(x.id))} />
+          {sel.size === 1 && <CopyButton photo={photos.find((x) => sel.has(x.id))} />}
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
+        </div>
+      )}
+      {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={stop} />}
+      {mover && <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={stop} />}
 
       {editing && <EventEditModal album={album} count={photos.length} showKind onClose={() => setEditing(false)} onDeleted={() => router.push('/events')} />}
 

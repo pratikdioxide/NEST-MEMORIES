@@ -4,6 +4,9 @@ import Link from 'next/link';
 import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import CommentBox from './CommentBox';
+import PhotoEditDialog from './PhotoEditDialog';
+import MoveDialog from './MoveDialog';
+import { CopyButton, DownloadButton } from './PhotoActions';
 import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
 import { useSession } from '../core/session';
@@ -12,10 +15,12 @@ import { fmtDate } from '../core/utils';
 
 export default function Lightbox() {
   const { viewer, closeViewer, setViewerIndex } = useUI();
-  const { photoMap, albumMap, commentCount, actions } = useLibrary();
+  const { photoMap, albumMap, commentCount, photoCircles, circles, actions } = useLibrary();
   const me = useSession();
   const [tab, setTab] = useState('photo');
   const [closing, setClosing] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [moving, setMoving] = useState(false);
   const requestClose = () => { if (closing) return; setClosing(true); setTimeout(closeViewer, 200); };
   const railRef = useRef(null);
 
@@ -34,6 +39,7 @@ export default function Lightbox() {
   }, []);
   useEffect(() => {
     const onKey = (e) => {
+      if (editing || moving) return; // the edit / move windows handles its own keys
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') { if (e.key === 'Escape') e.target.blur(); return; }
       if (e.key === 'Escape') requestClose();
       if (e.key === 'ArrowRight') go(1);
@@ -87,9 +93,12 @@ export default function Lightbox() {
           {tab === 'photo' || !album ? (
             <div className="lb-panel">
               <div className="lb-meta">
-                <span className="chip"><Icon name="calendar" size={14} />{fmtDate(photo.takenAt)}</span>
+                {canEdit
+                  ? <button type="button" className="chip chip-link lb-edit-date" onClick={() => setEditing(true)} title="Change the date or circles"><Icon name="calendar" size={14} />{fmtDate(photo.takenAt)}<Icon name="edit" size={12} /></button>
+                  : <span className="chip"><Icon name="calendar" size={14} />{fmtDate(photo.takenAt)}</span>}
                 {album && <Link href={`/albums/${album.id}`} className="chip chip-link" onClick={closeViewer}><Icon name="folder" size={14} />{album.title}</Link>}
                 {!album && <span className="chip"><Icon name="lobby" size={14} />In the lobby</span>}
+                {circles.filter((c) => photoCircles.get(photo.id)?.has(c.id)).map((c) => <span key={c.id} className="chip"><Icon name="layers" size={13} />{c.name}</span>)}
               </div>
               <input className="field" key={photo.id} defaultValue={photo.caption} placeholder={canEdit ? 'Add a caption' : ''} aria-label="Caption" readOnly={!canEdit}
                 onBlur={(e) => e.target.value !== photo.caption && actions.updatePhoto(photo.id, { caption: e.target.value.trim() })} />
@@ -98,6 +107,10 @@ export default function Lightbox() {
                 {canEdit && album && album.cover !== photo.id && (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.updateAlbum(album.id, { cover: photo.id })}><Icon name="star" size={16} />Make cover</button>
                 )}
+                <DownloadButton photos={[photo]} />
+                <CopyButton photo={photo} />
+                {canEdit && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}><Icon name="calendar" size={16} />Date &amp; circles</button>}
+                {canEdit && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMoving(true)}><Icon name="folder" size={16} />Move</button>}
                 {canEdit && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('Delete this photo?')) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={16} />Delete</button>}
               </div>
             </div>
@@ -109,6 +122,8 @@ export default function Lightbox() {
           )}
         </aside>
       </div>
+      {editing && <PhotoEditDialog ids={[photo.id]} onClose={() => setEditing(false)} />}
+      {moving && <MoveDialog ids={[photo.id]} onClose={() => setMoving(false)} />}
     </div>
   );
 }

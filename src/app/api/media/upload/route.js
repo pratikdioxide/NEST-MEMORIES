@@ -29,6 +29,8 @@ export async function PUT(req) {
   const name = (q.get('name') || 'file').replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'file';
   const offset = Math.max(0, parseInt(q.get('offset') || '0', 10) || 0);
   const last = q.get('last') !== '0';
+  const num = (k) => { const n = Number(q.get(k)); return Number.isFinite(n) && n > 0 ? n : 0; };
+  const video = q.get('video') === '1' ? { w: Math.round(num('w')), h: Math.round(num('h')), duration: num('dur') } : null;
   const tmp = path.join(os.tmpdir(), `nest_${uploadId}`);
 
   try {
@@ -42,7 +44,7 @@ export async function PUT(req) {
 
     if (!size) return NextResponse.json({ error: 'That file is empty.' }, { status: 400 });
     setProgress(uploadId, 0);
-    const msgId = await uploadFromDisk({ path: tmp, name, size, uploadId });
+    const msgId = await uploadFromDisk({ path: tmp, name, size, uploadId, video });
     fs.unlink(tmp, () => {});
     clearProgress(uploadId);
     return NextResponse.json({ msgId, size });

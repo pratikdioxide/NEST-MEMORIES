@@ -73,6 +73,17 @@ Anything you post in the private channel from the Telegram app (photos, videos, 
 - Optional env: `TELEGRAM_SYNC=off` (disable), `TELEGRAM_SYNC_HISTORY=skip` (on the very first run, ignore what is already in the channel).
 - Deleting an imported item in the app also deletes its message from the channel (same as any photo).
 
+## Photo dates and circles
+
+- **Date taken, found automatically.** When you drag & drop, paste or pick files, each one is read for its real date: the photo's EXIF (JPEG, HEIC, PNG, WebP), a video's creation time (MP4/MOV), then a date in the file name (`IMG_20230415_…`, WhatsApp, Pixel), then the file's own date. Every file shows where its date came from, and you can change the day and time per file, use **Same day for all**, or **Undo** back to the detected one.
+- **Everything sorts by that date.** Event pages, All photos, the Lobby and the Timeline use the date taken (`photos.taken_at`), never the upload time. Photos posted straight into the Telegram channel use the date in their file name, otherwise the time they were posted. *Random upload day* files each photo under the day it was taken. Changing a photo's date moves it to the matching random-day album (events keep their photos).
+- **Circles on photos, groups and events.** *Show in circles* appears in the upload dialog, the Lobby (single or selected), the photo viewer (**Date & circles**), selection mode on All photos and on an event page, **Add to…**, new-event forms and **Edit event**. **All** is always on and cannot be turned off, so everything from every circle shows in All. A photo is in a circle if it was picked itself or if its event is. All photos has a **Circle** filter; the Timeline shows only the matching photos of an event when a circle is selected.
+- **Moving photos.** Any photo can be moved again, one or many: **Move** in the viewer, **Select** on All photos / an event page / the Lobby, then **Move to…** (an event, a random day, a new event, or back to the **Lobby**). A random day left empty is removed.
+- **Captions.** Each file in the upload dialog has an optional caption; a single photo's caption is also in **Date & circles**.
+- **Download and copy** replace sharing everywhere: the viewer has **Download** (the original file) and **Copy** (a picture to paste, or the link for a video); selecting photos has **Download** too.
+- **Videos.** Browser uploads tell Telegram they are streamable videos (so it makes its own preview). A video posted in Telegram without a preview shows its first frame; if the browser can't play a clip (for example an iPhone HEVC file) the viewer offers the download instead. iPhone `.mov` files are served as `video/mp4` so Chrome plays them.
+- Database: one new column, `photos.circle_ids` (added automatically on first start). New edit actions: `setPhotosDate`, `circlePhotos`.
+
 ## Design
 
 A quiet archive rather than a bold poster: warm paper background (`--bg`), soft cream cards with hairline borders, a serif display face (Playfair Display) for headings, a handwritten face (Caveat) for dates and notes, and Figtree for body copy. Accent colour is terracotta. The page pattern is a faint line-art repeat kept at 5% opacity (`public/bg-pattern.svg`).
