@@ -1,0 +1,140 @@
+'use client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import Icon from '../components/Icon';
+import PhotoImg from '../components/PhotoImg';
+import { NestIllustration } from '../components/Illustrations';
+import { useLibrary } from '../core/store';
+import { useUI } from '../core/ui';
+import { fmtDate, fmtRange, plural } from '../core/utils';
+
+export default function HomePage() {
+  const { events, sorted, byAlbum, lobby } = useLibrary();
+  const { openViewer } = useUI();
+
+  const slides = useMemo(() => {
+    const out = [];
+    for (const ev of events.slice(0, 6)) {
+      const list = byAlbum.get(ev.id) || [];
+      if (!list.length) continue;
+      const cover = list.find((p) => p.id === ev.cover);
+      const photo = cover && cover.w >= cover.h ? cover : list.find((p) => p.w >= p.h) || list[0];
+      out.push({ album: ev, photo, list });
+    }
+    return out;
+  }, [events, byAlbum]);
+
+  const [cur, setCur] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [hold, setHold] = useState(false);
+  useEffect(() => {
+    if (!playing || hold || slides.length < 2) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = setInterval(() => setCur((c) => (c + 1) % slides.length), 5600);
+    return () => clearInterval(t);
+  }, [playing, hold, slides.length]);
+
+  const idx = slides.length ? cur % slides.length : 0;
+  const s = slides[idx];
+  const go = (d) => setCur((c) => (c + d + slides.length) % slides.length);
+  const fan = lobby.slice(0, 3);
+
+  // Show only as many recent rows as the column has room for, so nothing is ever cut in half.
+  const listRef = useRef(null);
+  const [cap, setCap] = useState(4);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const calc = () => setCap(Math.max(2, Math.min(8, Math.floor(el.clientHeight / 68))));
+    calc();
+    const ro = new ResizeObserver(calc);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const recent = sorted.slice(0, cap);
+
+  return (
+    <div className="home">
+      <div className="home-main">
+        <div className="stage" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)} onFocus={() => setHold(true)} onBlur={() => setHold(false)}>
+          {slides.map((sl, i) => (
+            <button key={sl.album.id} type="button" className={`slide ${i === idx ? 'on' : ''}`} tabIndex={i === idx ? 0 : -1} aria-hidden={i !== idx}
+              onClick={() => openViewer(sl.list.map((p) => p.id), sl.list.findIndex((p) => p.id === sl.photo.id), { albumId: sl.album.id })}
+              aria-label={`Open ${sl.album.title}`}>
+              <PhotoImg photo={sl.photo} full eager={i === 0} alt={sl.album.title} />
+            </button>
+          ))}
+          {!s && <div className="stage-empty"><NestIllustration /><p>Add your first event to fill this stage.</p></div>}
+          {s && (
+            <>
+              <div className="stage-shade" />
+              <div className="stage-title">
+                <span className="eyebrow" style={{ color: 'rgba(255,255,255,0.82)' }}>Featured event</span>
+                <p style={{ marginTop: 8 }} aria-live="polite">{s.album.title}</p>
+              </div>
+              <div className="stage-chips">
+                <span className="chip chip-white"><Icon name="calendar" size={13} />{fmtRange(s.album.date, s.album.endDate)}</span>
+                <span className="chip chip-white">{plural(s.list.length, 'photo')}</span>
+                <Link href={`/albums/${s.album.id}`} className="chip chip-sun">Open event <Icon name="arrow" size={13} strokeWidth={2.4} /></Link>
+              </div>
+              <div className="stage-rail" role="tablist" aria-label="Slides">
+                {slides.map((sl, i) => (
+                  <button key={sl.album.id} type="button" role="tab" aria-selected={i === idx} className={i === idx ? 'on' : ''} onClick={() => setCur(i)} aria-label={sl.album.title}>
+                    <PhotoImg photo={sl.photo} />
+                  </button>
+                ))}
+              </div>
+              <div className="stage-ctrl">
+                <button type="button" className="ctrl" onClick={() => go(-1)} aria-label="Previous slide"><Icon name="left" size={18} strokeWidth={2.4} /></button>
+                <button type="button" className="ctrl ctrl-main" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause slideshow' : 'Play slideshow'}><Icon name={playing ? 'pause' : 'play'} size={16} /></button>
+                <button type="button" className="ctrl" onClick={() => go(1)} aria-label="Next slide"><Icon name="right" size={18} strokeWidth={2.4} /></button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      <aside className="home-side">
+        <section className="recent card-a">
+          <div className="card-head">
+            <div>
+              <h2>Recent</h2>
+              <small style={{ color: 'var(--muted)', fontSize: 12.5 }}>Latest albums and days</small>
+            </div>
+            <Link href="/events" className="link-quiet">All</Link>
+          </div>
+          <ul className="recent-list" ref={listRef}>
+            {recent.map((a) => {
+              const list = byAlbum.get(a.id) || [];
+              const cover = list.find((p) => p.id === a.cover) || list[0];
+              return (
+                <li key={a.id}>
+                  <Link href={`/albums/${a.id}`} className="recent-item">
+                    <span className="recent-thumb">{cover && <PhotoImg photo={cover} />}</span>
+                    <span className="recent-text">
+                      <strong>{a.title}</strong>
+                      <small>{fmtDate(a.date)} · {plural(list.length, 'photo')}</small>
+                    </span>
+                    {a.type === 'day' && <span className="mini-tag">Day</span>}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <Link href="/lobby" className="lobbybox card-a" aria-label="Open the lobby">
+          <span className="lobbybox-fan" aria-hidden="true">
+            {fan.map((p, i) => <span key={p.id} className={`fan f${i}`}><PhotoImg photo={p} /></span>)}
+            {fan.length === 0 && <Icon name="lobby" size={30} />}
+          </span>
+          <span className="lobbybox-text">
+            <strong>Lobby</strong>
+            <small>{lobby.length ? `${plural(lobby.length, 'photo')} waiting for a home` : 'Nothing waiting'}</small>
+          </span>
+          <Icon name="arrow" size={18} className="lobbybox-arrow" />
+        </Link>
+      </aside>
+    </div>
+  );
+}
