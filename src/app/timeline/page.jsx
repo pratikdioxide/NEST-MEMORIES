@@ -223,6 +223,7 @@ export default function TimelinePage() {
       </header>
 
       <div className="tl-body">
+      <div className="circ-side">
       <div className="circ-bar" role="tablist" aria-label="Circles">
         <div className="circ-head">
           <span>Circles</span>
@@ -237,6 +238,10 @@ export default function TimelinePage() {
           </button>
         ))}
         <button type="button" className="circ-chip circ-new" onClick={() => setDialog({})}><Icon name="plus" size={14} strokeWidth={2.6} />New circle</button>
+      </div>
+      <div className="circ-addcard">
+        <button type="button" className="circ-add" onClick={() => setDialog({})}><Icon name="plus" size={18} strokeWidth={2.4} />New circle</button>
+      </div>
       </div>
       <div className="tl-main">
       {manage && <ManageCircles circles={circles} countOf={countOf}

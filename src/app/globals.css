@@ -1119,9 +1119,10 @@ button.collage-cell:hover img { transform: scale(1.05); }
 .tl-kind.static { position: static; }
 @media (max-width: 520px) { .circ-row small { display: none; } }
 
-/* ---------- timeline circles: sidebar-style panel on the right, left of the year rail ---------- */
+/* ---------- timeline circles: boxes identical to the left sidebar, on the right (left of the year rail) ---------- */
 .tl-body { display: block; }
 .tl-main { min-width: 0; }
+.circ-addcard { display: none; }
 .circ-head { display: inline-flex; align-items: center; gap: 6px; order: 99; }
 .circ-head span { display: none; }
 .circ-man { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -1132,27 +1133,48 @@ button.collage-cell:hover img { transform: scale(1.05); }
 @media (min-width: 1100px) {
   .tl-body { display: grid; grid-template-columns: minmax(0, 1fr) 204px; gap: 22px; align-items: start; }
   .tl-main { grid-column: 1; grid-row: 1; }
-  .circ-bar {
-    grid-column: 2; grid-row: 1; position: sticky; top: 22px; z-index: 5; margin: 6px 0 0; max-height: calc(100vh - 44px); overflow-y: auto; scrollbar-width: none;
-    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 2px; padding: 8px;
-    background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow-sm);
+  .circ-side { grid-column: 2; grid-row: 1; position: sticky; top: 22px; z-index: 5; margin-top: 6px; max-height: calc(100vh - 44px); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 12px; }
+  .circ-side::-webkit-scrollbar { display: none; }
+
+  /* same box as .sb-card */
+  .circ-bar, .circ-addcard {
+    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 2px; flex: none; margin: 0;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow-sm); padding: 8px;
   }
-  .circ-bar::-webkit-scrollbar { display: none; }
-  /* header row: label left, edit button top-right */
-  .circ-head { order: 0; display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 6px 14px; }
+  .circ-head { order: 0; display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 6px 18px; }
   .circ-head span { display: block; color: var(--terra); font-size: 10.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
-  /* rows styled exactly like the left sidebar items */
+
+  /* same row as .sb-item */
   .circ-bar .circ-chip {
-    width: 100%; min-height: 48px; justify-content: flex-start; gap: 12px; padding: 10px 14px; overflow: hidden; white-space: nowrap;
-    border: 0; border-radius: 14px; background: none; color: var(--muted); font-size: 14.5px; font-weight: 600; line-height: 1.15; text-align: left;
+    position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 10px 44px 10px 18px;
+    border: 0; border-radius: 14px; background: none; color: var(--muted); font-size: 14.5px; font-weight: 600; line-height: 1.15; text-align: left; white-space: nowrap; overflow: hidden;
+    transition: background-color 0.16s, color 0.16s;
   }
-  .circ-bar .circ-chip:hover { background: var(--surface-2); color: var(--text); }
+  .circ-bar .circ-chip i { width: 12px; height: 12px; margin: 0 4px 0 2px; }
+  .circ-bar .circ-chip:hover { color: var(--text); background: var(--surface-2); }
   .circ-bar .circ-chip.on { background: var(--surface-2); color: var(--text); font-weight: 700; }
-  .circ-bar .circ-chip.on i { background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 28%, transparent); }
-  .circ-bar .circ-chip b { margin-left: auto; background: var(--surface-3); color: var(--muted); }
+  .circ-bar .circ-chip.on i { background: var(--c); box-shadow: none; }
+  /* same badge as .sb-badge */
+  .circ-bar .circ-chip b { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); min-width: 18px; height: auto; padding: 0 5px; border-radius: 999px; background: var(--c); color: #fff; font-size: 10px; font-weight: 800; line-height: 18px; text-align: center; display: block; }
   .circ-bar .circ-chip.on b { background: var(--c); color: #fff; }
-  .circ-bar .circ-new { margin-top: 4px; border: 1px dashed var(--line-strong); color: var(--muted); }
-  [data-theme='dark'] .circ-bar { background: rgba(255, 255, 255, 0.03); }
-  [data-theme='dark'] .circ-bar .circ-chip.on b { color: var(--ink); }
+  .circ-bar .circ-new { display: none; }
+
+  /* same button as .sb-add inside its own box */
+  .circ-add {
+    display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 48px; padding: 10px 14px 10px 18px; border: 0; border-radius: 14px;
+    background: var(--terra); color: #fff; font-weight: 600; font-size: 14.5px; line-height: 1.15; white-space: nowrap; cursor: pointer; transition: background-color 0.16s;
+  }
+  .circ-add:hover { background: color-mix(in srgb, var(--terra) 90%, #000); }
+
+  /* dark theme: identical frosted green boxes */
+  [data-theme='dark'] .circ-bar, [data-theme='dark'] .circ-addcard {
+    background: linear-gradient(145deg, rgba(63, 184, 140, 0.07), rgba(0, 0, 0, 0.45) 60%), rgba(8, 12, 10, 0.5);
+    border-color: rgba(63, 184, 140, 0.16);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2);
+  }
+  [data-theme='dark'] .circ-bar .circ-chip.on { background: rgba(63, 184, 140, 0.14); }
+  [data-theme='dark'] .circ-bar .circ-chip.on b { color: #fff; }
+  [data-theme='dark'] .circ-add { background: var(--terra); color: var(--ink); }
+  [data-theme='dark'] .circ-add:hover { background: #55c9a0; color: var(--ink); }
   .tl { padding-right: 44px; }
 }
