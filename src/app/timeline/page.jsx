@@ -118,12 +118,56 @@ function YearSection({ data, narrow, author }) {
   );
 }
 
+/* Popup that lists every circle with edit / delete, opened from the pencil in the circles panel. */
+function ManageCircles({ circles, countOf, onEdit, onNew, onDelete, onClose }) {
+  const [closing, setClosing] = useState(false);
+  const close = () => { if (closing) return; setClosing(true); setTimeout(onClose, 180); };
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && close();
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }); // eslint-disable-line
+
+  return (
+    <div className={`modal ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="circ-man-title">
+      <div className="lb-scrim" onClick={close} />
+      <div className="modal-card sm">
+        <div className="modal-head">
+          <h2 id="circ-man-title">Edit circles</h2>
+          <button type="button" className="icon-btn" onClick={close} aria-label="Close"><Icon name="close" /></button>
+        </div>
+        <div className="modal-body">
+          <ul className="circ-man">
+            {circles.map((c) => (
+              <li key={c.id} className="circ-man-row" style={{ '--c': CIRCLE_COLORS[c.tint % CIRCLE_COLORS.length] }}>
+                <i aria-hidden="true" />
+                <span className="circ-man-name">{c.name}</span>
+                <small>{countOf(c)}</small>
+                <button type="button" className="icon-btn tiny" onClick={() => onEdit(c)} aria-label={`Edit ${c.name}`} title="Edit"><Icon name="edit" size={14} /></button>
+                <button type="button" className="icon-btn tiny" onClick={() => onDelete(c)} aria-label={`Delete ${c.name}`} title="Delete"><Icon name="trash" size={14} /></button>
+              </li>
+            ))}
+            {circles.length === 0 && <li className="year-empty">No circles yet.</li>}
+          </ul>
+        </div>
+        <div className="modal-foot spread">
+          <span />
+          <button type="button" className="btn btn-orange" onClick={onNew}><Icon name="plus" size={15} strokeWidth={2.6} />New circle</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function TimelinePage() {
   const { years: allYears, profile, circles, actions } = useLibrary();
   const [active, setActive] = useState(null);
   const [narrow, setNarrow] = useState(false);
   const [circleId, setCircleId] = useState('all');
   const [dialog, setDialog] = useState(null); // null | { circle? }
+  const [manage, setManage] = useState(false);
 
   const circle = circles.find((c) => c.id === circleId) || null;
   useEffect(() => { if (circleId !== 'all' && !circle) setCircleId('all'); }, [circleId, circle]);
@@ -180,6 +224,10 @@ export default function TimelinePage() {
 
       <div className="tl-body">
       <div className="circ-bar" role="tablist" aria-label="Circles">
+        <div className="circ-head">
+          <span>Circles</span>
+          <button type="button" className="icon-btn tiny" onClick={() => setManage(true)} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={14} /></button>
+        </div>
         <button type="button" role="tab" aria-selected={circleId === 'all'} className={`circ-chip ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => setCircleId('all')}>
           <i />All<b>{totalAll}</b>
         </button>
@@ -189,14 +237,13 @@ export default function TimelinePage() {
           </button>
         ))}
         <button type="button" className="circ-chip circ-new" onClick={() => setDialog({})}><Icon name="plus" size={14} strokeWidth={2.6} />New circle</button>
-        {circle && (
-          <span className="circ-manage">
-            <button type="button" className="icon-btn tiny" onClick={() => setDialog({ circle })} aria-label={`Edit ${circle.name}`} title="Edit circle"><Icon name="edit" size={14} /></button>
-            <button type="button" className="icon-btn tiny" onClick={() => { if (window.confirm(`Delete the circle “${circle.name}”? Your photos stay untouched.`)) { actions.deleteCircle(circle.id); setCircleId('all'); } }} aria-label={`Delete ${circle.name}`} title="Delete circle"><Icon name="trash" size={14} /></button>
-          </span>
-        )}
       </div>
       <div className="tl-main">
+      {manage && <ManageCircles circles={circles} countOf={countOf}
+        onClose={() => setManage(false)}
+        onNew={() => { setManage(false); setDialog({}); }}
+        onEdit={(c) => { setManage(false); setDialog({ circle: c }); }}
+        onDelete={(c) => { if (window.confirm(`Delete the circle “${c.name}”? Your photos stay untouched.`)) { actions.deleteCircle(c.id); if (circleId === c.id) setCircleId('all'); } }} />}
       {dialog && <CircleDialog circle={dialog.circle} onClose={() => setDialog(null)} onSaved={(id) => setCircleId(id)} />}
 
       <nav className="year-rail" aria-label="Years">{links}</nav>
