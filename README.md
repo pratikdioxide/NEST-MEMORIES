@@ -57,7 +57,8 @@ Render's free plan sleeps after 15 minutes without traffic. Add a monitor at upt
 - **Upload:** the browser makes a 520px preview (a poster frame for videos), then sends the file to `/api/media/upload` in 24 MB parts (retried if one fails). The server assembles it in a temp file and uploads it to the channel with GramJS (up to 2 GB per file). The message id is saved in Neon (`photos.tg_msg_id`, `photos.thumb_msg_id`).
 - **Show:** `/api/media/<id>` checks the session and who owns the photo, then streams the bytes from Telegram. `?thumb=1` returns the preview. Responses are cached by the browser.
 - **Delete:** removing a photo or event also deletes its messages from the channel.
-- **Who sees what:** Pratik sees everything; Ashish only his own, enforced on the server (every query and every media request).
+- **Who sees what:** Pratik sees everything; Ashish only his own plus anything Pratik shared with him, enforced on the server (every query and every media request).
+- **Theme:** each person's light / dark choice is saved in Neon (`profiles.theme`) and applied at every login on every device.
 - **Edits:** the app updates the screen immediately and sends each change to `/api/ops`; if one fails, a notice appears and the library reloads from Neon. Both of you see each other's changes within about 30 seconds (or on returning to the tab).
 
 Limits to know: Telegram caps a file at 2 GB (4 GB is only for Premium accounts); the free Render disk is temporary, so a very large upload needs that much free temp space while it is being sent; Telegram does not guarantee storage forever, so keep a backup of anything precious.
@@ -68,7 +69,8 @@ Anything you post in the private channel from the Telegram app (photos, videos, 
 
 - Messages posted while the server was asleep are caught up on the next start.
 - A quiet channel costs one Telegram request per minute and **no** database query, so Neon can still sleep.
-- Optional env: `TELEGRAM_SYNC=off` (disable), `TELEGRAM_SYNC_HISTORY=skip` (on the very first run, ignore what is already in the channel), `TELEGRAM_INGEST_OWNER=pratik|ashish` (who owns imported items, default pratik).
+- **Private to the admin:** imported items belong to Pratik, so only Pratik sees them in the Lobby. Ashish sees one only after Pratik shares it (Lobby: the share icon on a tile, or select items and press **Share with Ashish**; **Unshare** takes it back). Shared items are view-only for Ashish and appear in his Lobby.
+- Optional env: `TELEGRAM_SYNC=off` (disable), `TELEGRAM_SYNC_HISTORY=skip` (on the very first run, ignore what is already in the channel).
 - Deleting an imported item in the app also deletes its message from the channel (same as any photo).
 
 ## Design
