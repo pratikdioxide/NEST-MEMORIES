@@ -77,13 +77,6 @@ export default function HomePage() {
                 <span className="chip chip-white">{plural(s.list.length, 'photo')}</span>
                 <Link href={`/albums/${s.album.id}`} className="chip chip-sun">Open event <Icon name="arrow" size={13} strokeWidth={2.4} /></Link>
               </div>
-              <div className="stage-rail" role="tablist" aria-label="Slides">
-                {slides.map((sl, i) => (
-                  <button key={sl.album.id} type="button" role="tab" aria-selected={i === idx} className={i === idx ? 'on' : ''} onClick={() => setCur(i)} aria-label={sl.album.title}>
-                    <PhotoImg photo={sl.photo} />
-                  </button>
-                ))}
-              </div>
               <div className="stage-ctrl">
                 <button type="button" className="ctrl" onClick={() => go(-1)} aria-label="Previous slide"><Icon name="left" size={18} strokeWidth={2.4} /></button>
                 <button type="button" className="ctrl ctrl-main" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause slideshow' : 'Play slideshow'}><Icon name={playing ? 'pause' : 'play'} size={16} /></button>
@@ -92,6 +85,15 @@ export default function HomePage() {
             </>
           )}
         </div>
+        {s && (
+        <div className="home-rail" role="tablist" aria-label="Slides">
+          {slides.map((sl, i) => (
+            <button key={sl.album.id} type="button" role="tab" aria-selected={i === idx} className={i === idx ? 'on' : ''} onClick={() => setCur(i)} aria-label={sl.album.title}>
+              <PhotoImg photo={sl.photo} />
+            </button>
+          ))}
+        </div>
+        )}
       </div>
 
       <aside className="home-side">
