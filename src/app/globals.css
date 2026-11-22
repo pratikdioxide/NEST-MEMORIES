@@ -1179,171 +1179,18 @@ button.collage-cell:hover img { transform: scale(1.05); }
   .tl { padding-right: 44px; }
 }
 
-/* ---------- lobby: All / Day wise view ---------- */
-.lobby-days { display: grid; gap: 26px; }
-.lobby-day-head { display: flex; align-items: center; gap: 10px; padding: 0 2px 10px; }
-.lobby-day-head h3 { display: flex; align-items: baseline; gap: 10px; font-family: var(--font-display), Georgia, serif; font-size: 1.1rem; font-weight: 700; letter-spacing: -0.01em; }
-.lobby-day-head h3 small { font-family: var(--font-body), sans-serif; color: var(--muted); font-size: 12.5px; font-weight: 600; letter-spacing: 0; }
-.lobby-day-count { display: grid; place-items: center; min-width: 24px; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); font-size: 11.5px; font-weight: 800; }
-.lobby-day-sel { margin-left: auto; }
-[data-theme='dark'] .lobby-day-count { background: rgba(255, 255, 255, 0.06); }
-
 /* =====================================================================
-   Accounts: user circles, owner tags, login, mobile user menu
+   Ashish circle (gold "A"), author avatar on his posts, sticky year jump
    ===================================================================== */
-.ucircle {
-  display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%;
-  border: 1px solid transparent; font-weight: 800; font-size: 14px; line-height: 1; user-select: none;
-}
-.ucircle.xs { width: 20px; height: 20px; font-size: 10.5px; }
-.ucircle.md { width: 34px; height: 34px; font-size: 14px; }
-.ucircle.lg { width: 44px; height: 44px; font-size: 17px; }
-.ucircle.xl { width: 72px; height: 72px; font-size: 1.75rem; font-family: var(--font-display), Georgia, serif; }
-.ucircle.u-pratik { background: var(--terra-soft); color: color-mix(in srgb, var(--terra) 78%, var(--text)); border-color: color-mix(in srgb, var(--terra) 28%, transparent); }
-.ucircle.u-ashish { background: #f6e8bd; color: #5b4510; border-color: color-mix(in srgb, var(--ochre) 55%, transparent); }
-[data-theme='dark'] .ucircle.u-pratik { color: #cdeedd; }
-[data-theme='dark'] .ucircle.u-ashish { background: #3b3317; color: #f1e2a8; border-color: color-mix(in srgb, var(--ochre) 45%, transparent); }
+.circ-av { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--ochre); color: #2b210a; font-size: 11.5px; font-weight: 800; line-height: 1; }
+.circ-chip.on .circ-av { background: #fff; color: #2b210a; }
+.circ-bar .circ-chip .circ-av { margin: 0 2px 0 -3px; }
+.circ-man-row .circ-av { width: 20px; height: 20px; font-size: 10.5px; }
+.avatar.avatar-ashish { background: color-mix(in srgb, var(--ochre) 30%, var(--surface)); color: #4a3a0e; border-color: color-mix(in srgb, var(--ochre) 55%, transparent); }
+[data-theme='dark'] .avatar.avatar-ashish { background: color-mix(in srgb, var(--ochre) 28%, transparent); color: #f1e3a6; border-color: color-mix(in srgb, var(--ochre) 50%, transparent); }
+[data-theme='dark'] .circ-av { color: #2b210a; }
 
-.owner-badge {
-  display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 3px; border-radius: 999px; white-space: nowrap;
-  background: var(--surface); border: 1px solid var(--line-strong); color: var(--text); font-size: 11.5px; font-weight: 700; line-height: 1;
-}
-.owner-badge.u-ashish { background: #fbf1d3; border-color: color-mix(in srgb, var(--ochre) 50%, transparent); color: #5b4510; }
-[data-theme='dark'] .owner-badge.u-ashish { background: #2c2611; color: #f1e2a8; }
-.ecard-owner { position: absolute; left: 9px; bottom: 9px; z-index: 2; box-shadow: var(--shadow-sm); }
-.lobby-owner { position: absolute; right: 6px; bottom: 6px; z-index: 1; pointer-events: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); }
-.ap-owner { position: absolute; left: 6px; top: 6px; z-index: 1; pointer-events: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); }
-
-/* ---------- login ---------- */
-main.page.page-auth { margin: 0 auto; max-width: none; padding: 0; }
-.auth { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 28px 18px; }
-.auth-card {
-  width: min(420px, 100%); display: grid; justify-items: center; padding: 34px 30px 30px; text-align: center;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 28px; box-shadow: var(--shadow-lg);
-}
-.auth-logo { width: 54px; height: 54px; margin-bottom: 14px; }
-.auth-card h1 { font-size: clamp(1.9rem, 6vw, 2.3rem); font-weight: 800; letter-spacing: -0.025em; }
-.auth-sub { margin-top: 6px; color: var(--muted); font-size: 15px; }
-.auth-users { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; width: 100%; margin-top: 26px; }
-.auth-user {
-  display: grid; justify-items: center; gap: 10px; padding: 16px 10px 14px; border: 1.5px solid var(--line); border-radius: 20px;
-  background: var(--surface-2); color: var(--muted); font: inherit; font-weight: 700; font-size: 14.5px; cursor: pointer;
-  transition: border-color 0.18s, background-color 0.18s, color 0.18s, box-shadow 0.18s;
-}
-.auth-user .ucircle { opacity: 0.65; transition: opacity 0.18s; }
-.auth-user.on { border-color: var(--terra); background: var(--surface); color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--terra) 16%, transparent); }
-.auth-user.on .ucircle { opacity: 1; }
-.auth-field { width: 100%; margin-top: 20px; text-align: left; }
-.auth-input { position: relative; display: block; }
-.auth-input .field { padding-right: 46px; }
-.auth-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
-.auth-eye:hover { color: var(--text); background: var(--surface-2); }
-.auth-card .form-msg { width: 100%; margin-top: 12px; text-align: left; }
-.auth-submit { width: 100%; margin-top: 18px; }
-.auth .field { font-size: 16px; }
-
-/* ---------- desktop sidebar: sign out next to the theme switch ---------- */
-@media (min-width: 901px) {
-  .sb-profile { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .sb-out { width: 36px; height: 36px; }
-  .theme-toggle { margin-right: 0; }
-}
-
-/* ---------- settings: account card ---------- */
-.m-account { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 20px; }
-.manage-grid > .m-account > .m-account-text h2 { font-size: 1.5rem; margin-bottom: 2px; }
-.m-account .card-sub { margin-bottom: 0; }
-@media (max-width: 640px) {
-  .m-account { grid-template-columns: auto minmax(0, 1fr); gap: 14px 16px; }
-  .m-account .btn { grid-column: 1 / -1; width: 100%; }
-}
-
-/* =====================================================================
-   Mobile: user dropdown (top right) + five-slot bottom bar
-   ===================================================================== */
-.umenu { position: relative; }
-.umenu-btn {
-  position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 3px; border: 1px solid var(--line);
-  border-radius: 999px; background: var(--surface); color: var(--muted); cursor: pointer; transition: border-color 0.16s, color 0.16s;
-}
-.umenu-btn.on { border-color: var(--terra); color: var(--text); }
-.umenu-chev { transition: transform 0.2s var(--ease); }
-.umenu-btn[aria-expanded='true'] .umenu-chev { transform: rotate(180deg); }
-.umenu-dot { position: absolute; top: -1px; right: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--terra); border: 2px solid var(--bg); }
-.umenu-pop {
-  position: absolute; z-index: 80; top: calc(100% + 10px); right: 0; width: min(260px, calc(100vw - 32px)); padding: 8px;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-lg);
-  transform-origin: top right; animation: dd-in 0.18s var(--ease) both;
-}
-.umenu-head { display: flex; align-items: center; gap: 12px; padding: 8px 8px 12px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
-.umenu-head span { display: grid; min-width: 0; }
-.umenu-head strong { font-size: 15px; }
-.umenu-head small { color: var(--muted); font-size: 12px; font-weight: 600; }
-.umenu-item {
-  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 10px 12px; border: 0; border-radius: 14px;
-  background: none; color: var(--text); font: inherit; font-weight: 600; font-size: 14.5px; text-align: left; text-decoration: none; cursor: pointer;
-}
-.umenu-item .icon { color: var(--muted); }
-.umenu-item:hover, .umenu-item.on { background: var(--surface-2); }
-.umenu-item.on .icon, .umenu-item:hover .icon { color: var(--terra); }
-.umenu-item b { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--terra); color: #fff; font-size: 11px; line-height: 20px; text-align: center; }
-.umenu-item.danger, .umenu-item.danger .icon { color: #b8412c; }
-[data-theme='dark'] .umenu-item.danger, [data-theme='dark'] .umenu-item.danger .icon { color: #ff8f7a; }
-[data-theme='dark'] .umenu-item b { color: var(--ink); }
-@media (max-width: 900px) {
-  .topbar { position: relative; z-index: 60; }
-}
-@media (max-width: 360px) {
-  .pill-item { font-size: 9.5px; }
-}
-
-/* =====================================================================
-   Timeline: author circles, and the phone layout (line on the left, cards stacked)
-   ===================================================================== */
-.tl-media { display: block; color: inherit; text-decoration: none; }
-.tl-head .ucircle { width: 34px; height: 34px; font-size: 14px; }
-.tl-node { display: none; }
-
-.tl-cols.narrow { --mid: 46px; }
-.tl-sec.narrow::before { left: 22px; }
-.tl-sec.narrow .tl-badge { margin: 0; padding: 8px 20px 7px; }
-.tl-sec.narrow .tl-badge strong { font-size: 1.6rem; }
-.tl-sec.narrow .tl-mark { width: auto; margin: 0 0 20px; grid-auto-flow: column; justify-content: start; justify-items: start; align-items: center; gap: 12px; }
-.tl-sec.narrow .tl-mark-circle { width: 46px; height: 46px; font-size: 0.95rem; }
-.tl-sec.narrow .tl-mark-label { display: inline-block; }
-.tl-cols.narrow .tl-col.r { gap: 26px; }
-.tl-cols.narrow .tl-dot, .tl-cols.narrow .tl-avatar { display: none; }
-.tl-cols.narrow .tl-node {
-  display: inline-grid; position: absolute; z-index: 3; top: 8px; left: calc(var(--mid) / -2 - 17px); box-shadow: 0 0 0 5px var(--bg);
-}
-.tl-cols.narrow .tl-card::before { top: 24px; }
-.tl-cols.narrow .tl-card:hover { transform: none; }
-@media (max-width: 900px) {
-  .page:has(> .tl) { padding-left: 14px; padding-right: 14px; }
-  .tl .ap-head .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-}
-
-/* =====================================================================
-   Scrollbars + small-screen polish
-   ===================================================================== */
-* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 42%, transparent) transparent; }
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 38%, transparent); border: 3px solid transparent; border-radius: 999px; background-clip: padding-box; }
-::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 64%, transparent); background-clip: padding-box; }
-::-webkit-scrollbar-corner { background: transparent; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { overflow-x: clip; }
-@media (max-width: 900px) {
-  .field, select.field, textarea.field { font-size: 16px; } /* stops iOS zooming into inputs */
-  .modal-card { max-height: 94dvh; }
-}
-
-/* =====================================================================
-   Timeline: sticky "jump to year" dropdown
-   ===================================================================== */
-.tl-jump { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px; padding: 10px 0 14px; background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.tl-jump small { color: var(--muted); font-size: 12.5px; font-weight: 600; }
-.tl-sec { scroll-margin-top: 76px; }
+.tl-sec { scroll-margin-top: 24px; }
+.yb-year { scroll-margin-top: 24px; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

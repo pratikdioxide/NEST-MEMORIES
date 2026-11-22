@@ -1,185 +1,281 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import Dropdown from '../../components/Dropdown';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
 import Collage from '../../components/Collage';
-import UserCircle from '../../components/UserCircle';
-import { NestIllustration } from '../../components/Illustrations';
+import CircleDialog, { CIRCLE_COLORS } from '../../components/CircleDialog';
+import Dropdown from '../../components/Dropdown';
 import { useLibrary } from '../../core/store';
-import { useSession } from '../../core/session';
-import { USERS, USER_LIST, isAdmin, ownerOf } from '../../core/users';
-import { MONTHS, fmtRange, plural, yearOf } from '../../core/utils';
+import { useUI } from '../../core/ui';
+import { MONTHS, fmtRange, plural } from '../../core/utils';
 
-const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
-/* true on phones/tablets (same breakpoint as the bottom bar); null until measured. */
-function useNarrow() {
-  const [narrow, setNarrow] = useState(null);
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 900px)');
-    const update = () => setNarrow(mq.matches);
-    update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
-  }, []);
-  return narrow;
-}
-
-function TimelineCard({ album, side, index, photos, comments }) {
-  const me = useSession();
-  const owner = USERS[ownerOf(album)];
+/* One "post" on the train line: an event or a random day. */
+function Post({ album, side, index, authorFor }) {
+  const author = authorFor(album);
+  const { byAlbum, commentCount } = useLibrary();
+  const { openViewer } = useUI();
+  const [copied, setCopied] = useState(false);
+  const list = byAlbum.get(album.id) || [];
+  const cover = list.find((p) => p.id === album.cover) || list[0];
+  const lead = cover ? [cover, ...list.filter((p) => p.id !== cover.id)] : list;
+  const ids = list.map((p) => p.id);
   const isEvent = album.type === 'event';
-  const cover = photos.find((p) => p.id === album.cover) || photos[0];
-  const lead = cover ? [cover, ...photos.filter((p) => p.id !== cover.id)] : photos;
-  const href = `/albums/${album.id}`;
+  const comments = commentCount.get('album:' + album.id) || 0;
+
+  const share = async () => {
+    const url = `${window.location.origin}/albums/${album.id}`;
+    try {
+      if (navigator.share) await navigator.share({ title: album.title, url });
+      else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1800); }
+    } catch (e) {}
+  };
 
   return (
-    <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 8) }}>
+    <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 6) }}>
       <span className="tl-dot" aria-hidden="true" />
-      <UserCircle user={owner} size="md" className="tl-node" />
-      <div className="tl-head">
-        <UserCircle user={owner} size="md" className="tl-avatar" />
+      <span className={`tl-kind ${isEvent ? 'ev' : 'dy'}`}><Icon name={isEvent ? 'sparkle' : 'calendar'} size={12} strokeWidth={2.4} />{isEvent ? 'Event' : 'Random'}</span>
+      <header className="tl-head">
+        <span className={`avatar ${author.other ? 'avatar-ashish' : ''}`}>{author.initial}</span>
         <span className="tl-who">
-          <span className="tl-name"><strong>{owner.name}</strong>{owner.id === me?.id && <span className="tl-you">YOU</span>}</span>
-          <small><em className={isEvent ? 'ev' : ''}>{isEvent ? 'Event' : 'Random day'}</em> · {fmtRange(album.date, album.endDate)}</small>
+          <span className="tl-name"><strong>{author.name}</strong>{!author.other && <span className="tl-you">YOU</span>}</span>
+          <small>@{author.handle} · {fmtRange(album.date, album.endDate)}</small>
         </span>
-      </div>
-      <Link href={href} className="tl-title">{album.title}</Link>
+      </header>
+
+      <Link href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>
       {album.description && <p className="tl-desc">{album.description}</p>}
-      <Link href={href} className="tl-media" aria-label={`Open ${album.title}`}>
-        {lead.length ? <Collage photos={lead} total={photos.length} /> : <span className="tl-empty">No photos yet</span>}
-      </Link>
-      <div className="tl-actions">
-        <span className="tl-pill"><Icon name="image" size={14} />{plural(photos.length, 'photo')}</span>
-        {comments > 0 && <Link href={`${href}#comments`} className="tl-pill"><Icon name="chat" size={14} />{comments}</Link>}
-        <Link href={href} className="tl-open">Open<Icon name="arrow" size={14} strokeWidth={2.2} /></Link>
+
+      <div className="tl-media">
+        {lead.length
+          ? <Collage photos={lead} total={list.length} onPick={(i) => openViewer(ids, ids.indexOf(lead[i].id), { albumId: album.id })} />
+          : <span className="tl-empty">No photos yet</span>}
       </div>
+
+      <footer className="tl-actions">
+        <Link href={`/albums/${album.id}#comments`} className="tl-pill"><Icon name="chat" size={15} />{comments ? plural(comments, 'comment') : 'Add a comment'}</Link>
+        <button type="button" className="tl-pill" onClick={share}><Icon name={copied ? 'check' : 'share'} size={15} />{copied ? 'Link copied' : 'Share'}</button>
+        <Link href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
+      </footer>
     </article>
   );
 }
 
-export default function TimelinePage() {
-  const { sorted, byAlbum, commentCount, ready } = useLibrary();
-  const me = useSession();
-  const narrow = useNarrow();
-  const [who, setWho] = useState('all');
-  const admin = isAdmin(me);
+const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-  const list = useMemo(() => (who === 'all' ? sorted : sorted.filter((a) => ownerOf(a) === who)), [sorted, who]);
+function MonthGroup({ month, items, narrow, authorFor }) {
+  const { byAlbum } = useLibrary();
+  const memories = items.reduce((n, a) => n + (byAlbum.get(a.id) || []).length, 0);
+  // Alternate sides; the right column starts lower than the left so the two sides interlock.
+  const left = narrow ? [] : items.filter((_, i) => i % 2 === 0);
+  const right = narrow ? items : items.filter((_, i) => i % 2 === 1);
 
-  // year → month → albums, newest first (sorted is already newest first)
-  const years = useMemo(() => {
-    const ys = new Map();
-    for (const a of list) {
-      const y = yearOf(a.date);
+  return (
+    <div className="tl-month" id={`m-${month.key}`}>
+      <div className="tl-mark" title={MONTH_LONG[month.m]}>
+        <span className="tl-mark-pill">
+          <i className="tl-mark-dot" aria-hidden="true" />
+          <b>{MONTH_LONG[month.m]}</b>
+          <em>{memories}</em>
+        </span>
+      </div>
+      <div className={`tl-cols ${narrow ? 'narrow' : ''}`}>
+        {!narrow && (
+          <div className="tl-col l">
+            {left.map((a) => <Post key={a.id} album={a} side="l" index={items.indexOf(a)} authorFor={authorFor} />)}
+          </div>
+        )}
+        <div className="tl-col r">
+          {!narrow && <div className="tl-spacer" aria-hidden="true" />}
+          {right.map((a) => <Post key={a.id} album={a} side="r" index={items.indexOf(a)} authorFor={authorFor} />)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function YearSection({ data, narrow, authorFor }) {
+  const { byAlbum } = useLibrary();
+  const items = useMemo(() => [...data.events, ...data.dayAlbums].sort((a, b) => b.date.localeCompare(a.date)), [data]);
+  const months = useMemo(() => {
+    const map = new Map();
+    for (const a of items) {
       const m = Number(a.date.slice(5, 7)) - 1;
-      if (!ys.has(y)) ys.set(y, new Map());
-      const ms = ys.get(y);
-      if (!ms.has(m)) ms.set(m, []);
-      ms.get(m).push(a);
+      if (!map.has(m)) map.set(m, []);
+      map.get(m).push(a);
     }
-    return [...ys.entries()].sort((a, b) => b[0] - a[0]).map(([year, ms]) => ({
-      year,
-      count: [...ms.values()].reduce((n, l) => n + l.length, 0),
-      months: [...ms.entries()].sort((a, b) => b[0] - a[0]).map(([month, items]) => ({ month, items })),
-    }));
-  }, [list]);
+    return [...map.entries()].sort((x, y) => y[0] - x[0]).map(([m, list]) => ({ month: { m, key: `${data.year}-${m + 1}` }, list }));
+  }, [items, data.year]);
+  const memories = items.reduce((n, a) => n + (byAlbum.get(a.id) || []).length, 0);
 
-  // Which year is on screen (keeps the dropdown in step while scrolling)
-  const [activeYear, setActiveYear] = useState(null);
+  return (
+    <section id={`y${data.year}`} data-year={data.year} className={`tl-sec ${narrow ? 'narrow' : ''}`}>
+      <div className="tl-badge">
+        <strong>{data.year}</strong>
+        <small>{plural(memories, 'memory', 'memories')}</small>
+      </div>
+      {months.map(({ month, list }) => (
+        <MonthGroup key={month.key} month={month} items={list} narrow={narrow} authorFor={authorFor} />
+      ))}
+    </section>
+  );
+}
+
+/* Popup that lists every circle with edit / delete, opened from the pencil in the circles panel. */
+function ManageCircles({ circles, countOf, onEdit, onNew, onDelete, onClose }) {
+  const [closing, setClosing] = useState(false);
+  const close = () => { if (closing) return; setClosing(true); setTimeout(onClose, 180); };
   useEffect(() => {
-    if (!years.length || narrow === null) return;
-    const els = years.map((y) => document.getElementById(`y${y.year}`)).filter(Boolean);
+    const onKey = (e) => e.key === 'Escape' && close();
+    window.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }); // eslint-disable-line
+
+  return (
+    <div className={`modal ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="circ-man-title">
+      <div className="lb-scrim" onClick={close} />
+      <div className="modal-card sm">
+        <div className="modal-head">
+          <h2 id="circ-man-title">Edit circles</h2>
+          <button type="button" className="icon-btn" onClick={close} aria-label="Close"><Icon name="close" /></button>
+        </div>
+        <div className="modal-body">
+          <ul className="circ-man">
+            {circles.map((c) => (
+              <li key={c.id} className="circ-man-row" style={{ '--c': CIRCLE_COLORS[c.tint % CIRCLE_COLORS.length] }}>
+                {c.builtin ? <span className="circ-av" aria-hidden="true">A</span> : <i aria-hidden="true" />}
+                <span className="circ-man-name">{c.name}</span>
+                <small>{countOf(c)}</small>
+                <button type="button" className="icon-btn tiny" onClick={() => onEdit(c)} aria-label={`Edit ${c.name}`} title="Edit"><Icon name="edit" size={14} /></button>
+                {!c.builtin && <button type="button" className="icon-btn tiny" onClick={() => onDelete(c)} aria-label={`Delete ${c.name}`} title="Delete"><Icon name="trash" size={14} /></button>}
+              </li>
+            ))}
+            {circles.length === 0 && <li className="year-empty">No circles yet.</li>}
+          </ul>
+        </div>
+        <div className="modal-foot spread">
+          <span />
+          <button type="button" className="btn btn-orange" onClick={onNew}><Icon name="plus" size={15} strokeWidth={2.6} />New circle</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function TimelinePage() {
+  const { years: allYears, profile, circles, actions } = useLibrary();
+  const [active, setActive] = useState(null);
+  const [narrow, setNarrow] = useState(false);
+  const [circleId, setCircleId] = useState('all');
+  const [dialog, setDialog] = useState(null); // null | { circle? }
+  const [manage, setManage] = useState(false);
+
+  const circle = circles.find((c) => c.id === circleId) || null;
+  useEffect(() => { if (circleId !== 'all' && !circle) setCircleId('all'); }, [circleId, circle]);
+
+  // Only the posts inside the selected circle; "All" shows everything.
+  const years = useMemo(() => {
+    if (!circle) return allYears;
+    const ids = new Set(circle.albumIds);
+    return allYears
+      .map((y) => ({ ...y, events: y.events.filter((a) => ids.has(a.id)), dayAlbums: y.dayAlbums.filter((a) => ids.has(a.id)) }))
+      .filter((y) => y.events.length + y.dayAlbums.length > 0);
+  }, [allYears, circle]);
+  const countOf = (c) => allYears.reduce((n, y) => n + [...y.events, ...y.dayAlbums].filter((a) => c.albumIds.includes(a.id)).length, 0);
+  const totalAll = allYears.reduce((n, y) => n + y.events.length + y.dayAlbums.length, 0);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 760px)');
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+
+  useEffect(() => {
+    const els = document.querySelectorAll('[data-year]');
     if (!els.length) return;
-    const onScroll = () => {
-      const line = 140;
-      let cur = els[0];
-      for (const el of els) { if (el.getBoundingClientRect().top <= line) cur = el; }
-      setActiveYear(Number(cur.id.slice(1)));
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, [years, narrow]);
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) setActive(Number(e.target.dataset.year));
+      });
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [years, circleId]);
+
+  const name = profile?.name?.trim() || 'Pratik';
+  const me = { name, initial: name.slice(0, 1).toUpperCase(), handle: name.toLowerCase().replace(/\s+/g, '') };
+  const ashish = { name: 'Ashish', initial: 'A', handle: 'ashish', other: true };
+  const ashishIds = useMemo(() => new Set((circles.find((c) => c.id === 'c-ashish') || {}).albumIds || []), [circles]);
+  const authorFor = (album) => (ashishIds.has(album.id) ? ashish : me);
 
   const jumpTo = (year) => {
-    setActiveYear(year);
+    setActive(year);
     document.getElementById(`y${year}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  if (!ready || narrow === null) return <div className="tl" aria-busy="true" />;
+  const links = years.map((y) => <a key={y.year} href={`#y${y.year}`} className={active === y.year ? 'on' : ''} aria-label={`Jump to ${y.year}`}>{y.year}</a>);
 
-  let n = 0;
   return (
     <div className="tl">
-      <header className="page-head ap-head" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 18, flexWrap: 'wrap', textAlign: 'left' }}>
+      <header className="ap-head">
         <div>
-          <p className="eyebrow">Everything, in order</p>
+          <p className="eyebrow">The story so far</p>
           <h1>Timeline</h1>
-          <p>{plural(list.length, 'event and day', 'events and days')}, newest first.</p>
+          <p>Every event and random day, riding one line — newest first.</p>
         </div>
-        {admin && (
-          <div className="seg" role="group" aria-label="Whose memories">
-            <button type="button" className={who === 'all' ? 'on' : ''} aria-pressed={who === 'all'} onClick={() => setWho('all')}>Everyone</button>
-            {USER_LIST.map((u) => (
-              <button key={u.id} type="button" className={who === u.id ? 'on' : ''} aria-pressed={who === u.id} onClick={() => setWho(u.id)}>
-                <UserCircle user={u} size="xs" />{u.name}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="row-wrap" style={{ gap: 8 }}>
+          {years.length > 1 && (
+            <Dropdown
+              label="Jump to year"
+              icon="calendar"
+              align="right"
+              value={active ?? years[0].year}
+              onChange={jumpTo}
+              options={years.map((y) => ({ value: y.year, label: String(y.year), hint: [...y.events, ...y.dayAlbums].length }))}
+            />
+          )}
+          <Link href="/photos" className="btn btn-ghost btn-sm"><Icon name="grid" size={15} />All photos</Link>
+          <Link href="/events" className="btn btn-primary btn-sm">Events<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
+        </div>
       </header>
 
-      {years.length > 1 && (
-        <div className="tl-jump">
-          <Dropdown
-            label="Jump to year"
-            icon="calendar"
-            value={activeYear ?? years[0].year}
-            onChange={jumpTo}
-            options={years.map((y) => ({ value: y.year, label: String(y.year), hint: y.count }))}
-          />
-          <small>Jump to year</small>
+      <div className="tl-body">
+      <div className="circ-side">
+      <div className="circ-bar" role="tablist" aria-label="Circles">
+        <div className="circ-head">
+          <span>Circles</span>
+          <button type="button" className="icon-btn tiny" onClick={() => setManage(true)} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={14} /></button>
         </div>
-      )}
+        <button type="button" role="tab" aria-selected={circleId === 'all'} className={`circ-chip ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => setCircleId('all')}>
+          <i />All<b>{totalAll}</b>
+        </button>
+        {circles.map((c) => (
+          <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`circ-chip ${circleId === c.id ? 'on' : ''}`} style={{ '--c': CIRCLE_COLORS[c.tint % CIRCLE_COLORS.length] }} onClick={() => setCircleId(c.id)}>
+            {c.builtin ? <span className="circ-av" aria-hidden="true">{c.name.slice(0, 1)}</span> : <i />}{c.name}<b>{countOf(c)}</b>
+          </button>
+        ))}
+        <button type="button" className="circ-chip circ-new" onClick={() => setDialog({})}><Icon name="plus" size={14} strokeWidth={2.6} />New circle</button>
+      </div>
+      <div className="circ-addcard">
+        <button type="button" className="circ-add" onClick={() => setDialog({})}><Icon name="plus" size={18} strokeWidth={2.4} />New circle</button>
+      </div>
+      </div>
+      <div className="tl-main">
+      {manage && <ManageCircles circles={circles} countOf={countOf}
+        onClose={() => setManage(false)}
+        onNew={() => { setManage(false); setDialog({}); }}
+        onEdit={(c) => { setManage(false); setDialog({ circle: c }); }}
+        onDelete={(c) => { if (window.confirm(`Delete the circle “${c.name}”? Your photos stay untouched.`)) { actions.deleteCircle(c.id); if (circleId === c.id) setCircleId('all'); } }} />}
+      {dialog && <CircleDialog circle={dialog.circle} onClose={() => setDialog(null)} onSaved={(id) => setCircleId(id)} />}
 
-      {years.length === 0 ? (
-        <div className="empty-page"><NestIllustration className="empty-art" /><h1>Nothing on the timeline yet</h1><p>Tap + to add an event or a random day.</p></div>
-      ) : (
-        years.map((y) => (
-          <section key={y.year} className={`tl-sec ${narrow ? 'narrow' : ''}`} id={`y${y.year}`}>
-            <div className="tl-badge"><strong>{y.year}</strong><small>{plural(y.count, 'memory', 'memories')}</small></div>
-            {y.months.map(({ month, items }) => {
-              const cards = items.map((a) => ({ a, i: n++ }));
-              const render = ({ a, i }, side) => (
-                <TimelineCard key={a.id} album={a} side={side} index={i} photos={byAlbum.get(a.id) || []} comments={commentCount.get('album:' + a.id) || 0} />
-              );
-              return (
-                <div key={month} className="tl-month">
-                  <div className="tl-mark">
-                    <span className="tl-mark-circle">{MONTHS[month]}</span>
-                    <span className="tl-mark-label">{MONTH_LONG[month]} · {items.length}</span>
-                  </div>
-                  <div className={`tl-cols ${narrow ? 'narrow' : ''}`}>
-                    {narrow ? (
-                      <div className="tl-col r">{cards.map((c) => render(c, 'r'))}</div>
-                    ) : (
-                      <>
-                        <div className="tl-col l">{cards.filter((_, k) => k % 2 === 0).map((c) => render(c, 'l'))}</div>
-                        <div className="tl-col r">
-                          <div className="tl-spacer" aria-hidden="true" />
-                          {cards.filter((_, k) => k % 2 === 1).map((c) => render(c, 'r'))}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-        ))
-      )}
+      <nav className="year-rail" aria-label="Years">{links}</nav>
+      {years.length === 0 && <p className="year-empty">{circle ? 'Nothing in this circle yet — edit it to add events or days.' : 'Nothing archived yet.'}</p>}
+      {years.map((y) => <YearSection key={y.year} data={y} narrow={narrow} authorFor={authorFor} />)}
+      </div>
+      </div>
     </div>
   );
 }

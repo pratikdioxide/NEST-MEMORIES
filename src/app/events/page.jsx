@@ -1,8 +1,9 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
 import EventCard from '../../components/EventCard';
+import Dropdown from '../../components/Dropdown';
 import { NestIllustration } from '../../components/Illustrations';
 import { useLibrary } from '../../core/store';
 import { plural, todayISO, yearOf } from '../../core/utils';
@@ -50,6 +51,25 @@ export default function EventsPage() {
     }));
   }, [withCovers]);
 
+  // Jump to a year, and keep the dropdown in step with what's on screen
+  const [activeYear, setActiveYear] = useState(null);
+  useEffect(() => {
+    const els = years.map((y) => document.getElementById(`y${y.year}`)).filter(Boolean);
+    if (!els.length) return;
+    const onScroll = () => {
+      let cur = els[0];
+      for (const el of els) { if (el.getBoundingClientRect().top <= 140) cur = el; }
+      setActiveYear(Number(cur.id.slice(1)));
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [years]);
+  const jumpTo = (year) => {
+    setActiveYear(year);
+    document.getElementById(`y${year}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
     <div className="events-page" id="top">
       <header className="page-head ap-head" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 18, flexWrap: 'wrap', textAlign: 'left' }}>
@@ -59,7 +79,15 @@ export default function EventsPage() {
           <p>{plural(events.length, 'event')} from {years.length ? `${years[years.length - 1].year} to ${years[0].year}` : 'the beginning'}.</p>
         </div>
         <div className="row-wrap" style={{ gap: 8 }}>
-          <Link href="/photos" className="btn btn-ghost btn-sm"><Icon name="grid" size={15} />All photos</Link>
+          {years.length > 1 && (
+            <Dropdown
+              label="Jump to year"
+              icon="calendar"
+              value={activeYear ?? years[0].year}
+              onChange={jumpTo}
+              options={years.map((y) => ({ value: y.year, label: String(y.year), hint: y.items.length }))}
+            />
+          )}
           <button type="button" className="btn btn-primary btn-sm" onClick={() => setAdding((a) => !a)}>
             <Icon name={adding ? 'close' : 'plus'} size={16} strokeWidth={2.3} />{adding ? 'Cancel' : 'New event'}
           </button>
@@ -73,7 +101,7 @@ export default function EventsPage() {
       ) : (
         <div className="yb">
           {years.map((y) => (
-            <section key={y.year} className="yb-year">
+            <section key={y.year} id={`y${y.year}`} className="yb-year">
               <div className="yb-year-head">
                 <h2>{y.year}</h2>
                 <small>{plural(y.items.length, 'event')}</small>
