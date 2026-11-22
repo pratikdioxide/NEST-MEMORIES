@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { COOKIE, MAX_AGE, authConfigured, checkPassword, createSession } from '../../../core/auth';
+import { COOKIE, MAX_AGE, authConfigured, createSession } from '../../../core/auth';
+import { checkPassword } from '../../../server/credentials';
 import { USERS } from '../../../core/users';
 
 export const runtime = 'nodejs';

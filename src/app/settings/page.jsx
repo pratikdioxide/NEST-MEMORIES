@@ -8,7 +8,7 @@ import { isAdmin, USER_LIST } from '../../core/users';
 import { initialOf, resizeImage, useProfiles } from '../../core/profiles';
 import { useUI } from '../../core/ui';
 
-/* Name, email and photo. Everyone edits their own; the admin can also edit Ashish. Saved in this browser. */
+/* Name, email and photo. Everyone edits their own; the admin can also edit Ashish. Saved in the database. */
 function AccountCard() {
   const me = useSession();
   const { get, update } = useProfiles();
@@ -95,7 +95,7 @@ function AccountCard() {
             {!emailOk && <span className="hint" style={{ margin: 0 }}>That email doesn’t look right yet.</span>}
             <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={signOut}><Icon name="logout" size={16} />Sign out</button>
           </div>
-          <p className="hint" style={{ marginTop: 10 }}>Saved in this browser. Passwords are set on the server, so they can’t be changed from here.</p>
+          <p className="hint" style={{ marginTop: 10 }}>Saved to your nest, so it shows on every device.</p>
         </div>
       </form>
     </section>

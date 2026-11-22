@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { COOKIE, checkPassword, readSession } from '../../../core/auth';
+import { COOKIE, readSession } from '../../../core/auth';
+import { checkPassword, passwordStoreReady, storePassword } from '../../../server/credentials';
 import { USERS } from '../../../core/users';
-import { passwordStoreReady, storePassword } from '../../../core/passwords';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,7 +31,7 @@ export async function POST(req) {
 
   if (target !== me && USERS[me].role !== 'admin') return reply({ error: 'Only the admin can change someone else’s password.' }, 403);
   if (!passwordStoreReady()) {
-    return reply({ error: 'Changing passwords needs a Redis database. Add Upstash Redis on Vercel (see the README), then try again.' }, 501);
+    return reply({ error: 'Changing passwords needs the Neon database (set DATABASE_URL), then try again.' }, 501);
   }
 
   if (target === me) {

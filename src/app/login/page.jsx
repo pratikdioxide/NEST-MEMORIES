@@ -207,6 +207,7 @@ export default function LoginPage() {
 
   return (
     <div className="lg">
+      <div className="lg-pattern" aria-hidden="true" />
       <div className="lg-fly" ref={layer} aria-hidden="true" />
 
       <h1 className="sr-only">Nest</h1>

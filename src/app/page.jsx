@@ -61,7 +61,7 @@ export default function HomePage() {
             <button key={sl.album.id} type="button" className={`slide ${i === idx ? 'on' : ''}`} tabIndex={i === idx ? 0 : -1} aria-hidden={i !== idx}
               onClick={() => openViewer(sl.list.map((p) => p.id), sl.list.findIndex((p) => p.id === sl.photo.id), { albumId: sl.album.id })}
               aria-label={`Open ${sl.album.title}`}>
-              <PhotoImg photo={sl.photo} full eager={i === 0} alt={sl.album.title} />
+              <PhotoImg photo={sl.photo} full still eager={i === 0} alt={sl.album.title} />
             </button>
           ))}
           {!s && <div className="stage-empty"><NestIllustration /><p>Add your first event to fill this stage.</p></div>}

@@ -1,36 +1,66 @@
 # Nest
 
-A warm, paper-textured photo journal built with Next.js (App Router) for two people: **Pratik (admin)** and **Ashish**. Login only, no sign-up. Photos and events are still stored in the browser (no database yet).
+A warm, paper-textured photo journal built with Next.js (App Router) for two people: **Pratik (admin)** and **Ashish**. Login only, no sign-up.
 
-## Run
+- **Neon (Postgres)** stores events, days, photo records, comments, circles, profiles and changed passwords.
+- **Telegram over MTProto (no bot)** stores the actual photos and videos in one private channel. The server streams them back with HTTP Range support, so videos play and seek in the browser.
+- **Render** hosts it as one Node web service. There is no demo data: a fresh install is empty.
+
+## Run locally
 
 ```bash
+cp .env.local.example .env.local   # fill it in (see below)
 npm install
-npm run dev      # http://localhost:3000
-npm run build && npm start
+npm run dev                        # http://localhost:3000
 ```
 
-## Login
+## Set it up (once)
 
-Two fixed accounts, no sign-up. Set three environment variables (copy `.env.local.example` to `.env.local` locally, or add them in Vercel › Settings › Environment Variables):
+**1. Neon.** Create a project at neon.tech, copy the connection string into `DATABASE_URL`. The tables are created automatically the first time the app talks to the database.
+
+**2. Telegram (MTProto).**
+1. Go to https://my.telegram.org > *API development tools*, create an app, and note the **API ID** and **API hash**.
+2. In Telegram, create a **private channel** (this is your storage). Get its id (it looks like `-1001234567890`, e.g. forward a message from it to a "get id" bot) and put it in `TELEGRAM_CHAT_ID`. The account you log in with must be the owner/admin of the channel.
+3. On your computer run `TELEGRAM_API_ID=... TELEGRAM_API_HASH=... npm run session`, log in with your phone number, and copy the printed string into `TELEGRAM_SESSION`. Treat it like a password.
+
+**3. Login.** `AUTH_SECRET` (32+ random characters), `PRATIK_PASSWORD`, `ASHISH_PASSWORD`. A password changed in Settings is stored in Neon (salted PBKDF2) and wins over the variable.
 
 | Variable | What it is |
 | --- | --- |
-| `AUTH_SECRET` | 32+ random characters, signs the login cookie (`openssl rand -hex 32`) |
-| `PRATIK_PASSWORD` | Pratik's password |
-| `ASHISH_PASSWORD` | Ashish's password |
+| `AUTH_SECRET` | signs the login cookie (`openssl rand -hex 32`) |
+| `PRATIK_PASSWORD`, `ASHISH_PASSWORD` | starting passwords |
+| `DATABASE_URL` | Neon connection string |
+| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | from my.telegram.org |
+| `TELEGRAM_SESSION` | from `npm run session` |
+| `TELEGRAM_CHAT_ID` | the private channel id |
+| `RENDER_EXTERNAL_URL` | set by Render itself; used for the self-ping |
 
-Without them nobody can sign in. Sessions last 30 days (HTTP-only cookie). `src/middleware.js` sends every signed-out request to `/login`, and the root layout checks the cookie again.
+## Deploy on Render
 
-**Changing passwords from Settings (optional).** The three variables above are the starting passwords. To let people change them in the app, add a Redis database to the project: in Vercel open **Storage › Marketplace › Upstash for Redis**, create one and connect it to this project (Vercel adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` for you), then redeploy. A changed password is stored as a salted PBKDF2 hash and takes priority over the environment variable. Everyone changes their own password (the current one is required); Pratik can also set Ashish's without knowing his. Until Redis is connected, the Password form in Settings says it isn't switched on and the environment passwords keep working. People already signed in stay signed in until their 30-day session ends.
+1. Push this folder to GitHub.
+2. Render > **New + > Blueprint** (uses `render.yaml`) or **New + > Web Service** with build command `npm install && npm run build` and start command `npm start`. Node 20.
+3. Fill in the environment variables above and deploy.
+4. Open the site, sign in, and upload something. Check the Render logs for `[telegram] connected`.
 
-**Who sees what.** Every event, random day and photo is stamped with the user who made it (anything from before accounts counts as Pratik's). Pratik sees everything, and Ashish's items carry a gold **A** circle (Timeline, Events, Lobby, All photos, album pages). Ashish only sees his own, in the same places. 
+### Keep it awake with UptimeRobot
 
-> Data still lives in each browser's `localStorage`, so this separation is a display rule, not a security boundary, and Pratik and Ashish will not see each other's uploads from different devices. Real sharing needs the Neon + Telegram storage; stamp rows with an `owner` column and filter on the server.
+Render's free plan sleeps after 15 minutes without traffic. Add a monitor at uptimerobot.com:
 
-## Deploy to Vercel
+- Monitor type: **HTTP(s)**
+- URL: `https://YOUR-APP.onrender.com/api/ping`
+- Interval: **5 minutes**
 
-Push the folder to a Git repo and import it in Vercel, or run `vercel` from this folder. Vercel detects Next.js automatically.
+`/api/ping` is public, answers `{"ok":true,...}` and never touches Neon, so the database can still sleep. The server also pings itself every 10 minutes as a backup.
+
+## How storage works
+
+- **Upload:** the browser makes a 520px preview (a poster frame for videos), then sends the file to `/api/media/upload` in 24 MB parts (retried if one fails). The server assembles it in a temp file and uploads it to the channel with GramJS (up to 2 GB per file). The message id is saved in Neon (`photos.tg_msg_id`, `photos.thumb_msg_id`).
+- **Show:** `/api/media/<id>` checks the session and who owns the photo, then streams the bytes from Telegram. `?thumb=1` returns the preview. Responses are cached by the browser.
+- **Delete:** removing a photo or event also deletes its messages from the channel.
+- **Who sees what:** Pratik sees everything; Ashish only his own, enforced on the server (every query and every media request).
+- **Edits:** the app updates the screen immediately and sends each change to `/api/ops`; if one fails, a notice appears and the library reloads from Neon. Both of you see each other's changes within about 30 seconds (or on returning to the tab).
+
+Limits to know: Telegram caps a file at 2 GB (4 GB is only for Premium accounts); the free Render disk is temporary, so a very large upload needs that much free temp space while it is being sent; Telegram does not guarantee storage forever, so keep a backup of anything precious.
 
 ## Design
 
@@ -40,11 +70,12 @@ Fonts are **self-hosted** in `public/fonts` (no Google Fonts request at build or
 
 ## Where things live
 
-- `public/nest-icon.svg` – logo. `public/bg-pattern.svg` – faint repeating page background. `public/favicon.svg` – tab icon. `public/fonts/*` – woff2 files.
-- `src/data/library.json` – demo data (3 years, events, random upload days, lobby photos, comments). Regenerate it with `npm run data` (script: `scripts/generate-data.mjs`).
-- `src/lib/store.jsx` – in-memory library plus your profile. Uploads, comments, moves, edits, name/email are saved in the browser's `localStorage`, so they survive a refresh on the same device. Use Settings › Reset demo data to start over.
+- `src/server/` – `db.js` (Neon + schema), `library.js` (queries and edits), `telegram.js` (MTProto upload, delete and range streaming), `credentials.js` (passwords).
+- `src/app/api/` – `library`, `ops`, `profile`, `password`, `login`, `logout`, `ping`, `media/upload`, `media/[id]`, `media/progress/[id]`.
+- `src/core/store.jsx` – the in-memory library, loaded from `/api/library` and synced through `/api/ops`. `src/core/media.js` – previews and chunked upload.
+- `src/instrumentation.js` – connects to Telegram and starts the self-ping when the server boots.
 - `src/app/globals.css` – the whole design system: tokens, layout, cards, timeline, lobby, modals.
-- Demo photos load from picsum.photos. Photos you upload are resized in the browser and kept as data URLs.
+- `public/` – logo, page pattern, favicon, self-hosted fonts.
 
 ## Pages
 

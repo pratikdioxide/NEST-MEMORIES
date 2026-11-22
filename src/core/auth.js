@@ -1,6 +1,5 @@
 /* Session + password helpers. Web Crypto only, so this runs in middleware (edge) and in route handlers (node). */
 import { USERS } from './users';
-import { getStoredHash, verifyHash } from './passwords';
 
 export const COOKIE = 'nest_session';
 export const MAX_AGE = 60 * 60 * 24 * 30; // 30 days
@@ -23,7 +22,7 @@ async function hmacKey() {
   return crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
 }
 
-const passwordFor = (userId) => process.env[`${String(userId).toUpperCase()}_PASSWORD`] || '';
+export const passwordFor = (userId) => process.env[`${String(userId).toUpperCase()}_PASSWORD`] || '';
 
 export function authConfigured(userId) {
   const secret = process.env.AUTH_SECRET;
@@ -54,27 +53,4 @@ export async function readSession(token) {
   } catch (e) {
     return null;
   }
-}
-
-/* Constant-time comparison: compare keyed hashes of both values instead of the raw strings. */
-export async function checkPassword(userId, attempt) {
-  // A password changed from Settings wins over the one in the environment variables.
-  // If it is stored but can't be read right now, refuse the login rather than fall back to the old password.
-  try {
-    const stored = await getStoredHash(userId);
-    if (stored) return await verifyHash(stored, attempt);
-  } catch (e) {
-    return false;
-  }
-  const key = await hmacKey();
-  const real = passwordFor(userId);
-  if (!key || !real || typeof attempt !== 'string') return false;
-  const [a, b] = await Promise.all([
-    crypto.subtle.sign('HMAC', key, enc.encode(real)),
-    crypto.subtle.sign('HMAC', key, enc.encode(attempt)),
-  ]);
-  const x = new Uint8Array(a), y = new Uint8Array(b);
-  let diff = x.length ^ y.length;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-  return diff === 0;
 }

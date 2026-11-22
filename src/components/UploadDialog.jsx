@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import Icon from './Icon';
 import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
-import { compressImage, fmtDate, todayISO } from '../core/utils';
+import { fmtDate, todayISO } from '../core/utils';
+import { MAX_BYTES, isImage, isVideo, uploadMedia } from '../core/media';
 
 export default function UploadDialog() {
   const { upload, closeUpload } = useUI();
@@ -17,10 +18,11 @@ export default function UploadDialog() {
   const [title, setTitle] = useState('');
   const [date, setDate] = useState(todayISO());
   const [busy, setBusy] = useState(0);
+  const [pct, setPct] = useState(0);
   const [msg, setMsg] = useState('');
   const [over, setOver] = useState(false);
   const [closing, setClosing] = useState(false);
-  const requestClose = () => { if (closing) return; setClosing(true); setTimeout(closeUpload, 200); };
+  const requestClose = () => { if (closing || busy) return; setClosing(true); setTimeout(closeUpload, 200); };
   const closeRef = useRef(null);
   closeRef.current = requestClose;
 
@@ -34,9 +36,11 @@ export default function UploadDialog() {
   useEffect(() => () => files.forEach((f) => URL.revokeObjectURL(f.url)), []); // eslint-disable-line
 
   const addFiles = (list) => {
-    const imgs = [...list].filter((f) => f.type.startsWith('image/')).slice(0, 60);
-    if (!imgs.length) { setMsg('Only image files can be added.'); return; }
-    setMsg('');
+    const all = [...list].filter((f) => isImage(f) || isVideo(f));
+    if (!all.length) { setMsg('Only photos and videos can be added.'); return; }
+    const imgs = all.filter((f) => f.size <= MAX_BYTES);
+    setMsg(imgs.length < all.length ? 'Telegram takes files up to 2 GB, so the bigger ones were skipped.' : '');
+    if (!imgs.length) return;
     setFiles((cur) => [...cur, ...imgs.map((file, i) => ({ id: Date.now() + '-' + i, file, url: URL.createObjectURL(file) }))].slice(0, 60));
   };
   const addRef = useRef(null);
@@ -64,13 +68,15 @@ export default function UploadDialog() {
   const submit = async () => {
     setMsg('');
     const out = [];
-    let failed = 0;
+    let lastErr = '';
     for (let i = 0; i < files.length; i++) {
       setBusy(i + 1);
-      try { out.push(await compressImage(files[i].file)); } catch (e) { failed++; }
+      setPct(0);
+      try { out.push(await uploadMedia(files[i].file, setPct)); } catch (e) { lastErr = e.message || 'Upload failed.'; }
     }
     setBusy(0);
-    if (!out.length) { setMsg('None of those files could be read. Try JPG, PNG or WebP.'); return; }
+    setPct(0);
+    if (!out.length) { setMsg(lastErr || 'None of those files could be uploaded. Try again.'); return; }
     const dest = kind === 'event' ? { kind, albumId } : kind === 'new' ? { kind, title: title.trim(), date } : kind === 'day' ? { kind, date } : { kind };
     const { albumId: id } = actions.uploadPhotos(out, dest);
     router.push(id ? `/albums/${id}` : '/lobby');
@@ -92,24 +98,25 @@ export default function UploadDialog() {
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }}
         onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files); }}>
         <div className="modal-head">
-          <h2 id="up-title">Add photos</h2>
+          <h2 id="up-title">Add photos &amp; videos</h2>
           <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close"><Icon name="close" /></button>
         </div>
 
         <div className="modal-body">
           <div className={`drop ${over ? 'over' : ''}`}>
             <Icon name="upload" size={30} />
-            <p><strong>Drag &amp; drop photos here</strong>, paste with <kbd>Ctrl</kbd> + <kbd>V</kbd>, or</p>
+            <p><strong>Drag &amp; drop photos or videos here</strong>, paste with <kbd>Ctrl</kbd> + <kbd>V</kbd>, or</p>
             <button type="button" className="btn btn-sky btn-sm" onClick={() => input.current?.click()}>Pick from device</button>
-            <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+            <input ref={input} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           </div>
 
           {files.length > 0 && (
             <ul className="up-previews" aria-label="Selected photos">
               {files.map((f) => (
                 <li key={f.id}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={f.url} alt="" />
+                  {isVideo(f.file)
+                    ? <video src={f.url} muted playsInline preload="metadata" />
+                    : /* eslint-disable-next-line @next/next/no-img-element */ <img src={f.url} alt="" />}
                   <button type="button" onClick={() => remove(f.id)} aria-label="Remove photo"><Icon name="close" size={12} strokeWidth={3} /></button>
                 </li>
               ))}
@@ -149,9 +156,9 @@ export default function UploadDialog() {
         </div>
 
         <div className="modal-foot">
-          <button type="button" className="btn btn-ghost" onClick={requestClose}>Cancel</button>
+          <button type="button" className="btn btn-ghost" onClick={requestClose} disabled={Boolean(busy)}>Cancel</button>
           <button type="button" className="btn btn-orange" disabled={!canSubmit} onClick={submit}>
-            {busy ? `Processing ${busy} of ${files.length}` : files.length ? `Add ${files.length} ${files.length === 1 ? 'photo' : 'photos'}` : 'Add photos'}
+            {busy ? `Uploading ${busy} of ${files.length} · ${pct}%` : files.length ? `Add ${files.length} ${files.length === 1 ? 'file' : 'files'}` : 'Add photos'}
           </button>
         </div>
       </div>

@@ -68,6 +68,7 @@ export default function Lightbox() {
             {photos.map((p, i) => (
               <button key={p.id} type="button" data-active={i === index} className={`lb-thumb ${i === index ? 'on' : ''}`} onClick={() => setViewerIndex(i)} aria-label={`Photo ${i + 1}`}>
                 <PhotoImg photo={p} />
+                {p.kind === 'video' && <span className="vid-badge sm" aria-hidden="true"><Icon name="play" size={10} /></span>}
               </button>
             ))}
           </div>

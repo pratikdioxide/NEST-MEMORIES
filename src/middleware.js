@@ -5,7 +5,7 @@ import { COOKIE, readSession } from './core/auth';
 export async function middleware(req) {
   const { pathname, search } = req.nextUrl;
   const userId = await readSession(req.cookies.get(COOKIE)?.value);
-  const isPublic = pathname === '/login' || pathname === '/api/login';
+  const isPublic = pathname === '/login' || pathname === '/api/login' || pathname === '/api/ping';
 
   if (!userId && !isPublic) {
     if (pathname.startsWith('/api/')) {
@@ -25,4 +25,4 @@ export async function middleware(req) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ['/((?!_next/|favicon.svg|nest-icon.svg|bg-pattern.svg|fonts/).*)'] };
+export const config = { matcher: ['/((?!_next/|favicon.svg|nest-icon.svg|bg-pattern.svg|fonts/|api/media/upload).*)'] };

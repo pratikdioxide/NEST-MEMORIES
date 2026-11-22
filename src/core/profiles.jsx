@@ -2,8 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { USERS } from './users';
 
-/* Name / email / photo that each person can change. Saved in this browser (same place as the library). */
-const KEY = 'nest:profiles:v1';
+/* Name / email / photo that each person can change. Saved in Neon, so both of you see the same names and icons on every device. */
 export const initialOf = (name) => (String(name || '').trim().slice(0, 1) || '?').toUpperCase();
 
 function build(over) {
@@ -23,32 +22,31 @@ export const useProfiles = () => useContext(Ctx);
 
 export function ProfilesProvider({ children }) {
   const [over, setOver] = useState({});
-  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) { const d = JSON.parse(raw); if (d && typeof d === 'object') setOver(d); }
-    } catch (e) {}
-    setLoaded(true);
+    let live = true;
+    fetch('/api/profile', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d) => { if (live && d && typeof d === 'object') setOver(d); })
+      .catch(() => {});
+    return () => { live = false; };
   }, []);
-
-  useEffect(() => {
-    if (!loaded) return;
-    try { localStorage.setItem(KEY, JSON.stringify(over)); } catch (e) {}
-  }, [over, loaded]);
 
   const users = useMemo(() => build(over), [over]);
   const get = useCallback((id) => users[id] || null, [users]);
   const update = useCallback((id, patch) => {
     if (!USERS[id]) return;
-    setOver((o) => ({ ...o, [id]: { ...(o[id] || {}), ...patch } }));
+    setOver((o) => {
+      const next = { ...(o[id] || {}), ...patch };
+      fetch('/api/profile', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ userId: id, name: next.name || '', email: next.email || '', image: next.image || '' }) }).catch(() => {});
+      return { ...o, [id]: next };
+    });
   }, []);
   const value = useMemo(() => ({ get, update }), [get, update]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-/* Reads an image file, crops it to a centred square and shrinks it to a small JPEG data URL (fits in localStorage). */
+/* Reads an image file, crops it to a centred square and shrinks it to a small JPEG data URL (small enough to store in the database). */
 export function resizeImage(file, px = 256) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
