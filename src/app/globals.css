@@ -1622,3 +1622,12 @@ video.lb-img { background: #000; }
 .sync-toast { position: fixed; z-index: 200; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: min(92vw, 520px); padding: 10px 14px; border-radius: 14px; background: var(--text); color: var(--bg); font-size: 13.5px; font-weight: 600; box-shadow: var(--shadow-sm); }
 .sync-toast button { flex: none; border: 0; border-radius: 999px; padding: 6px 12px; background: var(--bg); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
 .up-previews video { border-radius: 9px; }
+
+/* ---------- Timeline (PC): circles panel sits vertically centred on the right column (same line as the year rail) ---------- */
+@media (min-width: 1100px) {
+  .circ-side {
+    top: 50%; bottom: auto;
+    transform: translateY(-50%);
+    max-height: calc(100vh - 44px);
+  }
+}
