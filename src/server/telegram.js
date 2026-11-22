@@ -3,7 +3,7 @@
 
    Env: TELEGRAM_API_ID, TELEGRAM_API_HASH, TELEGRAM_SESSION, TELEGRAM_CHAT_ID (the channel, e.g. -1001234567890) */
 import { TelegramClient, Api } from 'telegram';
-import { StringSession } from 'telegram/sessions';
+import { StringSession } from 'telegram/sessions/StringSession';
 import { CustomFile } from 'telegram/client/uploads';
 import bigInt from 'big-integer'; // GramJS wants this type for offsets, not native BigInt
 
