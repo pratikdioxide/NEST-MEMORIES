@@ -13,7 +13,7 @@ import { useUI } from '../../core/ui';
 import { useSession } from '../../core/session';
 import { useProfiles } from '../../core/profiles';
 import { ownerOf } from '../../core/users';
-import { fmtDate, plural } from '../../core/utils';
+import { fmtDate, fmtDay, groupByDay, plural } from '../../core/utils';
 
 export default function LobbyPage() {
   const { lobby, actions, ready, refresh } = useLibrary();
@@ -62,6 +62,22 @@ export default function LobbyPage() {
   const toggleAll = () => setSel(allOn ? new Set() : new Set(selectable.map((p) => p.id)));
   const stop = () => { setSelecting(false); setSel(new Set()); };
   const del = () => { if (sel.size && window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } };
+
+  /* Share with Ashish: admin only, and only items that are Pratik's own (Ashish's own uploads are already his). */
+  const SHARE_TO = 'ashish';
+  const shareable = (p) => admin && ownerOf(p) !== SHARE_TO;
+  const isShared = (p) => (p.sharedWith || []).includes(SHARE_TO);
+  const selShareable = lobby.filter((p) => sel.has(p.id) && shareable(p));
+  const share = (list, on) => { if (list.length) actions.sharePhotos(list.map((p) => p.id), SHARE_TO, on); };
+  const shareSel = (on) => { share(selShareable, on); stop(); };
+  const toggleDay = (list) => {
+    const mine = list.filter(editable);
+    const every = mine.length > 0 && mine.every((p) => sel.has(p.id));
+    setSel((s) => { const n = new Set(s); mine.forEach((p) => (every ? n.delete(p.id) : n.add(p.id))); return n; });
+  };
+
+  const days = useMemo(() => groupByDay(lobby), [lobby]);
+  const indexOf = useMemo(() => new Map(lobby.map((p, i) => [p.id, i])), [lobby]);
 
   const fresh = justAdded ? selectable.slice(0, 6) : [];
 
@@ -115,32 +131,59 @@ export default function LobbyPage() {
           <div className="lobby-toolbar">
             <h2>{plural(lobby.length, 'item')} waiting<small>Latest taken {fmtDate(lobby[0].takenAt)}</small></h2>
           </div>
-          <div className="lobby-grid">
-            {lobby.map((p, i) => {
-              const on = sel.has(p.id);
+          <div className="lobby-days">
+            {days.map(({ day, list }) => {
+              const mine = list.filter(editable);
+              const every = mine.length > 0 && mine.every((p) => sel.has(p.id));
               return (
-                <div key={p.id} className={`lobby-tile ${on ? 'is-selected' : ''}`}>
-                  <button type="button" className="lobby-hit"
-                    onClick={() => (selecting ? (editable(p) && toggle(p.id)) : openViewer(ids, i, { title: 'Lobby' }))}
-                    aria-pressed={selecting ? on : undefined}
-                    aria-label={selecting ? `Select photo ${i + 1}` : `Open photo ${i + 1}`}>
-                    <PhotoImg photo={p} />
-                    <span className="lobby-tile-date">{fmtDate(p.takenAt, false)}</span>
-                    {selecting && editable(p) && <span className="tile-check">{on && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
-                  </button>
-                  <OwnerBadge item={p} compact className="lobby-owner" />
-                  {!admin && !editable(p) && <span className="lobby-chip" title="You can look at this one, but only its owner can change it">View only</span>}
-                  {!selecting && editable(p) && (
-                    <button type="button" className={`lobby-add edit`} onClick={() => setEditor([p.id])} aria-label={`Change date or circles of photo ${i + 1}`} title="Date taken and circles">
-                      <Icon name="calendar" size={15} />
-                    </button>
-                  )}
-                  {!selecting && editable(p) && (
-                    <button type="button" className="lobby-add" onClick={() => setMover([p.id])} aria-label={`Add photo ${i + 1} to an event or random day`} title="Add to an event or random day">
-                      <Icon name="folder" size={15} />
-                    </button>
-                  )}
-                </div>
+                <section key={day} className="lobby-day" aria-label={fmtDay(day)}>
+                  <div className="lobby-day-head">
+                    <h3>{fmtDay(day)}</h3>
+                    <span className="lobby-day-count">{list.length}</span>
+                    {selecting && mine.length > 0 && (
+                      <button type="button" className="btn btn-quiet btn-sm" onClick={() => toggleDay(list)}>{every ? 'Clear day' : 'Select day'}</button>
+                    )}
+                  </div>
+                  <div className="lobby-grid">
+                    {list.map((p) => {
+                      const i = indexOf.get(p.id);
+                      const on = sel.has(p.id);
+                      const shared = isShared(p);
+                      return (
+                        <div key={p.id} className={`lobby-tile ${on ? 'is-selected' : ''}`}>
+                          <button type="button" className="lobby-hit"
+                            onClick={() => (selecting ? (editable(p) && toggle(p.id)) : openViewer(ids, i, { title: 'Lobby' }))}
+                            aria-pressed={selecting ? on : undefined}
+                            aria-label={selecting ? `Select photo ${i + 1}` : `Open photo ${i + 1}`}>
+                            <PhotoImg photo={p} />
+                            <span className="lobby-tile-date">{fmtDate(p.takenAt, false)}</span>
+                            {selecting && editable(p) && <span className="tile-check">{on && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
+                          </button>
+                          <OwnerBadge item={p} compact className="lobby-owner" />
+                          {!admin && !editable(p) && <span className="lobby-chip" title="You can look at this one, but only its owner can change it">View only</span>}
+                          {admin && shared && <span className="lobby-chip" title="Ashish can see this in his lobby"><Icon name="share" size={11} />Ashish</span>}
+                          {!selecting && editable(p) && (
+                            <button type="button" className="lobby-add" onClick={() => setMover([p.id])} aria-label={`Add photo ${i + 1} to an event or random day`} title="Add to an event or random day">
+                              <Icon name="folder" size={15} />
+                            </button>
+                          )}
+                          {!selecting && shareable(p) && (
+                            <button type="button" className={`lobby-add share ${shared ? 'on' : ''}`} onClick={() => share([p], !shared)}
+                              aria-pressed={shared} aria-label={shared ? `Stop sharing photo ${i + 1} with Ashish` : `Share photo ${i + 1} with Ashish`}
+                              title={shared ? 'Shared with Ashish — click to unshare' : 'Share with Ashish'}>
+                              <Icon name="share" size={15} />
+                            </button>
+                          )}
+                          {!selecting && editable(p) && (
+                            <button type="button" className={`lobby-add edit ${shareable(p) ? 'shift' : ''}`} onClick={() => setEditor([p.id])} aria-label={`Change date or circles of photo ${i + 1}`} title="Date taken and circles">
+                              <Icon name="calendar" size={15} />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
               );
             })}
           </div>
@@ -153,6 +196,12 @@ export default function LobbyPage() {
           <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>{allOn ? 'Clear' : 'Select all'}</button>
           <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Add to…</button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
+          {admin && (
+            <>
+              <button type="button" className="btn btn-sun btn-sm" disabled={!selShareable.length} onClick={() => shareSel(true)}><Icon name="share" size={15} />Share with Ashish</button>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={!selShareable.some(isShared)} onClick={() => shareSel(false)}>Unshare</button>
+            </>
+          )}
           <DownloadButton photos={lobby.filter((p) => sel.has(p.id))} />
           {sel.size === 1 && <CopyButton photo={lobby.find((p) => sel.has(p.id))} />}
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={del}><Icon name="trash" size={15} />Delete</button>
