@@ -1826,3 +1826,10 @@ input[type='time'].field { padding-right: 10px; }
 .lobby-add.edit, .lobby-add.edit.shift { right: 42px; left: auto; top: 6px; }
 .lobby-chip { top: auto; bottom: 6px; left: 6px; }
 .lobby-tile:hover .lobby-chip { opacity: 0; transition: opacity 0.15s; }
+
+/* Drop anywhere: full-screen hint while files are dragged over the page */
+.gdrop { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); pointer-events: none; }
+.gdrop-card { display: grid; justify-items: center; gap: 8px; width: min(440px, 100%); padding: 44px 24px; text-align: center; border: 2px dashed var(--terra); border-radius: 28px; background: var(--surface); box-shadow: var(--shadow-lg); }
+.gdrop-card .icon { color: var(--terra); }
+.gdrop-card strong { font-size: 1.15rem; }
+.gdrop-card span { color: var(--muted); font-size: 13.5px; }
