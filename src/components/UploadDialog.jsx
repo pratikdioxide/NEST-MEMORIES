@@ -59,6 +59,9 @@ export default function UploadDialog() {
   const addRef = useRef(null);
   addRef.current = addFiles;
 
+  // Files dropped or pasted on a page (no dialog open yet) arrive with the dialog and are added straight away.
+  useEffect(() => { if (upload.files?.length) addRef.current(upload.files); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Ctrl/Cmd+V anywhere while the dialog is open: paste copied images or screenshots.
   useEffect(() => {
     const onPaste = (e) => {
