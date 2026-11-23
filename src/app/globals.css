@@ -1766,7 +1766,7 @@ input[type='time'].field { padding-right: 10px; }
 .lobby-add.edit.shift { right: 78px; }
 .lobby-tile:hover .lobby-add.edit, .lobby-add.edit:focus-visible { opacity: 1; transform: scale(1); }
 .ap-cell.is-selected { outline: 3px solid var(--terra); outline-offset: -3px; }
-.ap-cell.is-selected .tile-check { background: var(--terra); color: #fff; }
+.ap-cell.is-selected .tile-check { background: var(--terra); color: var(--ink); } /* --ink flips with the theme, so the tick is never white on white */
 
 .vid-fail { display: grid; place-content: center; justify-items: center; gap: 12px; min-height: 220px; padding: 24px; text-align: center; color: #fff; background: #1d1d1d; border-radius: 12px; }
 .vid-fail p { margin: 0; font-weight: 600; }
