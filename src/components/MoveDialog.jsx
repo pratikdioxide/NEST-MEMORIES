@@ -16,6 +16,8 @@ export default function MoveDialog({ ids, onClose, onDone }) {
   const [date, setDate] = useState(''); // empty = use the date the photos were taken
   const [circleSel, setCircleSel] = useState(() => new Set());
   const [title, setTitle] = useState('');
+  const [dayName, setDayName] = useState(''); // optional name for the random day
+  const [caption, setCaption] = useState(() => (ids.length === 1 ? photoMap.get(ids[0])?.caption || '' : ''));
   const [closing, setClosing] = useState(false);
   const closeRef = useRef(null);
   const requestClose = () => { if (closing) return; setClosing(true); setTimeout(onClose, 200); };
@@ -45,8 +47,8 @@ export default function MoveDialog({ ids, onClose, onDone }) {
   const submit = (e) => {
     e.preventDefault();
     if (!canSubmit) return;
-    const dest = mode === 'lobby' ? { kind: 'lobby' } : mode === 'event' ? { kind: 'event', albumId } : mode === 'day' ? { kind: 'day', date: when } : { kind: 'new', title: title.trim(), date: when };
-    const res = actions.filePhotos(ids, dest, { circleIds: [...circleSel] });
+    const dest = mode === 'lobby' ? { kind: 'lobby' } : mode === 'event' ? { kind: 'event', albumId } : mode === 'day' ? { kind: 'day', date: when, title: dayName.trim() } : { kind: 'new', title: title.trim(), date: when };
+    const res = actions.filePhotos(ids, dest, { circleIds: [...circleSel], ...(ids.length === 1 && mode !== 'lobby' ? { caption: caption.trim() } : {}) });
     onDone?.(res);
     requestClose();
   };
@@ -91,9 +93,15 @@ export default function MoveDialog({ ids, onClose, onDone }) {
                   </label>
                 ) : <p className="hint">No events yet. Pick “New event” to start one.</p>
               )}
+              {mode === 'event' && (() => {
+                const al = events.find((a) => a.id === albumId);
+                const out = al ? taken.filter((d) => d < al.date || d > (al.endDate || al.date)).length : 0;
+                return out ? <p className="hint">{plural(out, 'photo')} {out === 1 ? 'was' : 'were'} taken outside this event’s dates, so {out === 1 ? 'it' : 'they'} will show on {fmtDate(al.date)}{al.endDate ? ` – ${fmtDate(al.endDate)}` : ''} everywhere.</p> : null;
+              })()}
               {mode === 'day' && (
                 <>
                   <label className="lbl">Which day?<input className="field" type="date" value={when} onChange={(e) => setDate(e.target.value)} /></label>
+                  <label className="lbl">Day name (optional)<input className="field" value={dayName} maxLength={200} onChange={(e) => setDayName(e.target.value)} placeholder={existingDay ? existingDay.title : 'e.g. Sunday at the lake'} /></label>
                   <p className="hint">{existingDay ? `Joins “${existingDay.title}” on ${fmtDate(when)}.` : `Starts a random day on ${fmtDate(when)}.`}{movesDates ? ` Photos taken on another day will show on ${fmtDate(when)} instead.` : ''}</p>
                 </>
               )}
@@ -105,6 +113,9 @@ export default function MoveDialog({ ids, onClose, onDone }) {
                 </div>
               )}
             </div>
+            {mode !== 'lobby' && ids.length === 1 && (
+              <label className="lbl">Caption (optional)<input className="field" value={caption} maxLength={2000} onChange={(e) => setCaption(e.target.value)} placeholder="Say something about this photo" /></label>
+            )}
             {mode !== 'lobby' && <CirclePicker circles={circles} on={circleSel} onToggle={toggleCircle}
               note={mode === 'new' ? 'The new event will show in these circles. Everything always shows in All.' : 'These photos will show in these circles too. Everything always shows in All.'} />}
           </div>
