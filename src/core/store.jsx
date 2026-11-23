@@ -195,19 +195,22 @@ export function StoreProvider({ children }) {
     const me = () => userRef.current?.id;
 
     /* The random-day album for a date (made if it does not exist yet). */
-    const ensureDay = (date, count) => {
+    const ensureDay = (date, count, title = '') => {
       const s = ref.current;
       const existing = s.albums.find((x) => x.type === 'day' && x.date === date && ownerOf(x) === ownerOf({ owner: me() }));
-      if (existing) return existing.id;
+      if (existing) {
+        if (title && title !== existing.title) act({ type: 'updateAlbum', id: existing.id, patch: { title } }); // a name typed now renames the day
+        return existing.id;
+      }
       let id = 'd-' + date;
       if (s.albums.some((x) => x.id === id)) id = uid('d-');
       const wd = WEEKDAYS[new Date(date + 'T00:00:00Z').getUTCDay()];
-      act({ type: 'addAlbum', album: { id, type: 'day', title: count === 1 ? `${wd} single` : `${wd} snaps`, date, endDate: null, description: '', cover: null, tint: s.albums.length % 5, owner: me() } });
+      act({ type: 'addAlbum', album: { id, type: 'day', title: title || (count === 1 ? `${wd} single` : `${wd} snaps`), date, endDate: null, description: '', cover: null, tint: s.albums.length % 5, owner: me() } });
       return id;
     };
-    const newEvent = (title, date, description = '') => {
+    const newEvent = (title, date, description = '', endDate = null) => {
       const id = uid('e-');
-      act({ type: 'addAlbum', album: { id, type: 'event', title: title || 'Untitled event', date, endDate: null, description, cover: null, tint: ref.current.albums.length % 5, owner: me() } });
+      act({ type: 'addAlbum', album: { id, type: 'event', title: title || 'Untitled event', date, endDate: endDate && endDate > date ? endDate : null, description, cover: null, tint: ref.current.albums.length % 5, owner: me() } });
       return id;
     };
     const ensureCover = (albumId, photoId) => {
@@ -223,6 +226,21 @@ export function StoreProvider({ children }) {
       }
     };
     const setPhotoCircles = (ids, add, remove = []) => { if (ids.length && (add.length || remove.length)) act({ type: 'circlePhotos', ids, add, remove }); };
+
+    /* A photo in an event or random day shows on that album's dates everywhere (All photos, Timeline, viewer): a photo outside
+       the album's date range moves to the nearest day of it (its time of day stays). Photos already inside the range keep their own day. */
+    const clampTo = (idSet, start, end) => {
+      const byDate = new Map();
+      for (const p of ref.current.photos) {
+        if (!idSet.has(p.id)) continue;
+        const d = String(p.takenAt).slice(0, 10);
+        const to = d < start ? start : d > end ? end : null;
+        if (!to) continue;
+        if (!byDate.has(to)) byDate.set(to, []);
+        byDate.get(to).push(p.id);
+      }
+      for (const [d, list] of byDate) act({ type: 'setPhotosDate', ids: list, date: d });
+    };
 
     /* Dates are the ones the person confirmed (detected from the photo, then editable), never the upload time. */
     const changePhotoDate = (ids, { date, time } = {}) => {
@@ -261,17 +279,28 @@ export function StoreProvider({ children }) {
         return { albumId: null };
       }
       let albumId = null;
-      if (dest.kind === 'event') albumId = dest.albumId;
-      else if (dest.kind === 'new') {
-        albumId = newEvent(dest.title, dest.date);
+      let range = null; // the dates the album covers; photos outside it move onto it
+      if (dest.kind === 'event') {
+        albumId = dest.albumId;
+        const al = s.albums.find((x) => x.id === albumId);
+        if (al) range = [al.date, al.endDate || al.date];
+      } else if (dest.kind === 'new') {
+        // With the default date (the earliest photo's day) the event spans all the photos' days; a date the person chose wins.
+        const days = s.photos.filter((p) => ids.includes(p.id)).map((p) => String(p.takenAt).slice(0, 10)).sort();
+        const start = dest.date;
+        const end = days.length && start === days[0] && days[days.length - 1] > start ? days[days.length - 1] : start;
+        albumId = newEvent(dest.title, start, '', end);
+        range = [start, end];
         if (circleIds.length) setAlbumCircles(albumId, circleIds); // a new event carries its circles itself
       } else if (dest.kind === 'day') {
-        albumId = ensureDay(dest.date, ids.length);
+        albumId = ensureDay(dest.date, ids.length, dest.title || '');
         const off = s.photos.filter((p) => ids.includes(p.id) && String(p.takenAt).slice(0, 10) !== dest.date).map((p) => p.id);
         if (off.length) act({ type: 'setPhotosDate', ids: off, date: dest.date }); // the photo shows on the day it was filed under
       }
       if (!albumId) return { albumId: null };
       act({ type: 'movePhotos', ids, albumId });
+      if (range) clampTo(new Set(ids), range[0], range[1]);
+      if (ids.length === 1 && typeof opts.caption === 'string') act({ type: 'updatePhoto', id: ids[0], patch: { caption: opts.caption.slice(0, 2000) } });
       ensureCover(albumId, ids[0]);
       tidy(albumId);
       if (dest.kind !== 'new') setPhotoCircles(ids, circleIds);
@@ -284,20 +313,33 @@ export function StoreProvider({ children }) {
       const circleIds = opts.circleIds || [];
       const fallback = new Date().toISOString();
       let fixedAlbum = null;
-      if (dest.kind === 'event') fixedAlbum = dest.albumId;
-      else if (dest.kind === 'new') {
-        fixedAlbum = newEvent(dest.title, dest.date, dest.description);
+      let range = null; // photos taken outside the event's dates are shown on the event's dates
+      if (dest.kind === 'event') {
+        fixedAlbum = dest.albumId;
+        const al = ref.current.albums.find((x) => x.id === fixedAlbum);
+        if (al) range = [al.date, al.endDate || al.date];
+      } else if (dest.kind === 'new') {
+        const days = files.map((f) => String(f.takenAt || fallback).slice(0, 10)).sort();
+        const start = dest.date;
+        const end = days.length && start === days[0] && days[days.length - 1] > start ? days[days.length - 1] : start;
+        fixedAlbum = newEvent(dest.title, start, dest.description, end);
+        range = [start, end];
         if (circleIds.length) setAlbumCircles(fixedAlbum, circleIds);
       }
       const dayOf = new Map(); // date -> album id (random days: each photo goes to the day it was taken)
       if (dest.kind === 'day') {
         const counts = new Map();
         for (const f of files) { const d = String(f.takenAt || fallback).slice(0, 10); counts.set(d, (counts.get(d) || 0) + 1); }
-        for (const [d, n] of counts) dayOf.set(d, ensureDay(d, n));
+        for (const [d, n] of counts) dayOf.set(d, ensureDay(d, n, dest.title || ''));
       }
       const photos = files.map((f) => {
         const id = uid('p');
-        const takenAt = f.takenAt || fallback;
+        let takenAt = f.takenAt || fallback;
+        if (range) {
+          const d = takenAt.slice(0, 10);
+          if (d < range[0]) takenAt = range[0] + takenAt.slice(10);
+          else if (d > range[1]) takenAt = range[1] + takenAt.slice(10);
+        }
         const albumId = fixedAlbum || (dest.kind === 'day' ? dayOf.get(takenAt.slice(0, 10)) : null);
         return {
           id, albumId: albumId || null, kind: f.kind, mime: f.mime, name: f.name, size: f.size, w: f.w, h: f.h, duration: f.duration ?? null,
@@ -317,7 +359,16 @@ export function StoreProvider({ children }) {
     setPhotoCircles,
     setAlbumCircles,
     addAlbum: (album) => { const id = uid('e-'); act({ type: 'addAlbum', album: { id, type: 'event', endDate: null, description: '', cover: null, tint: ref.current.albums.length % 5, owner: me(), ...album } }); return id; },
-    updateAlbum: (id, patch) => act({ type: 'updateAlbum', id, patch }),
+    updateAlbum: (id, patch) => {
+      act({ type: 'updateAlbum', id, patch });
+      if ('date' in patch || 'endDate' in patch) { // new dates for an event / day: its photos follow them
+        const al = ref.current.albums.find((x) => x.id === id);
+        if (!al) return;
+        const start = patch.date || al.date;
+        const end = ('endDate' in patch ? patch.endDate : al.endDate) || start;
+        clampTo(new Set(ref.current.photos.filter((p) => p.albumId === id).map((p) => p.id)), start, end);
+      }
+    },
     deleteAlbum: (id, keepPhotos) => act({ type: 'deleteAlbum', id, keepPhotos }),
     movePhotos: (ids, albumId) => act({ type: 'movePhotos', ids, albumId }),
     deletePhotos: (ids) => act({ type: 'deletePhotos', ids }),
