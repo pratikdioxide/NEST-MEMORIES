@@ -6,18 +6,23 @@ import { useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { ownerOf } from '../core/users';
 
-/* Admin only: share the selected photos with Ashish (they appear in his lobby, view-only), or take them back. */
+/* Admin only: hand the selected photos to Ashish. They become his own (he can move, edit and delete them) and still show for you everywhere; Unshare takes back what you handed over. */
 export function ShareButtons({ photos, to = 'ashish', onDone }) {
   const me = useSession();
   const { actions } = useLibrary();
   if (me?.role !== 'admin') return null;
-  const mine = photos.filter((p) => ownerOf(p) !== to); // what Ashish added himself is already his
-  const anyShared = mine.some((p) => (p.sharedWith || []).includes(to));
-  const go = (on) => { if (!mine.length) return; actions.sharePhotos(mine.map((p) => p.id), to, on); onDone?.(); };
+  const toGive = photos.filter((p) => ownerOf(p) !== to);
+  const toTake = photos.filter((p) => ownerOf(p) === to && p.sharedFrom === me.id);
+  const give = () => {
+    if (!toGive.length) return;
+    if (!window.confirm(`Share ${toGive.length === 1 ? 'this item' : `${toGive.length} items`} with Ashish?\n\nAshish will own ${toGive.length === 1 ? 'it' : 'them'}: he can move, edit and delete ${toGive.length === 1 ? 'it' : 'them'}. You will still see ${toGive.length === 1 ? 'it' : 'them'} everywhere.`)) return;
+    actions.sharePhotos(toGive.map((p) => p.id), to, true); onDone?.();
+  };
+  const take = () => { if (toTake.length) { actions.sharePhotos(toTake.map((p) => p.id), to, false); onDone?.(); } };
   return (
     <>
-      <button type="button" className="btn btn-sun btn-sm" disabled={!mine.length} onClick={() => go(true)}><Icon name="share" size={15} />Share with Ashish</button>
-      <button type="button" className="btn btn-ghost btn-sm" disabled={!anyShared} onClick={() => go(false)}><Icon name="eyeoff" size={15} />Unshare</button>
+      <button type="button" className="btn btn-sun btn-sm" disabled={!toGive.length} onClick={give}><Icon name="share" size={15} />Share with Ashish</button>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={!toTake.length} onClick={take}><Icon name="eyeoff" size={15} />Take back</button>
     </>
   );
 }
