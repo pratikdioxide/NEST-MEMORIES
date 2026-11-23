@@ -13,7 +13,7 @@ import { useLibrary } from '../../core/store';
 import { useUI } from '../../core/ui';
 import { useSession } from '../../core/session';
 import { ownerOf } from '../../core/users';
-import { fmtDate, plural, yearOf } from '../../core/utils';
+import { fmtDate, fmtDay, groupByDay, plural, yearOf } from '../../core/utils';
 
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -119,23 +119,28 @@ export default function PhotosPage() {
                   <h3>{MONTH_LONG[month]}</h3>
                   <span>{list.length}</span>
                 </div>
-                <div className="ap-month-grid">
-                  {list.map((p) => {
-                    const i = ids.indexOf(p.id);
-                    const al = p.albumId ? albumMap.get(p.albumId) : null;
-                    return (
-                      <button key={p.id} type="button" className={`ap-cell ${sel.has(p.id) ? 'is-selected' : ''}`}
-                        onClick={() => (selecting ? (editable(p) && toggle(p.id)) : openViewer(ids, i, al ? { albumId: al.id } : undefined))}
-                        aria-pressed={selecting ? sel.has(p.id) : undefined}
-                        aria-label={`Open ${al ? al.title + ' · ' : ''}${fmtDate(p.takenAt)}`}>
-                        <PhotoImg photo={p} />
-                        {selecting && editable(p) && <span className="tile-check">{sel.has(p.id) && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
-                        <OwnerBadge item={p} compact className="ap-owner" />
-                        <span className="ap-cell-time">{al ? al.title : 'Lobby'} · {fmtDate(p.takenAt, false)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                {groupByDay(list).map(({ day, list: dayList }) => (
+                  <div key={day} className="ap-day">
+                    <div className="ap-day-head"><h4>{fmtDay(day)}</h4><span>{dayList.length}</span></div>
+                    <div className="ap-month-grid">
+                      {dayList.map((p) => {
+                        const i = ids.indexOf(p.id);
+                        const al = p.albumId ? albumMap.get(p.albumId) : null;
+                        return (
+                          <button key={p.id} type="button" className={`ap-cell ${sel.has(p.id) ? 'is-selected' : ''}`}
+                            onClick={() => (selecting ? (editable(p) && toggle(p.id)) : openViewer(ids, i, al ? { albumId: al.id } : undefined))}
+                            aria-pressed={selecting ? sel.has(p.id) : undefined}
+                            aria-label={`Open ${al ? al.title + ' · ' : ''}${fmtDate(p.takenAt)}`}>
+                            <PhotoImg photo={p} />
+                            {selecting && editable(p) && <span className="tile-check">{sel.has(p.id) && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
+                            <OwnerBadge item={p} compact className="ap-owner" />
+                            <span className="ap-cell-time">{al ? al.title : 'Lobby'} · {fmtDate(p.takenAt, false)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </div>
             ))}
           </section>
