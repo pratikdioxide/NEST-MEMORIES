@@ -5,7 +5,7 @@ import Icon from '../../components/Icon';
 import PhotoImg from '../../components/PhotoImg';
 import MoveDialog from '../../components/MoveDialog';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
-import { CopyButton, DownloadButton } from '../../components/PhotoActions';
+import { CopyButton, DownloadButton, ShareButtons } from '../../components/PhotoActions';
 import { NestIllustration } from '../../components/Illustrations';
 import { OwnerBadge } from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
@@ -67,9 +67,7 @@ export default function LobbyPage() {
   const SHARE_TO = 'ashish';
   const shareable = (p) => admin && ownerOf(p) !== SHARE_TO;
   const isShared = (p) => (p.sharedWith || []).includes(SHARE_TO);
-  const selShareable = lobby.filter((p) => sel.has(p.id) && shareable(p));
   const share = (list, on) => { if (list.length) actions.sharePhotos(list.map((p) => p.id), SHARE_TO, on); };
-  const shareSel = (on) => { share(selShareable, on); stop(); };
   const toggleDay = (list) => {
     const mine = list.filter(editable);
     const every = mine.length > 0 && mine.every((p) => sel.has(p.id));
@@ -141,7 +139,7 @@ export default function LobbyPage() {
                     <h3>{fmtDay(day)}</h3>
                     <span className="lobby-day-count">{list.length}</span>
                     {selecting && mine.length > 0 && (
-                      <button type="button" className="btn btn-quiet btn-sm" onClick={() => toggleDay(list)}>{every ? 'Clear day' : 'Select day'}</button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggleDay(list)}>{every ? 'Clear day' : 'Select day'}</button>
                     )}
                   </div>
                   <div className="lobby-grid">
@@ -196,12 +194,7 @@ export default function LobbyPage() {
           <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>{allOn ? 'Clear' : 'Select all'}</button>
           <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Add to…</button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
-          {admin && (
-            <>
-              <button type="button" className="btn btn-sun btn-sm" disabled={!selShareable.length} onClick={() => shareSel(true)}><Icon name="share" size={15} />Share with Ashish</button>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={!selShareable.some(isShared)} onClick={() => shareSel(false)}>Unshare</button>
-            </>
-          )}
+          <ShareButtons photos={lobby.filter((p) => sel.has(p.id))} onDone={stop} />
           <DownloadButton photos={lobby.filter((p) => sel.has(p.id))} />
           {sel.size === 1 && <CopyButton photo={lobby.find((p) => sel.has(p.id))} />}
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={del}><Icon name="trash" size={15} />Delete</button>
