@@ -6,7 +6,7 @@ import PhotoImg from '../../components/PhotoImg';
 import Dropdown from '../../components/Dropdown';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
 import MoveDialog from '../../components/MoveDialog';
-import { CopyButton, DownloadButton } from '../../components/PhotoActions';
+import { CopyButton, DownloadButton, ShareButtons } from '../../components/PhotoActions';
 import { NestIllustration } from '../../components/Illustrations';
 import { OwnerBadge } from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
@@ -32,6 +32,14 @@ export default function PhotosPage() {
   const [mover, setMover] = useState(null);
   const stop = () => { setSelecting(false); setSel(new Set()); };
   const toggle = (id) => setSel((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; });
+
+  // Select a whole day or month at once (only the photos you are allowed to change), so one date change moves the whole group.
+  const toggleGroup = (list) => {
+    const mine = list.filter(editable);
+    const every = mine.length > 0 && mine.every((p) => sel.has(p.id));
+    setSel((cur) => { const n = new Set(cur); mine.forEach((p) => (every ? n.delete(p.id) : n.add(p.id))); return n; });
+  };
+  const allOn = (list) => { const mine = list.filter(editable); return mine.length > 0 && mine.every((p) => sel.has(p.id)); };
 
   const all = useMemo(() => [...photos].sort((a, b) => b.takenAt.localeCompare(a.takenAt)), [photos]);
   const years = useMemo(() => [...new Set(all.map((p) => yearOf(p.takenAt)))].sort((a, b) => b - a), [all]);
@@ -118,10 +126,14 @@ export default function PhotosPage() {
                 <div className="ap-month-head">
                   <h3>{MONTH_LONG[month]}</h3>
                   <span>{list.length}</span>
+                  {selecting && list.some(editable) && <button type="button" className="btn btn-ghost btn-sm ap-sel-btn" onClick={() => toggleGroup(list)}>{allOn(list) ? 'Clear month' : 'Select month'}</button>}
                 </div>
                 {groupByDay(list).map(({ day, list: dayList }) => (
                   <div key={day} className="ap-day">
-                    <div className="ap-day-head"><h4>{fmtDay(day)}</h4><span>{dayList.length}</span></div>
+                    <div className="ap-day-head">
+                      <h4>{fmtDay(day)}</h4><span>{dayList.length}</span>
+                      {selecting && dayList.some(editable) && <button type="button" className="btn btn-quiet btn-sm ap-sel-btn" onClick={() => toggleGroup(dayList)}>{allOn(dayList) ? 'Clear day' : 'Select day'}</button>}
+                    </div>
                     <div className="ap-month-grid">
                       {dayList.map((p) => {
                         const i = ids.indexOf(p.id);
@@ -153,6 +165,7 @@ export default function PhotosPage() {
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSel(sel.size ? new Set() : new Set(filtered.filter(editable).map((p) => p.id)))}>{sel.size ? 'Clear' : 'Select all'}</button>
           <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Move to…</button>
+          <ShareButtons photos={filtered.filter((p) => sel.has(p.id))} onDone={stop} />
           <DownloadButton photos={filtered.filter((p) => sel.has(p.id))} />
           {sel.size === 1 && <CopyButton photo={filtered.find((p) => sel.has(p.id))} />}
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
