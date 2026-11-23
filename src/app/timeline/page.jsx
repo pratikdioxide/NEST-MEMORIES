@@ -25,6 +25,9 @@ function Post({ album, side, index, authorFor, only }) {
   const ids = list.map((p) => p.id);
   const isEvent = album.type === 'event';
   const comments = commentCount.get('album:' + album.id) || 0;
+  const videos = list.filter((p) => p.kind === 'video').length;
+  const images = list.length - videos;
+  const mediaLabel = [images ? plural(images, 'photo') : '', videos ? plural(videos, 'video') : ''].filter(Boolean).join(' · ');
 
   return (
     <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 6) }}>
@@ -49,6 +52,7 @@ function Post({ album, side, index, authorFor, only }) {
 
       <footer className="tl-actions">
         <Link href={`/albums/${album.id}#comments`} className="tl-pill"><Icon name="chat" size={15} />{comments ? plural(comments, 'comment') : 'Add a comment'}</Link>
+        {list.length > 0 && <span className="tl-pill tl-count" title={`${mediaLabel} in this ${isEvent ? 'event' : 'day'}`}><Icon name="image" size={15} />{mediaLabel}</span>}
         <Link href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
       </footer>
     </article>
