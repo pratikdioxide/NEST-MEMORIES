@@ -16,6 +16,24 @@ export function fmtRange(a, b) {
   }
   return `${fmtDate(a)} – ${fmtDate(b)}`;
 }
+const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const dayKey = (iso) => String(iso || '').slice(0, 10);
+/* "Sat, 22 Nov 2026" for a day key or a full timestamp */
+export function fmtDay(iso) {
+  if (!iso) return '';
+  const d = toDate(dayKey(iso));
+  return `${WEEKDAYS_SHORT[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+/* Groups a list that is already sorted into runs of the same day: [{ day, list }] */
+export function groupByDay(list) {
+  const out = [];
+  for (const p of list) {
+    const k = dayKey(p.takenAt);
+    const last = out[out.length - 1];
+    if (last && last.day === k) last.list.push(p); else out.push({ day: k, list: [p] });
+  }
+  return out;
+}
 export const monthOf = (iso) => MONTHS[toDate(iso).getUTCMonth()];
 export const yearOf = (iso) => toDate(iso).getUTCFullYear();
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
