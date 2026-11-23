@@ -53,13 +53,15 @@ function reducer(state, a) {
         albums: state.albums.map((al) => (ids.has(al.cover) ? { ...al, cover: null } : al)),
       };
     }
-    case 'sharePhotos': {
+    case 'sharePhotos': { // handing items to someone makes them that person's own; taking back returns them to where they came from
       const ids = new Set(a.ids);
-      return { ...state, photos: state.photos.map((p) => {
-        if (!ids.has(p.id)) return p;
-        const cur = p.sharedWith || [];
-        return { ...p, sharedWith: a.shared === false ? cur.filter((x) => x !== a.userId) : [...new Set([...cur, a.userId])] };
-      }) };
+      if (a.shared === false) {
+        const theirs = new Set(state.albums.filter((al) => ownerOf(al) === a.userId).map((al) => al.id));
+        return { ...state, photos: state.photos.map((p) => (ids.has(p.id) && ownerOf(p) === a.userId && p.sharedFrom
+          ? { ...p, owner: p.sharedFrom, sharedFrom: null, albumId: p.albumId && theirs.has(p.albumId) ? null : p.albumId }
+          : p)) };
+      }
+      return { ...state, photos: state.photos.map((p) => (ids.has(p.id) && ownerOf(p) !== a.userId ? { ...p, sharedFrom: ownerOf(p), owner: a.userId } : p)) };
     }
     case 'setPhotosDate': {
       const ids = new Set(a.ids);
