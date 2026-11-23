@@ -1833,3 +1833,12 @@ input[type='time'].field { padding-right: 10px; }
 .gdrop-card .icon { color: var(--terra); }
 .gdrop-card strong { font-size: 1.15rem; }
 .gdrop-card span { color: var(--muted); font-size: 13.5px; }
+
+/* Timeline: media count in each box; on desktop the gap between boxes of one side is half a box */
+.tl-count { cursor: default; }
+.tl-count .icon { color: var(--sky); }
+.tl-count:hover { background: var(--surface-2); }
+.tl-cols:not(.narrow) .tl-col { gap: 0; }
+.tl-cols:not(.narrow) .tl-card { margin-bottom: calc(31.25cqw + 59px); }
+.tl-cols:not(.narrow) .tl-card:last-child { margin-bottom: 0; }
+.tl-cols:not(.narrow) .tl-spacer { height: calc(46.9cqw + 89px); margin-bottom: 0; }
