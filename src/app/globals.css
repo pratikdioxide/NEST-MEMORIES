@@ -1820,9 +1820,9 @@ input[type='time'].field { padding-right: 10px; }
   .selbar > * { flex: none; }
 }
 
-/* Lobby tile icons: share top-right, folder under it, calendar top-left */
+/* Lobby tile icons: share top-right, calendar just left of it, folder under share */
 .lobby-add.share { right: 6px; top: 6px; }
 .lobby-add.move.under { top: 42px; }
-.lobby-add.edit, .lobby-add.edit.shift { right: auto; left: 6px; top: 6px; }
+.lobby-add.edit, .lobby-add.edit.shift { right: 42px; left: auto; top: 6px; }
 .lobby-chip { top: auto; bottom: 6px; left: 6px; }
 .lobby-tile:hover .lobby-chip { opacity: 0; transition: opacity 0.15s; }
