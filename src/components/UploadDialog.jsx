@@ -18,6 +18,7 @@ export default function UploadDialog() {
   const [kind, setKind] = useState(upload.albumId ? 'event' : upload.dest || 'day');
   const [albumId, setAlbumId] = useState(upload.albumId || events[0]?.id || '');
   const [title, setTitle] = useState('');
+  const [dayName, setDayName] = useState(''); // optional name for the random day(s)
   const [date, setDate] = useState(''); // new event's date; empty = the earliest photo's date
   const [circleSel, setCircleSel] = useState(() => new Set()); // circles besides All (All is always on)
   const [allDate, setAllDate] = useState('');
@@ -98,7 +99,7 @@ export default function UploadDialog() {
     setBusy(0);
     setPct(0);
     if (!out.length) { setMsg(lastErr || 'None of those files could be uploaded. Try again.'); return; }
-    const dest = kind === 'event' ? { kind, albumId } : kind === 'new' ? { kind, title: title.trim(), date: evDate } : { kind };
+    const dest = kind === 'event' ? { kind, albumId } : kind === 'new' ? { kind, title: title.trim(), date: evDate } : kind === 'day' ? { kind, title: dayName.trim() } : { kind };
     const { albumId: id, albumIds } = actions.uploadPhotos(out, dest, { circleIds: [...circleSel] });
     router.push(id ? `/albums/${id}` : albumIds.length > 1 ? '/photos' : '/lobby');
     requestClose();
@@ -193,7 +194,20 @@ export default function UploadDialog() {
               </div>
             )}
             {kind === 'day' && (
+              <label className="lbl">Day name (optional)
+                <input className="field" value={dayName} maxLength={200} onChange={(e) => setDayName(e.target.value)} placeholder="e.g. Sunday at the lake" />
+              </label>
+            )}
+            {kind === 'day' && (
               <p className="hint">{files.length ? (dayCount > 1 ? `Each photo goes to the day it was taken: ${plural(dayCount, 'day')} (${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}).` : `They go to ${fmtDate(dates[0])}.`) : 'Each photo goes to the day it was taken. You can change a date above.'}</p>
+            )}
+            {kind === 'event' && albumId && (() => {
+              const al = events.find((a) => a.id === albumId);
+              const out = al ? dates.filter((d) => d < al.date || d > (al.endDate || al.date)).length : 0;
+              return out ? <p className="hint">{plural(out, 'file')} {out === 1 ? 'was' : 'were'} taken outside this event’s dates ({fmtDate(al.date)}{al.endDate ? ` to ${fmtDate(al.endDate)}` : ''}), so {out === 1 ? 'it' : 'they'} will show on the event’s dates everywhere.</p> : null;
+            })()}
+            {kind === 'new' && dates.length > 0 && (date ? dates.some((d) => d !== date) : false) && (
+              <p className="hint">Photos taken on another day will show on {fmtDate(date)}, the event’s date. Clear the date to keep each photo’s own day.</p>
             )}
             {kind === 'lobby' && <p className="hint">They will wait in the lobby until you move them into an event.</p>}
           </fieldset>
