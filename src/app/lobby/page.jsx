@@ -65,9 +65,13 @@ export default function LobbyPage() {
 
   /* Share with Ashish: admin only, and only items that are Pratik's own (Ashish's own uploads are already his). */
   const SHARE_TO = 'ashish';
-  const shareable = (p) => admin && ownerOf(p) !== SHARE_TO;
-  const isShared = (p) => (p.sharedWith || []).includes(SHARE_TO);
-  const share = (list, on) => { if (list.length) actions.sharePhotos(list.map((p) => p.id), SHARE_TO, on); };
+  const isShared = (p) => ownerOf(p) === SHARE_TO && p.sharedFrom === me?.id; // handed to Ashish by me: he owns it now
+  const shareable = (p) => admin && (ownerOf(p) !== SHARE_TO || isShared(p));
+  const share = (list, on) => {
+    if (!list.length) return;
+    if (on && !window.confirm('Share this item with Ashish?\n\nAshish will own it: he can move, edit and delete it. You will still see it everywhere.')) return;
+    actions.sharePhotos(list.map((p) => p.id), SHARE_TO, on);
+  };
   const toggleDay = (list) => {
     const mine = list.filter(editable);
     const every = mine.length > 0 && mine.every((p) => sel.has(p.id));
@@ -159,7 +163,8 @@ export default function LobbyPage() {
                           </button>
                           <OwnerBadge item={p} compact className="lobby-owner" />
                           {!admin && !editable(p) && <span className="lobby-chip" title="You can look at this one, but only its owner can change it">View only</span>}
-                          {admin && shared && <span className="lobby-chip" title="Ashish can see this in his lobby"><Icon name="share" size={11} />Ashish</span>}
+                          {admin && shared && <span className="lobby-chip" title="Shared with Ashish: he owns it now"><Icon name="share" size={11} />Given to Ashish</span>}
+                          {!admin && p.sharedFrom && <span className="lobby-chip" title="Pratik shared this with you. It is yours now."><Icon name="share" size={11} />From Pratik</span>}
                           {!selecting && editable(p) && (
                             <button type="button" className={`lobby-add move ${shareable(p) ? 'under' : ''}`} onClick={() => setMover([p.id])} aria-label={`Add photo ${i + 1} to an event or random day`} title="Add to an event or random day">
                               <Icon name="folder" size={15} />
@@ -167,8 +172,8 @@ export default function LobbyPage() {
                           )}
                           {!selecting && shareable(p) && (
                             <button type="button" className={`lobby-add share ${shared ? 'on' : ''}`} onClick={() => share([p], !shared)}
-                              aria-pressed={shared} aria-label={shared ? `Stop sharing photo ${i + 1} with Ashish` : `Share photo ${i + 1} with Ashish`}
-                              title={shared ? 'Shared with Ashish — click to unshare' : 'Share with Ashish'}>
+                              aria-pressed={shared} aria-label={shared ? `Take back photo ${i + 1} from Ashish` : `Share photo ${i + 1} with Ashish`}
+                              title={shared ? 'Shared with Ashish. Click to take it back' : 'Share with Ashish'}>
                               <Icon name="share" size={15} />
                             </button>
                           )}
