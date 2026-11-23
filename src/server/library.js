@@ -12,7 +12,7 @@ const album = (r) => ({ id: r.id, type: r.type, title: r.title, date: r.date, en
 const photo = (r) => ({
   id: r.id, albumId: r.album_id, kind: r.kind, mime: r.mime, name: r.name, size: Number(r.size), w: r.w, h: r.h, duration: r.duration,
   src: `/api/media/${r.id}`, thumb: r.thumb_msg_id ? `/api/media/${r.id}?thumb=1` : null,
-  takenAt: r.taken_at, caption: r.caption, owner: r.owner, sharedWith: Array.isArray(r.shared_with) ? r.shared_with : [],
+  takenAt: r.taken_at, caption: r.caption, owner: r.owner, sharedWith: Array.isArray(r.shared_with) ? r.shared_with : [], sharedFrom: r.shared_from || null,
   circleIds: Array.isArray(r.circle_ids) ? r.circle_ids : [],
 });
 const comment = (r) => ({ id: r.id, targetType: r.target_type, targetId: r.target_id, author: r.author, authorId: r.author_id, text: r.text, at: r.at });
@@ -157,17 +157,21 @@ async function apply(c, me, admin, op) {
       }
       break;
     }
-    case 'sharePhotos': { // admin only: let another person see these items (they show up in that person's lobby)
+    case 'sharePhotos': { // admin only: hand these items to another person. They become that person's own (they can move, edit and delete them); the admin still sees everything.
       if (!admin) break;
       const to = str(op.userId, 40);
       if (!USERS[to] || USERS[to].role === 'admin') break;
       const ids = (op.ids || []).map((x) => str(x, 80)).slice(0, 500);
       if (!ids.length) break;
-      const { rows } = await c.query('select id, shared_with from photos where id = any($1)', [ids]);
-      for (const r of rows) {
-        const cur = Array.isArray(r.shared_with) ? r.shared_with : [];
-        const next = op.shared === false ? cur.filter((x) => x !== to) : [...new Set([...cur, to])];
-        await c.query('update photos set shared_with = $2::jsonb where id = $1', [r.id, JSON.stringify(next)]);
+      if (op.shared === false) { // take back what was handed over (and it leaves any event that person put it in)
+        await c.query(
+          `update photos set owner = shared_from, shared_from = null,
+             album_id = case when album_id in (select id from albums where owner = $2) then null else album_id end
+           where id = any($1) and owner = $2 and shared_from is not null`,
+          [ids, to]
+        );
+      } else {
+        await c.query(`update photos set shared_from = owner, owner = $2, shared_with = '[]'::jsonb where id = any($1) and owner <> $2`, [ids, to]);
       }
       break;
     }
