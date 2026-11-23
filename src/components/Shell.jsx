@@ -10,6 +10,7 @@ import { USERS } from '../core/users';
 import Nav from './Nav';
 import Lightbox from './Lightbox';
 import UploadDialog from './UploadDialog';
+import GlobalDrop from './GlobalDrop';
 
 /* The signed-in user, with any name / email / icon they have changed. */
 function LiveSession({ userId, children }) {
@@ -23,6 +24,7 @@ function Overlays() {
     <>
       {viewer && <Lightbox />}
       {upload && <UploadDialog key={upload.key} />}
+      <GlobalDrop />
     </>
   );
 }
