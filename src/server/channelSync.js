@@ -4,8 +4,8 @@
 
    How it stays cheap: the position ("cursor") is kept in memory, so a quiet channel costs one Telegram request and
    no database query. Neon is only touched when something new arrives. Messages missed while the server slept are
-   caught up on the next start. Imported items always belong to the admin, so only the admin sees them in the lobby until
-   the admin shares them. Env: TELEGRAM_SYNC=off disables it, TELEGRAM_SYNC_HISTORY=skip ignores what is already in the
+   caught up on the next start. Imported items belong to the admin (only the admin sees them in the lobby until they are shared),
+   unless the caption has #ashish: then they go to Ashish's lobby and he owns them. Env: TELEGRAM_SYNC=off disables it, TELEGRAM_SYNC_HISTORY=skip ignores what is already in the
    channel the first time it runs. */
 import fs from 'fs';
 import os from 'os';
@@ -19,9 +19,27 @@ import { describeMessage, fetchAfter, getTelegram, isOwnRecent, latestMessageId,
 const g = globalThis;
 const ST = (g.__nestSync = g.__nestSync || { started: false, cursor: null, running: null, timer: null, last: null });
 
+ST.groups = ST.groups || new Map(); // Telegram album (media group) id -> when its tag was seen, so every photo of a tagged album follows the caption on the first one
+
 const enabled = () => String(process.env.TELEGRAM_SYNC || '').toLowerCase() !== 'off';
 const OWNER = () => Object.values(USERS).find((u) => u.role === 'admin')?.id || 'pratik';
 const BATCH = 50;
+
+/* Put #ashish (the other person's id) in the caption of a post and it lands in that person's lobby instead of the admin's.
+   The tag is removed from the caption. A Telegram album carries its caption on the first photo only, so the rest of the album follows it. */
+const OTHER = () => Object.values(USERS).find((u) => u.role !== 'admin')?.id || 'ashish';
+const tagRe = (flags) => new RegExp(`(^|\\s)#${OTHER()}(?![\\p{L}\\p{N}_])`, flags);
+function routeFor(m, info) {
+  const gid = m.groupedId ? String(m.groupedId) : null;
+  let tagged = tagRe('iu').test(info.caption || '');
+  if (gid) {
+    if (tagged) ST.groups.set(gid, Date.now());
+    else if (ST.groups.has(gid)) tagged = true;
+    for (const [k, t] of ST.groups) if (Date.now() - t > 6 * 3600 * 1000) ST.groups.delete(k);
+  }
+  return tagged;
+}
+const cleanCaption = (c) => String(c || '').replace(tagRe('giu'), '$1').replace(/[ \t]{2,}/g, ' ').trim().slice(0, 2000);
 
 async function loadCursor() {
   const { rows } = await query("select value from tg_sync where key = 'cursor'");
@@ -74,11 +92,12 @@ function takenFor(info) {
 
 async function ingest(m, info) {
   const thumbMsgId = await storePreview(m, info);
+  const toOther = routeFor(m, info); // tagged posts go straight to the other person, who owns them (the admin can still take them back)
   const r = await query(
-    `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner)
-     values ($1, null, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) on conflict (id) do nothing`,
+    `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, shared_from)
+     values ($1, null, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) on conflict (id) do nothing`,
     [`tg${info.id}`, info.kind, info.mime, info.name.slice(0, 300), info.size, Math.max(1, info.w), Math.max(1, info.h), info.duration, info.id, thumbMsgId,
-      takenFor(info), info.caption, OWNER()]
+      takenFor(info), toOther ? cleanCaption(info.caption) : info.caption, toOther ? OTHER() : OWNER(), toOther ? OWNER() : null]
   );
   return r.rowCount || 0;
 }
