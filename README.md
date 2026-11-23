@@ -70,6 +70,7 @@ Anything you post in the private channel from the Telegram app (photos, videos, 
 - Messages posted while the server was asleep are caught up on the next start.
 - A quiet channel costs one Telegram request per minute and **no** database query, so Neon can still sleep.
 - **Private to the admin:** imported items belong to Pratik, so only Pratik sees them in the Lobby. Ashish sees one only after Pratik shares it (Lobby: the share icon on a tile, or select items and press **Share with Ashish**; **Unshare** takes it back). Shared items are view-only for Ashish and appear in his Lobby.
+- **Send one straight to Ashish:** add `#ashish` to the caption of the post (for an album of photos, the caption on the first photo is enough). The item lands in Ashish's Lobby, he owns it (marked "From Pratik"), and you still see it; **Take back** in your Lobby returns it. The tag is removed from the caption. Posts without the tag stay yours.
 - Optional env: `TELEGRAM_SYNC=off` (disable), `TELEGRAM_SYNC_HISTORY=skip` (on the very first run, ignore what is already in the channel).
 - Deleting an imported item in the app also deletes its message from the channel (same as any photo).
 
