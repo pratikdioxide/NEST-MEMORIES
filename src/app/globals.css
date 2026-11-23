@@ -1794,3 +1794,28 @@ input[type='time'].field { padding-right: 10px; }
 .ap-day-head span { color: var(--muted); font-size: 11.5px; font-weight: 600; }
 .lobby-day-head .btn { margin-left: auto; }
 .lobby-chip .icon { flex: none; }
+
+/* Selection panel: a vertical panel on the right (desktop) and the page makes room for it, so it never covers photos */
+.selbar .btn { white-space: nowrap; }
+.selbar .btn:disabled { opacity: 0.5; }
+.selbar .btn-sun, .lobby-actions .btn-sun, .ap-toolbar .btn-sun { background: #ececec; color: #000; opacity: 1; }
+.lobby-actions .btn-sun:disabled { opacity: 0.6; }
+.ap-month-head .ap-sel-btn, .ap-day-head .ap-sel-btn { margin-left: auto; order: 3; }
+.ap-month-head::after { order: 2; }
+.ap-day-head .ap-sel-btn { padding: 2px 8px; }
+@media (min-width: 901px) {
+  .page:has(.selbar) { padding-right: 270px; transition: padding-right 0.25s var(--ease); }
+  .selbar {
+    left: auto; right: 22px; top: 50%; bottom: auto; transform: translateY(-50%);
+    flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start;
+    gap: 8px; width: 220px; max-width: none; max-height: calc(100vh - 44px); overflow-y: auto; padding: 14px; border-radius: 20px;
+  }
+  .selbar .btn { width: 100%; justify-content: flex-start; }
+  .selbar-count { padding: 2px 4px 8px; margin-bottom: 2px; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .selbar .field { width: 100%; }
+}
+@media (max-width: 900px) {
+  .page:has(.selbar) { padding-bottom: 220px; }
+  .selbar { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .selbar > * { flex: none; }
+}
