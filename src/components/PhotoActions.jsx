@@ -2,6 +2,25 @@
 import { useState } from 'react';
 import Icon from './Icon';
 import { copyPhoto, downloadPhotos } from '../core/download';
+import { useLibrary } from '../core/store';
+import { useSession } from '../core/session';
+import { ownerOf } from '../core/users';
+
+/* Admin only: share the selected photos with Ashish (they appear in his lobby, view-only), or take them back. */
+export function ShareButtons({ photos, to = 'ashish', onDone }) {
+  const me = useSession();
+  const { actions } = useLibrary();
+  if (me?.role !== 'admin') return null;
+  const mine = photos.filter((p) => ownerOf(p) !== to); // what Ashish added himself is already his
+  const anyShared = mine.some((p) => (p.sharedWith || []).includes(to));
+  const go = (on) => { if (!mine.length) return; actions.sharePhotos(mine.map((p) => p.id), to, on); onDone?.(); };
+  return (
+    <>
+      <button type="button" className="btn btn-sun btn-sm" disabled={!mine.length} onClick={() => go(true)}><Icon name="share" size={15} />Share with Ashish</button>
+      <button type="button" className="btn btn-ghost btn-sm" disabled={!anyShared} onClick={() => go(false)}><Icon name="eyeoff" size={15} />Unshare</button>
+    </>
+  );
+}
 
 /* Download the original file(s). */
 export function DownloadButton({ photos, className = 'btn btn-ghost btn-sm', label = 'Download' }) {
