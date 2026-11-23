@@ -9,7 +9,7 @@ import CommentBox from '../../../components/CommentBox';
 import EventEditModal from '../../../components/EventEditModal';
 import PhotoEditDialog from '../../../components/PhotoEditDialog';
 import MoveDialog from '../../../components/MoveDialog';
-import { CopyButton, DownloadButton } from '../../../components/PhotoActions';
+import { CopyButton, DownloadButton, ShareButtons } from '../../../components/PhotoActions';
 import { NestIllustration } from '../../../components/Illustrations';
 import { OwnerBadge } from '../../../components/UserCircle';
 import { useLibrary } from '../../../core/store';
@@ -109,6 +109,7 @@ export default function AlbumPage() {
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSel(sel.size ? new Set() : new Set(photos.filter((x) => me?.role === 'admin' || ownerOf(x) === me?.id).map((x) => x.id)))}>{sel.size ? 'Clear' : 'Select all'}</button>
           <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Move to…</button>
+          <ShareButtons photos={photos.filter((x) => sel.has(x.id))} onDone={stop} />
           <DownloadButton photos={photos.filter((x) => sel.has(x.id))} />
           {sel.size === 1 && <CopyButton photo={photos.find((x) => sel.has(x.id))} />}
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
