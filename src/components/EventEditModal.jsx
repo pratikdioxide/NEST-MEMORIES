@@ -5,11 +5,16 @@ import Link from 'next/link';
 import Icon from './Icon';
 import CirclePicker from './CirclePicker';
 import { ASHISH_ID, useLibrary } from '../core/store';
-import { ownerOf } from '../core/users';
+import { useSession } from '../core/session';
+import { USER_LIST, ownerOf } from '../core/users';
 
 /* Pop-up editor for an event (or random day when showKind). Animated in/out like the other dialogs. */
 export default function EventEditModal({ album, count = 0, showKind = false, onClose, onDeleted }) {
   const { actions, circles, albumCircles } = useLibrary();
+  const me = useSession();
+  const owner = ownerOf(album);
+  const other = USER_LIST.find((u) => u.id !== owner);
+  const ownerUser = USER_LIST.find((u) => u.id === owner);
   const [draft, setDraft] = useState({ title: album.title, date: album.date, endDate: album.endDate || '', description: album.description || '', type: album.type });
   const lockedIds = useMemo(() => new Set(ownerOf(album) === 'ashish' ? [ASHISH_ID] : []), [album]); // Ashish's own events are always in his circle
   const [inCircles, setInCircles] = useState(() => new Set([...(albumCircles.get(album.id) || [])].filter((id) => !lockedIds.has(id))));
@@ -41,6 +46,13 @@ export default function EventEditModal({ album, count = 0, showKind = false, onC
     actions.setAlbumCircles(album.id, [...inCircles]);
     requestClose();
   };
+  const transfer = () => {
+    if (!other) return;
+    const what = album.type === 'event' ? 'event' : 'day';
+    if (!window.confirm(`Transfer “${album.title}” and ${count === 1 ? 'its 1 photo' : `its ${count} photos`} to ${other.name}? They become ${other.name}’s ${what}${other.role !== 'admin' ? ' and he can edit or delete them' : ''}.`)) return;
+    actions.transferAlbum(album.id, other.id);
+    requestClose();
+  };
   const destroy = (keep) => { actions.deleteAlbum(album.id, keep); onDeleted?.(); };
 
   return createPortal(
@@ -70,6 +82,12 @@ export default function EventEditModal({ album, count = 0, showKind = false, onC
             </div>
             <CirclePicker circles={circles} on={inCircles} locked={lockedIds} onToggle={toggleCircle}
               note={`Everything in this ${isEvent ? 'event' : 'day'} shows in these circles too. Everything always shows in All.`} />
+            {me?.role === 'admin' && other && (
+              <div className="edit-owner">
+                <span>Owner: <strong>{ownerUser?.name}</strong></span>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={transfer}><Icon name="user" size={15} />{other.role === 'admin' ? `Give back to ${other.name}` : `Transfer to ${other.name}`}</button>
+              </div>
+            )}
             {confirming && (
               <p className="edit-warn">Delete “{album.title}”? {count > 0 ? 'Choose whether its photos should wait in the lobby.' : 'This cannot be undone.'}</p>
             )}
