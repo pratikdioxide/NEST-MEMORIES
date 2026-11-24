@@ -1897,3 +1897,6 @@ input[type='time'].field { padding-right: 10px; }
 .stage-ctrl .ctrl { width: 26px; height: 26px; }
 .stage-ctrl .ctrl .icon { width: 13px; height: 13px; }
 .stage-ctrl .ctrl-main .icon { width: 11px; height: 11px; }
+
+/* ---------- home slideshow: smaller title ---------- */
+.stage-title { font-size: clamp(1.15rem, 2.2vw, 1.6rem); line-height: 1.1; letter-spacing: -0.015em; }
