@@ -1842,3 +1842,16 @@ input[type='time'].field { padding-right: 10px; }
 .tl-cols:not(.narrow) .tl-card { margin-bottom: calc(31.25cqw + 59px); }
 .tl-cols:not(.narrow) .tl-card:last-child { margin-bottom: 0; }
 .tl-cols:not(.narrow) .tl-spacer { height: calc(46.9cqw + 89px); margin-bottom: 0; }
+
+
+/* ---------- mobile user menu: fixed-size top bar, popup floats above the page and never changes the bar's height ---------- */
+@media (max-width: 900px) {
+  .topbar { box-sizing: border-box; height: 64px; min-height: 64px; max-height: 64px; align-items: center; padding-top: 10px; padding-bottom: 10px; }
+  .topbar-right, .umenu { flex: none; height: 44px; display: flex; align-items: center; }
+  .umenu-btn { height: 44px; box-sizing: border-box; align-self: center; }
+  .umenu-pop {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 60px); right: 14px; left: auto;
+    width: min(260px, calc(100vw - 28px)); height: auto; max-height: calc(100dvh - 140px); overflow-y: auto;
+  }
+  .umenu-item, .umenu-head { flex: none; }
+}
