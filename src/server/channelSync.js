@@ -14,8 +14,8 @@ import path from 'path';
 import { NewMessage } from 'telegram/events';
 import { dbConfigured, query } from './db';
 import { USERS } from '../core/users';
-import { dateFromFilename } from '../core/photoDate';
-import { describeMessage, fetchAfter, getTelegram, isOwnRecent, latestMessageId, previewBuffer, telegramConfigured, uploadFromDisk } from './telegram';
+import { dateFromFilename, detectTakenAt, localParts, setDateZone } from '../core/photoDate';
+import { describeMessage, fetchAfter, getTelegram, isOwnRecent, latestMessageId, previewBuffer, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
 
 const g = globalThis;
 const ST = (g.__nestSync = g.__nestSync || { started: false, cursor: null, running: null, timer: null, last: null });
@@ -102,11 +102,42 @@ async function storePreview(m, info) {
   }
 }
 
-/* A date in the file name (IMG_20230415_…) is when it was taken; otherwise the time it was posted in the channel. */
-function takenFor(info) {
+/* Clock used for dates shown in the app (video times are UTC, channel post times too). Set TELEGRAM_TZ to change it. */
+setDateZone(process.env.TELEGRAM_TZ || 'Asia/Kolkata');
+
+/* A file-like view of a channel document that only downloads the bytes the date reader asks for (the start of a photo, the "moov" box of a video). */
+function remoteFile(info) {
+  const cap = info.kind === 'video' ? 16 * 1024 * 1024 : 512 * 1024;
+  const read = async (a, b) => {
+    const start = Math.max(0, a);
+    const end = Math.min(b, info.size, start + cap) - 1;
+    if (end < start) return new ArrayBuffer(0);
+    const parts = [];
+    for await (const c of streamRange(info.id, start, end)) parts.push(c);
+    const buf = Buffer.concat(parts);
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length);
+  };
+  return { name: info.name, type: info.mime, size: info.size, lastModified: 0, slice: (a, b) => ({ arrayBuffer: () => read(a, b) }) };
+}
+
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+/* When was it really taken? In order: the date inside the file (photo EXIF / video creation time, only for items sent as a file, since Telegram strips
+   it from compressed photos), a date in the file name (IMG_20230415_...), the original date of a forwarded post, and only then the time it was posted. */
+async function takenFor(m, info) {
+  const wall = (p) => `${p.date}T${p.time || '12:00'}:00.000Z`;
+  if (m.media?.className === 'MessageMediaDocument' && info.size > 0) {
+    try {
+      const hit = await withTimeout(detectTakenAt(remoteFile(info)), 30000);
+      if (hit && (hit.source === 'exif' || hit.source === 'video')) return wall(hit);
+    } catch (e) {
+      console.error('[sync] could not read the date of message', info.id, '-', e.message);
+    }
+  }
   const n = dateFromFilename(info.name);
-  if (n) return `${n.date}T${n.time || '12:00'}:00.000Z`;
-  return new Date(info.date * 1000).toISOString();
+  if (n) return wall(n);
+  const fwd = Number(m.fwdFrom?.date) || 0;
+  return wall(localParts((fwd || info.date) * 1000));
 }
 
 async function ingest(m, info) {
@@ -116,7 +147,7 @@ async function ingest(m, info) {
     `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, shared_from)
      values ($1, null, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) on conflict (id) do nothing`,
     [`tg${info.id}`, info.kind, info.mime, info.name.slice(0, 300), info.size, Math.max(1, info.w), Math.max(1, info.h), info.duration, info.id, thumbMsgId,
-      takenFor(info), toOther ? cleanCaption(info.caption) : info.caption, toOther ? OTHER() : OWNER(), toOther ? OWNER() : null]
+      await takenFor(m, info), toOther ? cleanCaption(info.caption) : info.caption, toOther ? OTHER() : OWNER(), toOther ? OWNER() : null]
   );
   return r.rowCount || 0;
 }
