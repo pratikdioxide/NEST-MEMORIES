@@ -8,10 +8,12 @@ import { useLibrary } from '../core/store';
 import { useSession, signOut } from '../core/session';
 import { useTheme } from '../core/theme';
 import { useUI } from '../core/ui';
+import NestBird, { releaseBird, callBirdHome } from './NestBird';
 
 function LogoBadge() {
   // The bird only: the SVG is used as a mask so it takes the accent colour (no tile behind it).
-  return <span className="logo" aria-hidden="true" />;
+  // Click it: the bird flies out of the panel and roams the site.
+  return <span className="logo" aria-hidden="true" onClick={releaseBird} />;
 }
 
 function ThemeSwitch() {
@@ -33,19 +35,20 @@ export default function Nav() {
 
   return (
     <>
+      <NestBird />
       {/* Desktop: slim left rail, four evenly spaced boxes */}
       <aside className="sidebar" aria-label="Sidebar">
         <div className="sb-card sb-top">
           <Link href="/" className="sb-brand" aria-label="Nest home">
             <LogoBadge />
-            <span className="brand-name">Nest</span>
+            <span className="brand-name" onClick={callBirdHome}>Nest</span>
           </Link>
           <div className="sb-userrow">
             <Link href="/settings" className="sb-me" title="Account settings">
               <UserCircle user={user} size="sm" />
               <span className="sb-name">{user.name}</span>
             </Link>
-            <button type="button" className="sb-out" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="logout" size={20} strokeWidth={1.9} /></button>
+            <button type="button" className="sb-out" onClick={() => { try { sessionStorage.removeItem('nest-bird'); } catch (e) { /* ignore */ } signOut(); }} aria-label="Sign out" title="Sign out"><Icon name="logout" size={20} strokeWidth={1.9} /></button>
           </div>
         </div>
 
@@ -89,7 +92,7 @@ export default function Nav() {
       <header className="topbar">
         <Link href="/" className="brand" aria-label="Nest home">
           <LogoBadge />
-          <span className="brand-name">Nest</span>
+          <span className="brand-name" onClick={callBirdHome}>Nest</span>
         </Link>
         <div className="topbar-right">
           <UserMenu />
