@@ -4,6 +4,7 @@ import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import { useLibrary } from '../core/store';
 import { fmtDate, plural } from '../core/utils';
+import { resizeImage } from '../core/profiles';
 
 export const CIRCLE_COLORS = ['var(--terra)', 'var(--sky)', 'var(--rose)', 'var(--ochre)', 'var(--sage)'];
 
@@ -13,6 +14,8 @@ export default function CircleDialog({ circle, onClose, onSaved }) {
   const coverOf = (a) => { const l = byAlbum.get(a.id) || []; return l.find((p) => p.id === a.cover) || l[0] || null; };
   const [name, setName] = useState(circle?.name || '');
   const [tint, setTint] = useState(circle?.tint ?? 0);
+  const [icon, setIcon] = useState(circle?.icon || '');
+  const [iconErr, setIconErr] = useState('');
   const [picked, setPicked] = useState(() => new Set(circle?.albumIds || []));
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
@@ -34,14 +37,22 @@ export default function CircleDialog({ circle, onClose, onSaved }) {
       .sort((a, b) => b.date.localeCompare(a.date));
   }, [albums, q, filter]);
 
+  const pickIcon = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setIconErr('Please choose an image file.'); return; }
+    try { setIcon(await resizeImage(file, 160)); setIconErr(''); }
+    catch (err) { setIconErr('Could not read that image. Try a JPG or PNG.'); }
+  };
   const toggle = (id) => setPicked((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const can = name.trim() && picked.size > 0;
 
   const save = () => {
     if (!can) return;
     const ids = albums.filter((a) => picked.has(a.id)).map((a) => a.id);
-    if (circle) { actions.updateCircle(circle.id, { name: name.trim(), tint, albumIds: ids }); onSaved(circle.id); }
-    else onSaved(actions.addCircle(name.trim(), ids, tint));
+    if (circle) { actions.updateCircle(circle.id, { name: name.trim(), tint, albumIds: ids, icon }); onSaved(circle.id); }
+    else onSaved(actions.addCircle(name.trim(), ids, tint, icon));
     close();
   };
 
@@ -54,6 +65,22 @@ export default function CircleDialog({ circle, onClose, onSaved }) {
           <button type="button" className="icon-btn" onClick={close} aria-label="Close"><Icon name="close" /></button>
         </div>
         <div className="modal-body">
+          <div className="circ-icon-row">
+            <span className="circ-icon-prev" style={{ '--c': CIRCLE_COLORS[tint % CIRCLE_COLORS.length] }} aria-hidden="true">
+              {icon ? <img src={icon} alt="" draggable={false} /> : (name.trim().slice(0, 1).toUpperCase() || <Icon name="image" size={20} />)}
+            </span>
+            <span className="circ-icon-ctl">
+              <strong>Circle icon</strong>
+              <span className="circ-icon-btns">
+                <label className="btn btn-ghost btn-sm circ-icon-up">
+                  <input type="file" accept="image/*" onChange={pickIcon} hidden />
+                  {icon ? 'Change icon' : 'Upload icon'}
+                </label>
+                {icon && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIcon('')}>Remove</button>}
+              </span>
+              {iconErr && <small className="circ-icon-err">{iconErr}</small>}
+            </span>
+          </div>
           <div className="circ-top">
             <label className="lbl" style={{ marginTop: 6, flex: 1 }}>Circle name
               <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Trips, Friends, Family…" maxLength={24} autoFocus />

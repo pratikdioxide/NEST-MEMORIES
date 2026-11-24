@@ -75,6 +75,7 @@ create table if not exists circles (
   album_ids jsonb not null default '[]'::jsonb,
   primary key (owner, id)
 );
+alter table circles add column if not exists icon text not null default '';
 create table if not exists profiles (
   user_id text primary key,
   name text,

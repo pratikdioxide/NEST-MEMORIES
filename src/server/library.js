@@ -20,7 +20,7 @@ const photo = (r) => {
   return o;
 };
 const comment = (r) => ({ id: r.id, targetType: r.target_type, targetId: r.target_id, author: r.author, authorId: r.author_id, text: r.text, at: r.at });
-const circle = (r) => ({ id: r.id, name: r.name, tint: r.tint, albumIds: Array.isArray(r.album_ids) ? r.album_ids : [] });
+const circle = (r) => { const o = { id: r.id, name: r.name, tint: r.tint, albumIds: Array.isArray(r.album_ids) ? r.album_ids : [] }; if (r.icon) o.icon = r.icon; return o; };
 
 export async function loadLibrary(me) {
   const admin = USERS[me]?.role === 'admin';
@@ -75,7 +75,7 @@ async function photoAccessUncached(me, id) {
 /* ---------- patches (only these fields can be changed) ---------- */
 const ALBUM_COLS = { title: 'title', type: 'type', date: 'date', endDate: 'end_date', description: 'description', cover: 'cover', tint: 'tint' };
 const PHOTO_COLS = { caption: 'caption', albumId: 'album_id', takenAt: 'taken_at', circleIds: 'circle_ids' };
-const CIRCLE_COLS = { name: 'name', tint: 'tint', albumIds: 'album_ids' };
+const CIRCLE_COLS = { name: 'name', tint: 'tint', albumIds: 'album_ids', icon: 'icon' };
 
 function setClause(patch, cols, from) {
   const sets = [];
@@ -86,6 +86,7 @@ function setClause(patch, cols, from) {
     if (k === 'takenAt') { if (!isDate(v)) continue; v = str(v, 40); } // the date the person chose; never empty or malformed
     else if (k === 'albumIds' || k === 'circleIds') v = JSON.stringify(Array.isArray(v) ? v.map((x) => str(x, 80)).slice(0, 2000) : []);
     else if (k === 'tint') v = int(v);
+    else if (k === 'icon') v = typeof v === 'string' && v.startsWith('data:image/') ? str(v, 60000) : ''; // small data-URL; empty clears it
     else if (k === 'title') v = str(v, 200);
     else if (k === 'description') v = str(v, 4000);
     else if (k === 'caption') v = str(v, 2000);
@@ -229,8 +230,8 @@ async function apply(c, me, admin, op) {
       const ci = op.circle || {};
       if (!ci.id) break;
       await c.query(
-        `insert into circles (id, owner, name, tint, album_ids) values ($1,$2,$3,$4,$5) on conflict (owner, id) do nothing`,
-        [str(ci.id, 80), me, str(ci.name, 60), int(ci.tint), JSON.stringify(Array.isArray(ci.albumIds) ? ci.albumIds.map((x) => str(x, 80)).slice(0, 2000) : [])]
+        `insert into circles (id, owner, name, tint, album_ids, icon) values ($1,$2,$3,$4,$5,$6) on conflict (owner, id) do nothing`,
+        [str(ci.id, 80), me, str(ci.name, 60), int(ci.tint), JSON.stringify(Array.isArray(ci.albumIds) ? ci.albumIds.map((x) => str(x, 80)).slice(0, 2000) : []), typeof ci.icon === 'string' && ci.icon.startsWith('data:image/') ? str(ci.icon, 60000) : '']
       );
       break;
     }
