@@ -108,6 +108,11 @@ export default function UploadDialog() {
     requestClose();
   };
 
+  const mb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+  const totalSize = files.reduce((a, f) => a + f.file.size, 0);
+  const stateOf = (i) => (busy ? (i + 1 < busy ? 'done' : i + 1 === busy ? 'live' : 'wait') : '');
+  const overall = busy && files.length ? Math.min(100, Math.round(((busy - 1 + pct / 100) / files.length) * 100)) : 0;
+
   const options = [
     { id: 'event', label: 'Existing event', icon: 'folder' },
     { id: 'new', label: 'New event', icon: 'sparkle' },
@@ -118,62 +123,75 @@ export default function UploadDialog() {
   return (
     <div className={`modal ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="up-title">
       <div className="lb-scrim" onClick={requestClose} />
-      <div className={`modal-card ${over ? 'drag-over' : ''}`}
+      <div className={`modal-card up-card ${over ? 'drag-over' : ''}`}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false); }}
         onDrop={(e) => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files); }}>
         <div className="modal-head">
-          <h2 id="up-title">Add photos &amp; videos</h2>
+          <div>
+            <h2 id="up-title">Add photos &amp; videos</h2>
+            <p className="up-sub">{files.length ? `${plural(files.length, 'file')} · ${mb(totalSize)}` : 'Choose files, then pick where they go.'}</p>
+          </div>
           <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close"><Icon name="close" /></button>
         </div>
 
-        <div className="modal-body">
-          <div className={`drop ${over ? 'over' : ''}`}>
-            <Icon name="upload" size={30} />
-            <p><strong>Drag &amp; drop photos or videos here</strong>, paste with <kbd>Ctrl</kbd> + <kbd>V</kbd>, or</p>
-            <button type="button" className="btn btn-sky btn-sm" onClick={() => input.current?.click()}>Pick from device</button>
-            <input ref={input} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
-          </div>
+        <div className="modal-body up-body">
+          <section className="up-main" aria-label="Files">
+            <h3 className="up-step"><span>1</span>Choose files</h3>
+            <div className={`drop ${over ? 'over' : ''} ${files.length ? 'compact' : ''}`}>
+              <Icon name="upload" size={files.length ? 24 : 30} />
+              <p>
+                <strong className="drop-pc">Drag &amp; drop photos or videos here</strong>
+                <strong className="drop-m">Add photos or videos</strong>
+                <span className="drop-pc">, paste with <kbd>Ctrl</kbd> + <kbd>V</kbd>, or</span>
+              </p>
+              <button type="button" className="btn btn-sky btn-sm" onClick={() => input.current?.click()} disabled={Boolean(busy)}>{files.length ? 'Add more' : 'Pick from device'}</button>
+              <input ref={input} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+            </div>
 
-          {files.length > 0 && (
-            <>
-              <div className="up-bulk">
-                <label className="lbl">Same day for all
-                  <input className="field" type="date" value={allDate} onChange={(e) => setAllDate(e.target.value)} />
-                </label>
-                <button type="button" className="btn btn-ghost btn-sm" disabled={!allDate} onClick={applyAll}><Icon name="calendar" size={15} />Apply to all</button>
-              </div>
-              <p className="hint" style={{ marginTop: 8 }}>{detecting ? 'Reading the dates from your photos…' : 'The date taken was found from each photo or video. Change any of them if it is wrong; they show on that date everywhere.'}</p>
-              <ul className="up-files" aria-label="Selected photos and videos">
-                {files.map((f) => (
-                  <li key={f.id} className="up-file">
-                    <span className="up-thumb">
-                      {isVideo(f.file)
-                        ? <video src={f.url} muted playsInline preload="metadata" />
-                        : /* eslint-disable-next-line @next/next/no-img-element */ <img src={f.url} alt="" />}
-                    </span>
-                    <span className="up-info">
-                      <span className="up-name" title={f.file.name}>{f.file.name}</span>
-                      <span className={`up-src ${f.source === 'exif' || f.source === 'video' || f.source === 'name' ? 'is-found' : ''}`}>
-                        {f.detecting ? 'Looking for the date…' : SOURCE_LABEL[f.source]}
-                        {f.edited && <button type="button" onClick={() => resetWhen(f.id)}>Undo</button>}
+            {files.length > 0 && (
+              <>
+                <div className="up-bulk">
+                  <label className="lbl">Same day for all
+                    <input className="field" type="date" value={allDate} onChange={(e) => setAllDate(e.target.value)} />
+                  </label>
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={!allDate || Boolean(busy)} onClick={applyAll}><Icon name="calendar" size={15} />Apply to all</button>
+                </div>
+                <p className="hint up-hint">{detecting ? 'Reading the dates from your photos…' : 'The date taken was found from each photo or video. Change any of them if it is wrong; they show on that date everywhere.'}</p>
+                <ul className="up-files" aria-label="Selected photos and videos">
+                  {files.map((f, i) => (
+                    <li key={f.id} className={`up-file ${stateOf(i) ? `is-${stateOf(i)}` : ''}`}>
+                      <span className="up-thumb">
+                        {isVideo(f.file)
+                          ? <video src={f.url} muted playsInline preload="metadata" />
+                          : /* eslint-disable-next-line @next/next/no-img-element */ <img src={f.url} alt="" />}
                       </span>
-                    </span>
-                    <span className="up-when">
-                      <input className="field" type="date" value={f.date} onChange={(e) => setWhen(f.id, { date: e.target.value })} aria-label={`Date for ${f.file.name}`} />
-                      <input className="field" type="time" value={f.time} onChange={(e) => setWhen(f.id, { time: e.target.value || '12:00' })} aria-label={`Time for ${f.file.name}`} />
-                    </span>
-                    <button type="button" className="up-rm" onClick={() => remove(f.id)} aria-label={`Remove ${f.file.name}`}><Icon name="close" size={13} strokeWidth={3} /></button>
-                    <input className="field up-cap" value={f.caption} maxLength={2000} placeholder="Caption (optional)" aria-label={`Caption for ${f.file.name}`}
-                      onChange={(e) => setFiles((cur) => cur.map((x) => (x.id === f.id ? { ...x, caption: e.target.value } : x)))} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+                      <span className="up-info">
+                        <span className="up-name" title={f.file.name}>{f.file.name}</span>
+                        <span className={`up-src ${f.source === 'exif' || f.source === 'video' || f.source === 'name' ? 'is-found' : ''}`}>
+                          {stateOf(i) === 'done' ? 'Done' : stateOf(i) === 'live' ? `Uploading ${pct}%` : stateOf(i) === 'wait' ? 'Waiting' : f.detecting ? 'Looking for the date…' : SOURCE_LABEL[f.source]}
+                          {!busy && f.edited && <button type="button" onClick={() => resetWhen(f.id)}>Undo</button>}
+                        </span>
+                      </span>
+                      <span className="up-when">
+                        <input className="field" type="date" value={f.date} disabled={Boolean(busy)} onChange={(e) => setWhen(f.id, { date: e.target.value })} aria-label={`Date for ${f.file.name}`} />
+                        <input className="field" type="time" value={f.time} disabled={Boolean(busy)} onChange={(e) => setWhen(f.id, { time: e.target.value || '12:00' })} aria-label={`Time for ${f.file.name}`} />
+                      </span>
+                      <button type="button" className="up-rm" disabled={Boolean(busy)} onClick={() => remove(f.id)} aria-label={`Remove ${f.file.name}`}><Icon name="close" size={13} strokeWidth={3} /></button>
+                      <input className="field up-cap" value={f.caption} maxLength={2000} placeholder="Caption (optional)" aria-label={`Caption for ${f.file.name}`} disabled={Boolean(busy)}
+                        onChange={(e) => setFiles((cur) => cur.map((x) => (x.id === f.id ? { ...x, caption: e.target.value } : x)))} />
+                      {stateOf(i) === 'live' && <span className="up-fbar" style={{ width: `${pct}%` }} aria-hidden="true" />}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
 
-          <fieldset className="dest">
-            <legend>Where should they go?</legend>
+          <aside className="up-side" aria-label="Where to add them">
+            <h3 className="up-step"><span>2</span>Where should they go?</h3>
+          <fieldset className="dest" disabled={Boolean(busy)}>
+            <legend className="sr-only">Where should they go?</legend>
             <div className="dest-grid">
               {options.map((o) => (
                 <label key={o.id} className={`dest-opt ${kind === o.id ? 'on' : ''}`}>
@@ -217,9 +235,15 @@ export default function UploadDialog() {
 
           <CirclePicker circles={circles} on={circleSel} onToggle={toggleCircle}
             note={kind === 'new' ? 'The new event will show in these circles. Everything always shows in All.' : 'These photos will show in these circles. Everything always shows in All.'} />
+          </aside>
         </div>
 
-        <div className="modal-foot">
+        <div className="modal-foot up-foot">
+          {busy > 0 && (
+            <div className="up-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={overall} aria-label="Upload progress">
+              <span style={{ width: `${overall}%` }} />
+            </div>
+          )}
           <button type="button" className="btn btn-ghost" onClick={requestClose} disabled={Boolean(busy)}>Cancel</button>
           <button type="button" className="btn btn-orange" disabled={!canSubmit} onClick={submit}>
             {busy ? `Uploading ${busy} of ${files.length} · ${pct}%` : files.length ? `Add ${files.length} ${files.length === 1 ? 'file' : 'files'}` : 'Add photos'}

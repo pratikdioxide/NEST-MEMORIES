@@ -13,6 +13,6 @@ export async function POST(req) {
   if (!dbConfigured()) return NextResponse.json({ error: 'The database is not set up yet (DATABASE_URL).' }, { status: 503 });
   startChannelSync();
   const r = await syncNow();
-  if (r.error) return NextResponse.json({ error: 'Could not reach Telegram right now.' }, { status: 502 });
-  return NextResponse.json({ ok: true, added: r.added });
+  if (r.error) return NextResponse.json({ error: `Could not reach Telegram right now${r.message ? ` (${r.message})` : ''}.` }, { status: 502 });
+  return NextResponse.json({ ok: true, added: r.added, warning: r.warning || null });
 }

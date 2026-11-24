@@ -54,6 +54,7 @@ export default function LobbyPage() {
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || 'Could not check Telegram.');
       await refresh();
+      if (d.warning) notify({ key: 'telegram-warn', type: 'error', title: 'Telegram import problem', text: d.warning, duration: 9000 });
       if (d.added) notify({ key: 'telegram', type: 'success', title: 'Telegram synced', text: `${plural(d.added, 'new item')} from Telegram.` });
       else notify({ key: 'telegram', type: 'info', title: 'Telegram', text: 'Nothing new in Telegram.' });
     } catch (e) { notify({ key: 'telegram', type: 'error', title: 'Telegram', text: e.message || 'Could not check Telegram.' }); }
