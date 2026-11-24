@@ -360,3 +360,7 @@
   .tl { padding-right: 44px; }
 }
 
+
+/* Card footer: comment / photo / video pills show an icon + count only */
+.tl-pill { gap: 5px; padding: 5px 10px; }
+.tl-count.tl-vid .icon { color: var(--rose); }

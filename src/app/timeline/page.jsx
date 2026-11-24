@@ -31,7 +31,6 @@ function Post({ album, side, index, authorFor, only }) {
   const comments = commentCount.get('album:' + album.id) || 0;
   const videos = list.filter((p) => p.kind === 'video').length;
   const images = list.length - videos;
-  const mediaLabel = [images ? plural(images, 'photo') : '', videos ? plural(videos, 'video') : ''].filter(Boolean).join(' · ');
 
   return (
     <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 6) }}>
@@ -55,8 +54,9 @@ function Post({ album, side, index, authorFor, only }) {
       </div>
 
       <footer className="tl-actions">
-        <Link prefetch={false} href={`/albums/${album.id}#comments`} className="tl-pill"><Icon name="chat" size={15} />{comments ? plural(comments, 'comment') : 'Add a comment'}</Link>
-        {list.length > 0 && <span className="tl-pill tl-count" title={`${mediaLabel} in this ${isEvent ? 'event' : 'day'}`}><Icon name="image" size={15} />{mediaLabel}</span>}
+        <Link prefetch={false} href={`/albums/${album.id}#comments`} className="tl-pill" title={comments ? plural(comments, 'comment') : 'Add a comment'} aria-label={comments ? plural(comments, 'comment') : 'Add a comment'}><Icon name="chat" size={15} />{comments}</Link>
+        {images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={15} />{images}</span>}
+        {videos > 0 && <span className="tl-pill tl-count tl-vid" title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="play" size={13} />{videos}</span>}
         <Link prefetch={false} href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
       </footer>
     </article>
