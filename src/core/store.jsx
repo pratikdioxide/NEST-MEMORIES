@@ -403,7 +403,7 @@ export function StoreProvider({ children }) {
     sharePhotos: (ids, userId, shared = true) => act({ type: 'sharePhotos', ids, userId, shared }),
     updatePhoto: (id, patch) => act({ type: 'updatePhoto', id, patch }),
     setThumb: (id, thumbMsgId) => act({ type: 'setThumb', id, thumbMsgId }),
-    addCircle: (name, albumIds, tint = 0, icon = '') => { const id = uid('c-'); act({ type: 'addCircle', circle: { id, name, albumIds, tint, ...(icon ? { icon } : {}) } }); return id; },
+    addCircle: (name, albumIds, tint = 0, icon = '', color = '') => { const id = uid('c-'); act({ type: 'addCircle', circle: { id, name, albumIds, tint, ...(icon ? { icon } : {}), ...(color ? { color } : {}) } }); return id; },
     updateCircle: (id, patch) => act({ type: 'updateCircle', id, patch }),
     deleteCircle: (id) => act({ type: 'deleteCircle', id }),
     addComment: (targetType, targetId, text) => act({ type: 'addComment', comment: { id: uid('c'), targetType, targetId, author: userRef.current?.name || 'Pratik', authorId: userRef.current?.id, text, at: new Date().toISOString() } }),

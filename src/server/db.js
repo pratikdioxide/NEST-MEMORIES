@@ -76,6 +76,7 @@ create table if not exists circles (
   primary key (owner, id)
 );
 alter table circles add column if not exists icon text not null default '';
+alter table circles add column if not exists color text not null default '';
 create table if not exists profiles (
   user_id text primary key,
   name text,

@@ -9,6 +9,7 @@ import { useUI } from '../core/ui';
 import { fmtDate, fmtRange, plural } from '../core/utils';
 
 const RAIL_MAX = 9;
+const TILE = 76, TILE_GAP = 10; // PC thumbnail size / gap (kept in step with the CSS)
 
 export default function HomePage() {
   const { events, sorted, byAlbum, lobby } = useLibrary();
@@ -41,6 +42,45 @@ export default function HomePage() {
 
   const idx = slides.length ? cur % slides.length : 0;
   const s = slides[idx];
+
+  /* PC: the thumbnails sit on 2 lines; "+N more" is the very last slot of line 2 and opens a small pop-up next to it (no dimming, no blur). */
+  const [isPc, setIsPc] = useState(false);
+  const [perRow, setPerRow] = useState(9);
+  const [pop, setPop] = useState(false);
+  const railRef = useRef(null);
+  const moreRef = useRef(null);
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 901px)');
+    const on = () => setIsPc(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el || !isPc) return undefined;
+    const calc = () => {
+      const w = el.clientWidth - 8; // the rail has 4px padding each side
+      setPerRow(Math.max(2, Math.floor((w + TILE_GAP) / (TILE + TILE_GAP))));
+    };
+    calc();
+    const ro = new ResizeObserver(calc);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [isPc, !!s]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cap2 = perRow * 2;
+  const pcOverflow = isPc && slides.length > cap2;
+  const pcShown = pcOverflow ? slides.slice(0, cap2 - 1) : slides;
+  const pcRest = pcOverflow ? slides.slice(cap2 - 1) : [];
+  useEffect(() => { if (!pcOverflow) setPop(false); }, [pcOverflow]);
+  useEffect(() => {
+    if (!pop) return undefined;
+    const down = (e) => { if (moreRef.current && !moreRef.current.contains(e.target)) setPop(false); };
+    const key = (e) => { if (e.key === 'Escape') setPop(false); };
+    document.addEventListener('mousedown', down);
+    window.addEventListener('keydown', key);
+    return () => { document.removeEventListener('mousedown', down); window.removeEventListener('keydown', key); };
+  }, [pop]);
   const go = (d) => setCur((c) => (c + d + slides.length) % slides.length);
   const fan = lobby.slice(0, 3);
 
@@ -88,7 +128,38 @@ export default function HomePage() {
             </>
           )}
         </div>
-        {s && (
+        {s && isPc && (
+        <div ref={railRef} className="home-rail two" role="tablist" aria-label="Slides">
+          {pcShown.map((sl, i) => (
+            <button key={sl.album.id} type="button" role="tab" aria-selected={i === idx} className={i === idx ? 'on' : ''} onClick={() => setCur(i)} aria-label={sl.album.title} title={sl.album.title}>
+              <PhotoImg photo={sl.photo} />
+            </button>
+          ))}
+          {pcOverflow && (
+            <span className="rail-more-wrap" ref={moreRef}>
+              <button type="button" className={`rail-more ${idx >= cap2 - 1 ? 'on' : ''}`} aria-haspopup="dialog" aria-expanded={pop} onClick={() => setPop((o) => !o)} aria-label={`Show ${pcRest.length} more`}>
+                <PhotoImg photo={slides[cap2 - 1].photo} />
+                <span className="rail-more-label"><b>+{pcRest.length}</b><small>more</small></span>
+              </button>
+              {pop && (
+                <div className="rail-pop" role="dialog" aria-label="More slides">
+                  <div className="rail-pop-grid">
+                    {pcRest.map((sl, k) => {
+                      const i = cap2 - 1 + k;
+                      return (
+                        <button key={sl.album.id} type="button" className={i === idx ? 'on' : ''} onClick={() => setCur(i)} aria-label={sl.album.title} title={sl.album.title}>
+                          <PhotoImg photo={sl.photo} />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </span>
+          )}
+        </div>
+        )}
+        {s && !isPc && (
         <div className={`home-rail ${railAll ? 'all' : ''}`} role="tablist" aria-label="Slides">
           {(railAll || slides.length <= RAIL_MAX ? slides : slides.slice(0, RAIL_MAX - 1)).map((sl, i) => (
             <button key={sl.album.id} type="button" role="tab" aria-selected={i === idx} className={i === idx ? 'on' : ''} onClick={() => setCur(i)} aria-label={sl.album.title}>

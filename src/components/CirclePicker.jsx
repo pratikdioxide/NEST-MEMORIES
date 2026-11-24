@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import { useLibrary } from '../core/store';
-import { CIRCLE_COLORS } from './CircleDialog';
+import { circleVars } from './CircleDialog';
 
 /* "Show in circles": All is always on and cannot be turned off (everything shows in All, whichever circles it is also in).
    `on`     circles it is in
@@ -37,7 +37,7 @@ export default function CirclePicker({ circles, on, mixed, locked, onToggle, lab
           const isMixed = !isOn && m.has(c.id);
           return (
             <button key={c.id} type="button" role="checkbox" aria-checked={isMixed ? 'mixed' : isOn} disabled={isLocked}
-              className={`cpick-chip ${isOn ? 'on' : ''} ${isMixed ? 'mixed' : ''}`} style={{ '--c': CIRCLE_COLORS[c.tint % CIRCLE_COLORS.length] }}
+              className={`cpick-chip ${isOn ? 'on' : ''} ${isMixed ? 'mixed' : ''}`} style={circleVars(c)}
               title={isLocked ? 'It is in this circle through its event' : undefined}
               onClick={() => onToggle(c.id)}>
               <i aria-hidden="true" />{c.name}

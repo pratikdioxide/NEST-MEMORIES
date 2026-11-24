@@ -4,7 +4,8 @@ import Link from 'next/link';
 import Icon from '../../components/Icon';
 import Collage from '../../components/Collage';
 import Windowed from '../../components/Windowed';
-import CircleDialog, { CIRCLE_COLORS } from '../../components/CircleDialog';
+import CircleDialog, { circleVars } from '../../components/CircleDialog';
+import { createPortal } from 'react-dom';
 import Dropdown from '../../components/Dropdown';
 import UserCircle from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
@@ -132,7 +133,7 @@ function ManageCircles({ circles, countOf, onEdit, onNew, onDelete, onClose }) {
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
   }); // eslint-disable-line
 
-  return (
+  return createPortal(
     <div className={`modal ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="circ-man-title">
       <div className="lb-scrim" onClick={close} />
       <div className="modal-card sm">
@@ -143,8 +144,8 @@ function ManageCircles({ circles, countOf, onEdit, onNew, onDelete, onClose }) {
         <div className="modal-body">
           <ul className="circ-man">
             {circles.map((c) => (
-              <li key={c.id} className="circ-man-row" style={{ '--c': CIRCLE_COLORS[c.tint % CIRCLE_COLORS.length] }}>
-                {c.builtin ? <span className="circ-av" aria-hidden="true">A</span> : <i aria-hidden="true" />}
+              <li key={c.id} className="circ-man-row" style={circleVars(c)}>
+                {c.icon ? <span className="circ-man-ico" aria-hidden="true"><img src={c.icon} alt="" draggable={false} /></span> : c.builtin ? <span className="circ-av" aria-hidden="true">A</span> : <i aria-hidden="true" />}
                 <span className="circ-man-name">{c.name}</span>
                 <small>{countOf(c)}</small>
                 <button type="button" className="icon-btn tiny" onClick={() => onEdit(c)} aria-label={`Edit ${c.name}`} title="Edit"><Icon name="edit" size={14} /></button>
@@ -159,7 +160,8 @@ function ManageCircles({ circles, countOf, onEdit, onNew, onDelete, onClose }) {
           <button type="button" className="btn btn-orange" onClick={onNew}><Icon name="plus" size={15} strokeWidth={2.6} />New circle</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -254,11 +256,11 @@ export default function TimelinePage() {
     <div className="tl">
       <header className="ap-head">
         <div>
-          <p className="eyebrow">The story so far</p>
+          <p className="eyebrow tl-eyebrow">The story so far</p>
           <h1>Timeline</h1>
-          <p>Every event and random day, riding one line — newest first.</p>
+          <p className="tl-sub">Every event and random day, riding one line — newest first.</p>
         </div>
-        <div className="row-wrap" style={{ gap: 8 }}>
+        <div className="row-wrap tl-ctl" style={{ gap: 8 }}>
           {years.length > 1 && (
             <Dropdown
               label="Jump to year"
@@ -276,7 +278,7 @@ export default function TimelinePage() {
       <div className="tl-body">
       <div className="circ-side" ref={circRef}>
       <div className="circ-mrow">
-        <button type="button" className={`circ-toggle ${circOpen ? 'open' : ''}`} aria-haspopup="listbox" aria-expanded={circOpen} onClick={() => setCircOpen((o) => !o)} style={{ '--c': circle ? CIRCLE_COLORS[circle.tint % CIRCLE_COLORS.length] : 'var(--terra)' }}>
+        <button type="button" className={`circ-toggle ${circOpen ? 'open' : ''}`} aria-haspopup="listbox" aria-expanded={circOpen} onClick={() => setCircOpen((o) => !o)} style={circle ? circleVars(circle) : { '--c': 'var(--terra)' }}>
           <i /><span className="circ-nm">{circle ? circle.name : 'All'}</span><b>{circle ? countOf(circle) : totalAll}</b>
           <Icon name="down" size={16} strokeWidth={2.4} className="circ-chev" />
         </button>
@@ -291,7 +293,7 @@ export default function TimelinePage() {
           <i /><span className="circ-nm">All</span><b>{totalAll}</b>
         </button>
         {circles.map((c) => (
-          <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`circ-chip ${circleId === c.id ? 'on' : ''}`} style={{ '--c': CIRCLE_COLORS[c.tint % CIRCLE_COLORS.length] }} onClick={() => { setCircleId(c.id); setCircOpen(false); }}>
+          <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`circ-chip ${circleId === c.id ? 'on' : ''}`} style={circleVars(c)} onClick={() => { setCircleId(c.id); setCircOpen(false); }}>
             {c.builtin ? <span className="circ-av" aria-hidden="true">{c.name.slice(0, 1)}</span> : <i />}<span className="circ-nm">{c.name}</span><b>{countOf(c)}</b>
           </button>
         ))}
@@ -319,7 +321,7 @@ export default function TimelinePage() {
             </button>
           )}
           {circles.filter((c) => c.name.toLowerCase().includes(circQ.trim().toLowerCase())).map((c) => (
-            <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`cpc-tile ${circleId === c.id ? 'on' : ''}`} style={{ '--c': CIRCLE_COLORS[c.tint % CIRCLE_COLORS.length] }} onClick={() => setCircleId(c.id)} title={`${c.name} · ${plural(countOf(c), 'post')}`}>
+            <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`cpc-tile ${circleId === c.id ? 'on' : ''}`} style={circleVars(c)} onClick={() => setCircleId(c.id)} title={`${c.name} · ${plural(countOf(c), 'post')}`}>
               <span className={`cpc-ico ${c.icon ? 'has-img' : ''}`}>
                 {c.icon ? <img src={c.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{c.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
                 <b className="cpc-n">{countOf(c)}</b>
