@@ -84,6 +84,7 @@ function reducer(state, a) {
       const rm = new Set(a.remove || []);
       return { ...state, photos: state.photos.map((p) => (ids.has(p.id) ? { ...p, circleIds: [...new Set([...(p.circleIds || []).filter((x) => !rm.has(x)), ...(a.add || [])])] } : p)) };
     }
+    case 'setThumb': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, th: 1, thumb: `/api/media/${p.id}?thumb=1` } : p)) };
     case 'updatePhoto': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) };
     case 'addCircle': return { ...state, circles: [...state.circles, a.circle] };
     case 'updateCircle': return { ...state, circles: state.circles.map((c) => (c.id === a.id ? { ...c, ...a.patch } : c)) };
@@ -401,6 +402,7 @@ export function StoreProvider({ children }) {
     transferAlbum: (id, userId) => act({ type: 'transferAlbum', id, userId }),
     sharePhotos: (ids, userId, shared = true) => act({ type: 'sharePhotos', ids, userId, shared }),
     updatePhoto: (id, patch) => act({ type: 'updatePhoto', id, patch }),
+    setThumb: (id, thumbMsgId) => act({ type: 'setThumb', id, thumbMsgId }),
     addCircle: (name, albumIds, tint = 0) => { const id = uid('c-'); act({ type: 'addCircle', circle: { id, name, albumIds, tint } }); return id; },
     updateCircle: (id, patch) => act({ type: 'updateCircle', id, patch }),
     deleteCircle: (id) => act({ type: 'deleteCircle', id }),

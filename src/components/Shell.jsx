@@ -12,6 +12,7 @@ import Lightbox from './Lightbox';
 import UploadDialog from './UploadDialog';
 import GlobalDrop from './GlobalDrop';
 import ToastHost from './ToastHost';
+import ThumbBackfill from './ThumbBackfill';
 
 /* The signed-in user, with any name / email / icon they have changed. */
 function LiveSession({ userId, children }) {
@@ -27,6 +28,7 @@ function Overlays() {
       {upload && <UploadDialog key={upload.key} />}
       <GlobalDrop />
       <ToastHost />
+      <ThumbBackfill />
     </>
   );
 }

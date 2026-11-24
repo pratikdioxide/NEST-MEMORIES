@@ -163,7 +163,7 @@ export default function UploadDialog() {
                     <li key={f.id} className={`up-file ${stateOf(i) ? `is-${stateOf(i)}` : ''}`}>
                       <span className="up-thumb">
                         {isVideo(f.file)
-                          ? <video src={f.url} muted playsInline preload="metadata" />
+                          ? <video src={`${f.url}#t=0.1`} muted playsInline preload="metadata" />
                           : /* eslint-disable-next-line @next/next/no-img-element */ <img src={f.url} alt="" />}
                       </span>
                       <span className="up-info">

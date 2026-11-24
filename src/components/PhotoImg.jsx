@@ -22,7 +22,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
   }
   if (full && isVideo && !still) {
     return (
-      <video src={photo.src} poster={photo.thumb || undefined} className={className} style={style} controls playsInline preload="metadata" controlsList="nodownload"
+      <video src={photo.src} poster={photo.thumb || undefined} className={className} style={style} controls playsInline preload={photo.thumb ? 'none' : 'metadata'} controlsList="nodownload"
         aria-label={alt ?? (photo.caption || 'Video')} onError={() => setFailed(true)} />
     );
   }

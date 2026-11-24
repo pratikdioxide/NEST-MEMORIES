@@ -215,6 +215,11 @@ async function apply(c, me, admin, op) {
       );
       break;
     }
+    case 'setThumb': { // a preview image for a video that had none
+      const tid = int(op.thumbMsgId);
+      if (tid > 0) await c.query(`update photos set thumb_msg_id = $2 where id = $1 and kind = 'video' and thumb_msg_id is null and ${mine()}`, [str(op.id, 80), tid]);
+      break;
+    }
     case 'updatePhoto': {
       const { sets, vals } = setClause(op.patch, PHOTO_COLS, 2);
       if (sets.length) await c.query(`update photos set ${sets.join(', ')} where id = $1 and ${mine()}`, [str(op.id, 80), ...vals]);

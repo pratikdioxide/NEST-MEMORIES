@@ -40,27 +40,36 @@ export async function prepareImage(file) {
   }
 }
 
-/* Video: stored untouched. We only grab a poster frame, the size and the length. */
-export function prepareVideo(file) {
+/* A poster frame, the size and the length of a video, read in the browser. `src` is a blob: URL or a same-origin URL. null if the browser can't decode it. */
+export function grabPoster(src, timeout = 15000) {
   return new Promise((resolve) => {
-    const fallback = { main: file, mime: file.type || 'video/mp4', name: file.name, w: 1280, h: 720, duration: null, thumb: null };
-    const url = URL.createObjectURL(file);
     const v = document.createElement('video');
-    v.preload = 'metadata'; v.muted = true; v.playsInline = true;
+    v.preload = 'auto'; v.muted = true; v.playsInline = true;
     let done = false;
-    const finish = (val) => { if (done) return; done = true; clearTimeout(timer); URL.revokeObjectURL(url); v.removeAttribute('src'); v.load(); resolve(val); };
-    const timer = setTimeout(() => finish(fallback), 12000);
-    v.onerror = () => finish(fallback);
-    v.onloadedmetadata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 2); };
+    const finish = (val) => { if (done) return; done = true; clearTimeout(timer); v.removeAttribute('src'); v.load(); resolve(val); };
+    const timer = setTimeout(() => finish(null), timeout);
+    v.onerror = () => finish(null);
+    v.onloadedmetadata = () => { v.currentTime = Number.isFinite(v.duration) && v.duration > 0 ? Math.min(1, v.duration / 2) : 0.1; };
     v.onseeked = async () => {
       try {
-        const W = v.videoWidth || 1280, H = v.videoHeight || 720;
+        const W = v.videoWidth, H = v.videoHeight;
+        if (!W || !H) return finish(null);
         const thumb = await toBlob(drawScaled(v, W, H, 960).canvas, 'image/jpeg', 0.8);
-        finish({ ...fallback, w: W, h: H, duration: Number.isFinite(v.duration) ? v.duration : null, thumb });
-      } catch (e) { finish(fallback); }
+        finish(thumb ? { w: W, h: H, duration: Number.isFinite(v.duration) ? v.duration : null, thumb } : null);
+      } catch (e) { finish(null); }
     };
-    v.src = url;
+    v.src = src;
   });
+}
+
+/* Video: stored untouched. We only grab a poster frame, the size and the length. */
+export async function prepareVideo(file) {
+  const fallback = { main: file, mime: file.type || 'video/mp4', name: file.name, w: 1280, h: 720, duration: null, thumb: null };
+  const url = URL.createObjectURL(file);
+  try {
+    const r = await grabPoster(url, 15000);
+    return r ? { ...fallback, ...r } : fallback;
+  } finally { URL.revokeObjectURL(url); }
 }
 
 const PART = 24 * 1024 * 1024; // each request carries at most this much
@@ -133,3 +142,6 @@ export async function uploadMedia(file, onPct) {
   onPct && onPct(100);
   return { tgMsgId, thumbMsgId, kind: video ? 'video' : 'image', mime: p.mime, name: p.name, size: p.main.size, w: p.w, h: p.h, duration: p.duration ?? null };
 }
+
+/* Uploads a preview image on its own (used to give an existing video the poster it was missing). Returns the message id. */
+export const uploadThumb = (blob) => sendBlob(blob, 'preview.jpg', 'image/jpeg');
