@@ -4,6 +4,7 @@ import { uid, yearOf } from './utils';
 import { makeTaken } from './photoDate';
 import { useSession } from './session';
 import { USERS, isAdmin, ownerOf } from './users';
+import { notify, dismissToast } from './toast';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const Ctx = createContext(null);
@@ -131,6 +132,11 @@ export function StoreProvider({ children }) {
   }, []);
 
   useEffect(() => { load(false); }, [load]);
+  // Sync problems show as a notification that stays until it is fixed or dismissed.
+  useEffect(() => {
+    if (state.error && state.ready) notify({ key: 'sync-error', type: 'error', title: 'Couldn’t sync', text: state.error, duration: 0, action: { label: 'Retry', onClick: () => load(false) } });
+    else dismissToast('sync-error');
+  }, [state.error, state.ready, load]);
   useEffect(() => {
     const refresh = () => { if (pending.current === 0 && document.visibilityState === 'visible') load(true); };
     const t = setInterval(refresh, 30000);
@@ -407,12 +413,6 @@ export function StoreProvider({ children }) {
   return (
     <Ctx.Provider value={value}>
       {children}
-      {state.error && state.ready && (
-        <div className="sync-toast" role="alert">
-          <span>{state.error}</span>
-          <button type="button" onClick={() => load(false)}>Retry</button>
-        </div>
-      )}
     </Ctx.Provider>
   );
 }

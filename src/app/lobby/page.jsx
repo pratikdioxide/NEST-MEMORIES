@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import Icon from '../../components/Icon';
 import PhotoImg from '../../components/PhotoImg';
 import MoveDialog from '../../components/MoveDialog';
@@ -14,6 +13,7 @@ import { useUI } from '../../core/ui';
 import { useSession } from '../../core/session';
 import { useProfiles } from '../../core/profiles';
 import { ownerOf } from '../../core/users';
+import { notify } from '../../core/toast';
 import { fmtDate, fmtDay, groupByDay, plural } from '../../core/utils';
 
 export default function LobbyPage() {
@@ -27,33 +27,37 @@ export default function LobbyPage() {
   const [sel, setSel] = useState(new Set());
   const [mover, setMover] = useState(null); // array of photo ids being filed
   const [editor, setEditor] = useState(null); // array of photo ids whose date / circles are being edited
-  const [justAdded, setJustAdded] = useState(false);
-  const mounted = useRef(false);
+  const seen = useRef(null);
   const [syncing, setSyncing] = useState(false);
-  const [syncMsg, setSyncMsg] = useState('');
 
-  // Freshly uploaded photos land at the top of the lobby — surface a quick-action bar for them.
+  // Freshly added photos land in the lobby: tell the person, with a quick way to file them.
   useEffect(() => {
     if (!ready) return;
-    if (!mounted.current) { mounted.current = true; return; }
-    setJustAdded(true);
-    const t = setTimeout(() => setJustAdded(false), 9000);
-    return () => clearTimeout(t);
-  }, [lobby.length, ready]);
+    const known = seen.current;
+    seen.current = new Set(lobby.map((p) => p.id));
+    if (!known) return; // first load: nothing is "new"
+    const added = lobby.filter((p) => !known.has(p.id) && editable(p));
+    if (!added.length) return;
+    notify({
+      key: 'lobby-new', type: 'success', title: 'Just added',
+      text: `${plural(added.length, 'item')} waiting in the lobby.`,
+      duration: 9000, action: { label: 'File these', onClick: () => setMover(added.slice(0, 60).map((p) => p.id)) },
+    });
+  }, [lobby, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pull in anything posted straight into the Telegram channel, then reload the library.
   const syncTelegram = async () => {
     if (syncing) return;
-    setSyncing(true); setSyncMsg('');
+    setSyncing(true);
     try {
       const res = await fetch('/api/sync', { method: 'POST' });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || 'Could not check Telegram.');
       await refresh();
-      setSyncMsg(d.added ? `${plural(d.added, 'new item')} from Telegram` : 'Nothing new in Telegram');
-    } catch (e) { setSyncMsg(e.message || 'Could not check Telegram.'); }
+      if (d.added) notify({ key: 'telegram', type: 'success', title: 'Telegram synced', text: `${plural(d.added, 'new item')} from Telegram.` });
+      else notify({ key: 'telegram', type: 'info', title: 'Telegram', text: 'Nothing new in Telegram.' });
+    } catch (e) { notify({ key: 'telegram', type: 'error', title: 'Telegram', text: e.message || 'Could not check Telegram.' }); }
     setSyncing(false);
-    setTimeout(() => setSyncMsg(''), 6000);
   };
 
   const ids = useMemo(() => lobby.map((p) => p.id), [lobby]);
@@ -82,8 +86,6 @@ export default function LobbyPage() {
   const days = useMemo(() => groupByDay(lobby), [lobby]);
   const indexOf = useMemo(() => new Map(lobby.map((p, i) => [p.id, i])), [lobby]);
 
-  const fresh = justAdded ? selectable.slice(0, 6) : [];
-
   return (
     <div className="lobby">
       <header className="lobby-head">
@@ -107,25 +109,8 @@ export default function LobbyPage() {
               </button>
             )}
           </div>
-          {syncMsg && <p className="lobby-sync" role="status">{syncMsg}</p>}
         </div>
       </header>
-
-      {fresh.length > 0 && !selecting && (
-        <div className="justbar" role="status">
-          <span className="justbar-label">Just added</span>
-          <div className="justbar-thumbs">
-            {fresh.map((p) => <span key={p.id} className="justbar-thumb"><PhotoImg photo={p} /></span>)}
-          </div>
-          <div className="justbar-actions">
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setMover(fresh.map((p) => p.id))}>
-              <Icon name="folder" size={15} />File these
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => openUpload({ dest: 'lobby' })}><Icon name="plus" size={15} />More</button>
-            <Link href="/events" className="btn btn-quiet btn-sm">Events<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
-          </div>
-        </div>
-      )}
 
       {lobby.length === 0 ? (
         <div className="empty-inline"><NestIllustration className="empty-art sm" /><p>The lobby is empty. Everything has a home.</p></div>
@@ -213,7 +198,7 @@ export default function LobbyPage() {
       {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={() => { if (selecting) stop(); }} />}
 
       {mover && (
-        <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={() => { stop(); setJustAdded(false); }} />
+        <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={() => { stop(); }} />
       )}
     </div>
   );

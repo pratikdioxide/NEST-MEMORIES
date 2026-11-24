@@ -8,6 +8,7 @@ import { fmtDate, plural, todayISO } from '../core/utils';
 import { MAX_BYTES, isImage, isVideo, uploadMedia } from '../core/media';
 import { SOURCE_LABEL, detectTakenAt, makeTaken, quickGuess } from '../core/photoDate';
 import CirclePicker from './CirclePicker';
+import { notify } from '../core/toast';
 
 export default function UploadDialog() {
   const { upload, closeUpload } = useUI();
@@ -24,7 +25,7 @@ export default function UploadDialog() {
   const [allDate, setAllDate] = useState('');
   const [busy, setBusy] = useState(0);
   const [pct, setPct] = useState(0);
-  const [msg, setMsg] = useState('');
+  const warn = (text, type = 'error') => notify({ key: 'upload', type, title: type === 'error' ? 'Couldn’t add files' : 'Some files skipped', text });
   const [over, setOver] = useState(false);
   const [closing, setClosing] = useState(false);
   const requestClose = () => { if (closing || busy) return; setClosing(true); setTimeout(closeUpload, 200); };
@@ -42,9 +43,9 @@ export default function UploadDialog() {
 
   const addFiles = (list) => {
     const all = [...list].filter((f) => isImage(f) || isVideo(f));
-    if (!all.length) { setMsg('Only photos and videos can be added.'); return; }
+    if (!all.length) { warn('Only photos and videos can be added.'); return; }
     const imgs = all.filter((f) => f.size <= MAX_BYTES);
-    setMsg(imgs.length < all.length ? 'Telegram takes files up to 2 GB, so the bigger ones were skipped.' : '');
+    if (imgs.length < all.length) warn('Telegram takes files up to 2 GB, so the bigger ones were skipped.', 'info');
     if (!imgs.length) return;
     // Each file starts with a quick guess (file name / file date) and is then read for the real date taken (photo info, video info).
     const entries = imgs.map((file, i) => {
@@ -91,7 +92,6 @@ export default function UploadDialog() {
   const canSubmit = files.length > 0 && !busy && !detecting && files.every((f) => f.date) && (kind !== 'event' || albumId) && (kind !== 'new' || (title.trim() && evDate));
 
   const submit = async () => {
-    setMsg('');
     const out = [];
     let lastErr = '';
     for (let i = 0; i < files.length; i++) {
@@ -101,7 +101,7 @@ export default function UploadDialog() {
     }
     setBusy(0);
     setPct(0);
-    if (!out.length) { setMsg(lastErr || 'None of those files could be uploaded. Try again.'); return; }
+    if (!out.length) { warn(lastErr || 'None of those files could be uploaded. Try again.'); return; }
     const dest = kind === 'event' ? { kind, albumId } : kind === 'new' ? { kind, title: title.trim(), date: evDate } : kind === 'day' ? { kind, title: dayName.trim() } : { kind };
     const { albumId: id, albumIds } = actions.uploadPhotos(out, dest, { circleIds: [...circleSel] });
     router.push(id ? `/albums/${id}` : albumIds.length > 1 ? '/photos' : '/lobby');
@@ -217,7 +217,6 @@ export default function UploadDialog() {
 
           <CirclePicker circles={circles} on={circleSel} onToggle={toggleCircle}
             note={kind === 'new' ? 'The new event will show in these circles. Everything always shows in All.' : 'These photos will show in these circles. Everything always shows in All.'} />
-          {msg && <p className="form-msg" role="alert">{msg}</p>}
         </div>
 
         <div className="modal-foot">

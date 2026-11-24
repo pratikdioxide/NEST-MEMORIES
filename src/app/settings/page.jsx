@@ -7,6 +7,7 @@ import { useSession, signOut } from '../../core/session';
 import { isAdmin, USER_LIST } from '../../core/users';
 import { initialOf, resizeImage, useProfiles } from '../../core/profiles';
 import { useUI } from '../../core/ui';
+import { notify } from '../../core/toast';
 
 /* Name, email and photo. Everyone edits their own; the admin can also edit Ashish. Saved in the database. */
 function AccountCard() {
@@ -122,6 +123,9 @@ function PasswordCard() {
     return () => { live = false; };
   }, []);
   useEffect(() => { setF({ current: '', next: '', again: '' }); setMsg(null); }, [targetId]);
+  useEffect(() => {
+    if (msg) notify({ key: 'password', type: msg.ok ? 'success' : 'error', title: msg.ok ? 'Password updated' : 'Couldn’t update password', text: msg.text });
+  }, [msg]);
 
   const tooShort = f.next.length > 0 && f.next.length < 8;
   const mismatch = f.again.length > 0 && f.next !== f.again;
@@ -186,7 +190,6 @@ function PasswordCard() {
           {tooShort && <span className="hint" style={{ margin: 0 }}>Use at least 8 characters.</span>}
           {mismatch && <span className="hint" style={{ margin: 0 }}>The two new passwords don’t match.</span>}
         </div>
-        {msg && <p className={`pw-msg ${msg.ok ? 'ok' : 'err'}`} role="status">{msg.text}</p>}
       </form>
     </section>
   );
