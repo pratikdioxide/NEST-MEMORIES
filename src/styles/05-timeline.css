@@ -1,5 +1,5 @@
 /* =====================================================================
-   Timeline — a train line with posts on both sides
+   Timeline — a river with posts on both sides
    ===================================================================== */
 .tl { position: relative; padding-bottom: 40px; }
 .tl-sec { position: relative; padding: 26px 0 18px; scroll-margin-top: 20px; }
@@ -364,3 +364,59 @@
 /* Card footer: comment / photo / video pills show an icon + count only */
 .tl-pill { gap: 5px; padding: 5px 10px; }
 .tl-count.tl-vid .icon { color: var(--rose); }
+
+/* =====================================================================
+   Timeline river: the centre line is now a flowing river (same layout and order as before).
+   Light = clear sky-blue water with a soft bank; dark = deep night water with a cool glow.
+   ===================================================================== */
+.tl-sec {
+  --rv-a: #8fd0f6; --rv-b: #3b93da; --rv-c: #1d63ad;
+  --rv-bank: rgba(143, 208, 246, 0.30); --rv-glow: rgba(59, 147, 218, 0.28);
+  --rv-foam: rgba(255, 255, 255, 0.75); --rv-shade: rgba(10, 50, 110, 0.22);
+}
+[data-theme='dark'] .tl-sec {
+  --rv-a: #2f9ccb; --rv-b: #15628d; --rv-c: #082f4c;
+  --rv-bank: rgba(47, 156, 203, 0.13); --rv-glow: rgba(56, 189, 248, 0.32);
+  --rv-foam: rgba(190, 236, 255, 0.5); --rv-shade: rgba(0, 0, 0, 0.45);
+}
+
+/* the water */
+.tl-sec::before {
+  top: 70px; bottom: 6px; left: calc(50% - 8px); width: 16px; border-radius: 999px; z-index: 0;
+  background:
+    repeating-linear-gradient(168deg, var(--rv-foam) 0 1.5px, transparent 1.5px 22px),
+    linear-gradient(90deg, var(--rv-shade) 0%, transparent 32%, transparent 68%, var(--rv-shade) 100%),
+    linear-gradient(180deg, var(--rv-b) 0%, var(--rv-a) 35%, var(--rv-b) 70%, var(--rv-c) 100%);
+  background-size: 100% 44px, 100% 100%, 100% 260px;
+  box-shadow: 0 0 0 4px var(--rv-bank), 0 0 26px var(--rv-glow);
+  animation: river-flow 3.2s linear infinite;
+}
+@keyframes river-flow { to { background-position: 0 44px, 0 0, 0 260px; } }
+
+/* foam streak that drifts a little faster than the water */
+.tl-sec::after {
+  content: ''; position: absolute; z-index: 0; pointer-events: none; top: 70px; bottom: 6px; left: calc(50% - 2px); width: 4px; border-radius: 999px;
+  background: repeating-linear-gradient(to bottom, var(--rv-foam) 0 7px, transparent 7px 31px);
+  opacity: 0.55; animation: river-foam 2.1s linear infinite;
+}
+@keyframes river-foam { to { background-position: 0 31px; } }
+
+.tl-sec.narrow::before { left: 9px; }
+.tl-sec.narrow::after { left: 15px; }
+
+/* connectors = small streams into the river; station dots = buoys on the water */
+.tl-card::before { border-top: 2px dotted var(--rv-b); opacity: 0.55; }
+.tl-dot { width: 14px; height: 14px; border: 3px solid var(--rv-c); background: #fff; box-shadow: 0 0 0 3px var(--rv-bank), 0 2px 6px var(--rv-glow); }
+.tl-card.l .tl-dot { left: calc(100% + var(--mid) / 2 - 7px); }
+.tl-card.r .tl-dot { right: calc(100% + var(--mid) / 2 - 7px); }
+.tl-card:hover .tl-dot { background: var(--rv-a); }
+[data-theme='dark'] .tl-dot { background: #04141f; border-color: var(--rv-a); }
+[data-theme='dark'] .tl-card:hover .tl-dot { background: var(--rv-a); }
+[data-theme='dark'] .tl-card::before { border-top-color: var(--rv-a); opacity: 0.5; }
+
+/* month markers sit on the river like islands */
+.tl-mark-dot { background: linear-gradient(135deg, var(--rv-a), var(--rv-c)); }
+.tl-mark-pill { box-shadow: 0 0 0 6px var(--bg), 0 4px 14px -6px var(--rv-glow); }
+[data-theme='dark'] .tl-mark-pill { box-shadow: 0 0 0 6px #000, 0 0 16px -4px var(--rv-glow); border-color: rgba(47, 156, 203, 0.35); }
+
+@media (prefers-reduced-motion: reduce) { .tl-sec::before, .tl-sec::after { animation: none; } }
