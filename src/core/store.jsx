@@ -409,7 +409,9 @@ export function StoreProvider({ children }) {
     };
   }, []);
 
-  const value = useMemo(() => ({ ...state, albums: visible.albums, photos: visible.photos, comments: visible.comments, ...derived, actions, refresh: () => load(true) }), [state, visible, derived, actions, load]);
+  /* The built-in Ashish circle is only for the admin; Ashish (and anyone else) never sees it. */
+  const shownCircles = useMemo(() => (admin ? state.circles : state.circles.filter((c) => c.id !== ASHISH_ID)), [admin, state.circles]);
+  const value = useMemo(() => ({ ...state, circles: shownCircles, albums: visible.albums, photos: visible.photos, comments: visible.comments, ...derived, actions, refresh: () => load(true) }), [state, shownCircles, visible, derived, actions, load]);
   return (
     <Ctx.Provider value={value}>
       {children}
