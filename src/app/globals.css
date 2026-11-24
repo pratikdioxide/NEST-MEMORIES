@@ -1900,3 +1900,7 @@ input[type='time'].field { padding-right: 10px; }
 
 /* ---------- home slideshow: smaller title ---------- */
 .stage-title { font-size: clamp(1.15rem, 2.2vw, 1.6rem); line-height: 1.1; letter-spacing: -0.015em; }
+
+/* ---------- edit dialog: owner row (admin only) ---------- */
+.edit-owner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); font-size: 14px; color: var(--muted); }
+.edit-owner strong { color: var(--text); }
