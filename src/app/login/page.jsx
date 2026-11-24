@@ -19,7 +19,9 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 
 const CUT = 0.52; // where the cut runs through the word, as a fraction of its height (same value as --cut in the CSS)
-const SEG = { A: 0.3, B: 0.74 }; // flight time split: hop + swoop (0 to A), the horizontal pass over the word (A to B), then away (B to 1)
+/* Flight time split, with three speeds: the hop out of the letter at a medium pace (0 to A, ~1.3 s), the pass over the word FAST (A to B, ~0.45 s),
+   then the climb away SLOW (B to 1, ~1.7 s). With DUR = 3450 ms. */
+const SEG = { A: 0.377, B: 0.507 };
 const bez = (p0, p1, p2, p3, t) => { const u = 1 - t; return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3; };
 
 /* Builds the flight: the bird hops out of its letter, swoops down to the near end of the word, flies straight along the cut line
@@ -45,7 +47,7 @@ function planFlight(x0, y0, W, H, size, dir, word) {
       y = yMid + Math.sin(u * Math.PI * 3) * 3;
     } else {                     // climb away
       const u = (t - SEG.B) / (1 - SEG.B);
-      const e = u * u;
+      const e = 1 - Math.pow(1 - u, 3);   // leaves the word quickly, then slows right down
       x = lerp(xe, xo, e);
       y = lerp(yMid, yo, e) - Math.sin(u * Math.PI) * H * 0.05;
     }
@@ -80,7 +82,7 @@ function fly(layer, origin, dir, word) {
   const size = Math.max(70, Math.min(170, origin.width * 1.05));
   const x0 = origin.left + origin.width / 2;
   const y0 = origin.top + origin.height / 2;
-  const DUR = 2000; // faster than before
+  const DUR = 3450; // medium out of the letter, fast across the word, slow away
   const pts = planFlight(x0, y0, W, H, size, dir, word);
 
   // ripple where the letter lets go of the bird
@@ -194,7 +196,7 @@ export default function LoginPage() {
     const dur = fly(layer.current, el.getBoundingClientRect(), dir, word);
     const pass1 = dur * SEG.B;
     later(() => setSplit(true), pass1);               // the bird has crossed the whole word: top and bottom halves part
-    later(() => setPanel(true), pass1 + 1000);        // then the password field
+    later(() => setPanel(true), pass1 + 1300);        // then the password field
     later(() => setAway(-1), Math.min(dur, 2600));
   };
 
