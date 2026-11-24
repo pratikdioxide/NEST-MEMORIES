@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import Icon from '../../../components/Icon';
@@ -30,6 +30,16 @@ export default function AlbumPage() {
   const [sel, setSel] = useState(() => new Set());
   const [editor, setEditor] = useState(null);
   const [mover, setMover] = useState(null);
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef(null);
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e) => { if (!menuRef.current?.contains(e.target)) setMenu(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setMenu(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [menu]);
   const stop = () => { setSelecting(false); setSel(new Set()); };
   const toggle = (pid) => setSel((cur) => { const n = new Set(cur); n.has(pid) ? n.delete(pid) : n.add(pid); return n; });
 
@@ -72,9 +82,18 @@ export default function AlbumPage() {
               {album.description && <p className="album-desc">{album.description}</p>}
               <div className="album-actions">
                 <button type="button" className="btn btn-primary" disabled={!photos.length} onClick={() => openViewer(ids, 0, { albumId: id })}><Icon name="play" size={14} />Open gallery</button>
-                <button type="button" className="btn btn-ghost" onClick={() => openUpload({ albumId: id })}><Icon name="plus" size={17} strokeWidth={2.3} />Add photos</button>
-                <button type="button" className="btn btn-ghost" onClick={() => setEditing(true)}><Icon name="edit" size={16} />Edit {isEvent ? 'event' : 'day'}</button>
-                <button type="button" className={`btn ${selecting ? 'btn-sun' : 'btn-ghost'}`} disabled={!photos.length} onClick={() => (selecting ? stop() : setSelecting(true))}><Icon name={selecting ? 'close' : 'check'} size={16} strokeWidth={2.3} />{selecting ? 'Done selecting' : 'Select photos'}</button>
+                <div className="amenu" ref={menuRef}>
+                  <button type="button" className={`btn btn-ghost amenu-btn ${menu || selecting ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" onClick={() => setMenu((o) => !o)}>
+                    <Icon name="more" size={20} />
+                  </button>
+                  {menu && (
+                    <div className="amenu-pop" role="menu">
+                      <button type="button" role="menuitem" className="amenu-item" onClick={() => { setMenu(false); openUpload({ albumId: id }); }}><Icon name="plus" size={18} strokeWidth={2.3} /><span>Add photos</span></button>
+                      <button type="button" role="menuitem" className="amenu-item" onClick={() => { setMenu(false); setEditing(true); }}><Icon name="edit" size={17} /><span>Edit {isEvent ? 'event' : 'day'}</span></button>
+                      <button type="button" role="menuitem" className="amenu-item" disabled={!photos.length} onClick={() => { setMenu(false); if (selecting) stop(); else setSelecting(true); }}><Icon name={selecting ? 'close' : 'check'} size={17} strokeWidth={2.3} /><span>{selecting ? 'Done selecting' : 'Select photos'}</span></button>
+                    </div>
+                  )}
+                </div>
               </div>
           </>
         </div>
