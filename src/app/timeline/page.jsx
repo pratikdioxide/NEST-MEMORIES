@@ -29,7 +29,6 @@ function Post({ album, side, index, authorFor, only, narrow }) {
   const ids = list.map((p) => p.id);
   const isEvent = album.type === 'event';
   const when = fmtRange(album.date, album.endDate); // "24 Nov 2026" / "24–26 Nov 2026"
-  const day = !album.endDate || album.endDate === album.date ? new Date(`${album.date}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short' }) : '';
   const kindTag = <span className={`tl-kind ${isEvent ? 'ev' : 'dy'} ${narrow ? '' : 'chip'}`}><span className="tl-kico"><Icon name={isEvent ? 'sparkle' : 'calendar'} size={narrow ? 12 : 11} strokeWidth={2.4} /></span>{isEvent ? 'Event' : 'Random'}</span>;
   const comments = commentCount.get('album:' + album.id) || 0;
   const videos = list.filter((p) => p.kind === 'video').length;
@@ -46,7 +45,6 @@ function Post({ album, side, index, authorFor, only, narrow }) {
           <span className="tl-name"><strong>{author.name}</strong>{author.you && <span className="tl-you">YOU</span>}</span>
           <small>@{author.handle}{narrow ? ` · ${when}` : ''}</small>
         </span>
-        {!narrow && kindTag}
       </header>
 
       <Link prefetch={false} href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>
@@ -59,7 +57,7 @@ function Post({ album, side, index, authorFor, only, narrow }) {
       </div>
 
       <footer className="tl-actions">
-        {!narrow && <time className="tl-when" dateTime={album.date}><Icon name="calendar" size={14} strokeWidth={2.2} />{day ? `${day}, ` : ''}{when}</time>}
+        {!narrow && kindTag}
         <Link prefetch={false} href={`/albums/${album.id}#comments`} className="tl-pill" title={comments ? plural(comments, 'comment') : 'Add a comment'} aria-label={comments ? plural(comments, 'comment') : 'Add a comment'}><Icon name="chat" size={15} />{comments}</Link>
         {images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={15} />{images}</span>}
         {videos > 0 && <span className="tl-pill tl-count tl-vid" title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="play" size={13} />{videos}</span>}

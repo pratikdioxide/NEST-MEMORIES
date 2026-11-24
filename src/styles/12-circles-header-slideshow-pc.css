@@ -430,39 +430,46 @@
    ===================================================================== */
 .tl-circbtn { display: none; }
 
-/* timeline is 20% smaller than full size, sits flush LEFT and leaves the free space on the right.
-   Date (day, month, year) sits beside every card on the side next to the line, and again at the bottom. Events and random days look the same. */
+/* timeline is 28% smaller than full size (72% wide), sits flush LEFT and leaves the free space on the right.
+   Date (day, month, year) stands on the OUTER side of each card (away from the line) and again at the bottom.
+   Event / Random chip sits at the bottom of the card, on the side next to the line. Events and random days look the same. */
 @media (min-width: 761px) {
-  .tl-sec { width: 80%; margin: 0; }
-  .tl-badge { padding: 9px 30px 10px; }
-  .tl-badge strong { font-size: 2.15rem; }
-  .tl-badge small { font-size: 10px; }
-  .tl-mark-pill { gap: 10px; padding: 7px 8px 7px 18px; }
-  .tl-mark-pill b { font-size: 1.15rem; }
-  .tl-mark-pill em { min-width: 24px; height: 24px; font-size: 11.5px; }
-  .tl-sec:not(.narrow) .tl-cols { --mid: 150px; }
-  .tl-sec:not(.narrow) .tl-col.l, .tl-sec:not(.narrow) .tl-col.r { padding-left: 0; padding-right: 0; }
-  .tl-col { gap: 30px; padding-bottom: 28px; }
-  .tl-spacer { height: calc(31.25cqw + 62px); margin-bottom: -30px; }
+  .tl-sec { width: 72%; margin: 0; }
+  .tl-badge { padding: 8px 27px 9px; }
+  .tl-badge strong { font-size: 1.95rem; }
+  .tl-badge small { font-size: 9px; }
+  .tl-mark-pill { gap: 9px; padding: 6px 7px 6px 16px; }
+  .tl-mark-pill b { font-size: 1.05rem; }
+  .tl-mark-pill em { min-width: 22px; height: 22px; font-size: 10.5px; }
+  .tl-sec:not(.narrow) .tl-cols { --mid: 110px; }
+  .tl-sec:not(.narrow) .tl-col.l { padding-left: 36px; padding-right: 0; }
+  .tl-sec:not(.narrow) .tl-col.r { padding-right: 36px; padding-left: 0; }
+  .tl-col { gap: 27px; padding-bottom: 25px; }
+  .tl-spacer { height: calc(31.25cqw + 56px); margin-bottom: -27px; }
 
-  /* dot sits 48px from the card; the date fills the gap between card and dot */
-  .tl-sec:not(.narrow) .tl-dot { top: 22px; width: 15px; height: 15px; border-width: 3px; }
-  .tl-sec:not(.narrow) .tl-card.l .tl-dot { left: calc(100% + 48px - 7.5px); right: auto; }
-  .tl-sec:not(.narrow) .tl-card.r .tl-dot { right: calc(100% + 48px - 7.5px); left: auto; }
-  .tl-vdate { font-size: 1.3rem; top: 12px; }
-  .tl-card.l .tl-vdate { left: calc(100% + 10px); right: auto; transform: none; }
-  .tl-card.r .tl-vdate { right: calc(100% + 10px); left: auto; transform: rotate(180deg); }
+  .tl-sec:not(.narrow) .tl-dot { top: 20px; width: 14px; height: 14px; border-width: 3px; }
+  .tl-sec:not(.narrow) .tl-card.l .tl-dot { left: calc(100% + 18px - 7px); right: auto; }
+  .tl-sec:not(.narrow) .tl-card.r .tl-dot { right: calc(100% + 18px - 7px); left: auto; }
+  .tl-vdate { font-size: 1.17rem; top: 11px; }
+  .tl-card.l .tl-vdate { right: calc(100% + 9px); left: auto; transform: rotate(180deg); }
+  .tl-card.r .tl-vdate { left: calc(100% + 9px); right: auto; transform: none; }
 
-  .tl-sec:not(.narrow) .tl-card { gap: 10px; padding: 11px; border-radius: 18px; }
-  .tl-sec:not(.narrow) .tl-card .tl-title { font-size: 1.2rem; }
-  .tl-sec:not(.narrow) .tl-desc { font-size: 13px; }
-  .tl-sec:not(.narrow) .tl-name strong { font-size: 14px; }
-  .tl-sec:not(.narrow) .tl-who small { font-size: 11.5px; }
-  .tl-sec:not(.narrow) .tl-head .avatar { width: 32px; height: 32px; font-size: 13px; }
-  .tl-sec:not(.narrow) .tl-media, .tl-sec:not(.narrow) .tl-media .collage { border-radius: 13px; }
-  .tl-sec:not(.narrow) .tl-kind.chip { font-size: 10px; }
-  .tl-sec:not(.narrow) .tl-pill { font-size: 12px; padding: 6px 10px; }
-  .tl-sec:not(.narrow) .tl-open { font-size: 11.5px; }
+  .tl-sec:not(.narrow) .tl-card { gap: 9px; padding: 10px; border-radius: 16px; }
+  .tl-sec:not(.narrow) .tl-card .tl-title { font-size: 1.08rem; }
+  .tl-sec:not(.narrow) .tl-desc { font-size: 11.5px; }
+  .tl-sec:not(.narrow) .tl-name strong { font-size: 12.6px; }
+  .tl-sec:not(.narrow) .tl-who small { font-size: 10.5px; }
+  .tl-sec:not(.narrow) .tl-head .avatar { width: 29px; height: 29px; font-size: 12px; }
+  .tl-sec:not(.narrow) .tl-media, .tl-sec:not(.narrow) .tl-media .collage { border-radius: 12px; }
+  .tl-sec:not(.narrow) .tl-pill { font-size: 11px; padding: 5px 9px; }
+  .tl-sec:not(.narrow) .tl-open { font-size: 10.5px; }
+  .tl-sec:not(.narrow) .tl-when { font-size: 11px; }
+
+  /* Event / Random chip in the footer, toward the line: right end on left cards, left end on right cards */
+  .tl-sec:not(.narrow) .tl-actions .tl-kind.chip { margin: 0; font-size: 9.5px; }
+  .tl-sec:not(.narrow) .tl-actions .tl-kind.chip .tl-kico { width: 18px; height: 18px; }
+  .tl-card.l .tl-actions .tl-kind.chip { order: 9; }
+  .tl-card.r .tl-actions .tl-kind.chip { order: -1; }
 }
 
 /* date line at the bottom of every card (events and random days alike) */
