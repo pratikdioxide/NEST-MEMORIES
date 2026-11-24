@@ -5,7 +5,8 @@
    How it stays cheap: the position ("cursor") is kept in memory, so a quiet channel costs one Telegram request and
    no database query. Neon is only touched when something new arrives. Messages missed while the server slept are
    caught up on the next start. Imported items belong to the admin (only the admin sees them in the lobby until they are shared),
-   unless the caption has #ashish: then they go to Ashish's lobby and he owns them. Env: TELEGRAM_SYNC=off disables it, TELEGRAM_SYNC_HISTORY=skip ignores what is already in the
+   unless the caption has #ashish: then they go to Ashish's lobby and he owns them. A plain text post "#in" in the channel switches
+   on Ashish's lobby: every photo / video after it goes to him, until a text post "#out" switches back to the admin's lobby. Env: TELEGRAM_SYNC=off disables it, TELEGRAM_SYNC_HISTORY=skip ignores what is already in the
    channel the first time it runs. */
 import fs from 'fs';
 import os from 'os';
@@ -38,6 +39,24 @@ function routeFor(m, info) {
     for (const [k, t] of ST.groups) if (Date.now() - t > 6 * 3600 * 1000) ST.groups.delete(k);
   }
   return tagged;
+}
+/* "#in" / "#out" text posts flip the mode for everything that follows. Messages are handled in id order, so the mode is right even when catching up. */
+const modeCommand = (m) => {
+  if (m?.media) return null;
+  const t = String(m?.message || '').trim();
+  if (t.length > 40) return null;
+  const x = /^#(in|out)(?![\p{L}\p{N}_])/iu.exec(t);
+  return x ? x[1].toLowerCase() : null;
+};
+async function loadMode() {
+  const { rows } = await query("select value from tg_sync where key = 'mode'");
+  return rows[0]?.value === 'in' ? 'in' : 'out';
+}
+async function setMode(mode) {
+  if (ST.mode === mode) return;
+  await query("insert into tg_sync (key, value) values ('mode', $1) on conflict (key) do update set value = excluded.value", [mode]);
+  ST.mode = mode;
+  console.log(`[sync] #${mode}: new uploads now go to ${mode === 'in' ? OTHER() : OWNER()}'s lobby`);
 }
 const cleanCaption = (c) => String(c || '').replace(tagRe('giu'), '$1').replace(/[ \t]{2,}/g, ' ').trim().slice(0, 2000);
 
@@ -92,7 +111,7 @@ function takenFor(info) {
 
 async function ingest(m, info) {
   const thumbMsgId = await storePreview(m, info);
-  const toOther = routeFor(m, info); // tagged posts go straight to the other person, who owns them (the admin can still take them back)
+  const toOther = routeFor(m, info) || ST.mode === 'in'; // tagged posts go straight to the other person, who owns them (the admin can still take them back)
   const r = await query(
     `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, shared_from)
      values ($1, null, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) on conflict (id) do nothing`,
@@ -105,6 +124,7 @@ async function ingest(m, info) {
 async function run() {
   if (!enabled() || !telegramConfigured() || !dbConfigured()) return { added: 0 };
   if (ST.cursor === null) ST.cursor = await loadCursor();
+  if (!ST.mode) ST.mode = await loadMode();
   let added = 0;
 
   for (let round = 0; round < 20; round++) {
@@ -118,6 +138,10 @@ async function run() {
 
     for (const { m, info } of items) {
       const id = Number(m.id);
+      if (!info) {
+        const cmd = modeCommand(m);
+        if (cmd) { try { await setMode(cmd); } catch (e) { console.error('[sync] could not save mode:', e.message); stop = true; break; } }
+      }
       if (info && !known.has(id)) {
         if (isOwnRecent(id)) { stop = true; break; } // our own upload; its database row is still on the way, look again next time
         try { added += await ingest(m, info); } catch (e) { console.error('[sync] import failed for message', id, '-', e.message); stop = true; break; }
