@@ -174,6 +174,7 @@ export default function TimelinePage() {
   const [manage, setManage] = useState(false);
   const [circOpen, setCircOpen] = useState(false); // mobile: circles dropdown
   const circRef = useRef(null);
+  const [circQ, setCircQ] = useState(''); // PC panel: filter when there are many circles
 
   const circle = circles.find((c) => c.id === circleId) || null;
   /* An event / day is in a circle when the whole thing is in it, or when some of its photos are. */
@@ -299,6 +300,36 @@ export default function TimelinePage() {
       <div className="circ-addcard">
         <button type="button" className="circ-add" onClick={() => setDialog({})}><Icon name="plus" size={18} strokeWidth={2.4} />New circle</button>
       </div>
+      <section className="cpc" aria-label="Circles">
+        <header className="cpc-head">
+          <div>
+            <h3>Circles</h3>
+            <p>{plural(circles.length + 1, 'view')}</p>
+          </div>
+          <button type="button" className="cpc-edit" onClick={() => setManage(true)} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={15} /></button>
+        </header>
+        {circles.length > 6 && (
+          <input className="cpc-search" type="search" value={circQ} onChange={(e) => setCircQ(e.target.value)} placeholder="Find a circle" aria-label="Find a circle" />
+        )}
+        <div className="cpc-list" role="tablist" aria-label="Circles">
+          {!circQ.trim() && (
+            <button type="button" role="tab" aria-selected={circleId === 'all'} className={`cpc-row ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => setCircleId('all')}>
+              <span className="cpc-av all"><Icon name="grid" size={15} strokeWidth={2.2} /></span>
+              <span className="cpc-txt"><strong>All</strong><small>Everything</small></span>
+              <b className="cpc-n">{totalAll}</b>
+            </button>
+          )}
+          {circles.filter((c) => c.name.toLowerCase().includes(circQ.trim().toLowerCase())).map((c) => (
+            <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`cpc-row ${circleId === c.id ? 'on' : ''}`} style={{ '--c': CIRCLE_COLORS[c.tint % CIRCLE_COLORS.length] }} onClick={() => setCircleId(c.id)}>
+              <span className="cpc-av">{c.name.trim().slice(0, 1).toUpperCase() || '•'}</span>
+              <span className="cpc-txt"><strong>{c.name}</strong><small>{plural(countOf(c), 'post')}</small></span>
+              <b className="cpc-n">{countOf(c)}</b>
+            </button>
+          ))}
+          {circQ.trim() && !circles.some((c) => c.name.toLowerCase().includes(circQ.trim().toLowerCase())) && <p className="cpc-none">No circle called “{circQ.trim()}”.</p>}
+        </div>
+        <button type="button" className="cpc-new" onClick={() => setDialog({})}><Icon name="plus" size={16} strokeWidth={2.5} />New circle</button>
+      </section>
       </div>
       <div className="tl-main">
       {manage && <ManageCircles circles={circles} countOf={countOf}

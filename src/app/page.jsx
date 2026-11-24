@@ -8,6 +8,8 @@ import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
 import { fmtDate, fmtRange, plural } from '../core/utils';
 
+const RAIL_MAX = 9;
+
 export default function HomePage() {
   const { events, sorted, byAlbum, lobby } = useLibrary();
   const { openViewer } = useUI();
@@ -29,6 +31,7 @@ export default function HomePage() {
   const [cur, setCur] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [hold, setHold] = useState(false);
+  const [railAll, setRailAll] = useState(false); // thumbnails under the stage: 9 at first, the rest after "+N more"
   useEffect(() => {
     if (!playing || hold || slides.length < 2) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -86,12 +89,21 @@ export default function HomePage() {
           )}
         </div>
         {s && (
-        <div className="home-rail" role="tablist" aria-label="Slides">
-          {slides.map((sl, i) => (
+        <div className={`home-rail ${railAll ? 'all' : ''}`} role="tablist" aria-label="Slides">
+          {(railAll || slides.length <= RAIL_MAX ? slides : slides.slice(0, RAIL_MAX - 1)).map((sl, i) => (
             <button key={sl.album.id} type="button" role="tab" aria-selected={i === idx} className={i === idx ? 'on' : ''} onClick={() => setCur(i)} aria-label={sl.album.title}>
               <PhotoImg photo={sl.photo} />
             </button>
           ))}
+          {!railAll && slides.length > RAIL_MAX && (
+            <button type="button" className={`rail-more ${idx >= RAIL_MAX - 1 ? 'on' : ''}`} onClick={() => setRailAll(true)} aria-label={`Show ${slides.length - (RAIL_MAX - 1)} more`}>
+              <PhotoImg photo={slides[RAIL_MAX - 1].photo} />
+              <span className="rail-more-label"><b>+{slides.length - (RAIL_MAX - 1)}</b><small>more</small></span>
+            </button>
+          )}
+          {railAll && slides.length > RAIL_MAX && (
+            <button type="button" className="rail-less" onClick={() => setRailAll(false)}>Show less</button>
+          )}
         </div>
         )}
       </div>
