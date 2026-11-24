@@ -29,6 +29,7 @@ function Post({ album, side, index, authorFor, only, narrow }) {
   const ids = list.map((p) => p.id);
   const isEvent = album.type === 'event';
   const when = fmtRange(album.date, album.endDate); // "24 Nov 2026" / "24–26 Nov 2026"
+  const kindTag = <span className={`tl-kind ${isEvent ? 'ev' : 'dy'} ${narrow ? '' : 'chip'}`}><span className="tl-kico"><Icon name={isEvent ? 'sparkle' : 'calendar'} size={narrow ? 12 : 11} strokeWidth={2.4} /></span>{isEvent ? 'Event' : 'Random'}</span>;
   const comments = commentCount.get('album:' + album.id) || 0;
   const videos = list.filter((p) => p.kind === 'video').length;
   const images = list.length - videos;
@@ -36,28 +37,18 @@ function Post({ album, side, index, authorFor, only, narrow }) {
   return (
     <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 6) }}>
       <span className="tl-dot" aria-hidden="true" />
-      <span className={`tl-kind ${isEvent ? 'ev' : 'dy'} ${narrow ? '' : 'bm'}`}><Icon name={isEvent ? 'sparkle' : 'calendar'} size={12} strokeWidth={2.4} />{isEvent ? 'Event' : 'Random'}</span>
-      {!narrow && (
-        <div className="tl-when">
-          <b className="tl-date">{when}</b>
-          <Link prefetch={false} href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>
-          {list.length > 0 && (
-            <span className="tl-nums">
-              {images > 0 && <span title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={14} />{images}</span>}
-              {videos > 0 && <span title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="play" size={12} />{videos}</span>}
-            </span>
-          )}
-        </div>
-      )}
+      {narrow && kindTag}
+      {!narrow && <time className="tl-vdate" dateTime={album.date}>{when}</time>}
       <header className={`tl-head ${narrow ? '' : 'pc'}`}>
         <UserCircle user={author.id} size="md" />
         <span className="tl-who">
           <span className="tl-name"><strong>{author.name}</strong>{author.you && <span className="tl-you">YOU</span>}</span>
           <small>@{author.handle}{narrow ? ` · ${when}` : ''}</small>
         </span>
+        {!narrow && kindTag}
       </header>
 
-      {narrow && <Link prefetch={false} href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>}
+      <Link prefetch={false} href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>
       {album.description && <p className="tl-desc">{album.description}</p>}
 
       <div className="tl-media">
@@ -68,8 +59,8 @@ function Post({ album, side, index, authorFor, only, narrow }) {
 
       <footer className="tl-actions">
         <Link prefetch={false} href={`/albums/${album.id}#comments`} className="tl-pill" title={comments ? plural(comments, 'comment') : 'Add a comment'} aria-label={comments ? plural(comments, 'comment') : 'Add a comment'}><Icon name="chat" size={15} />{comments}</Link>
-        {narrow && images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={15} />{images}</span>}
-        {narrow && videos > 0 && <span className="tl-pill tl-count tl-vid" title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="play" size={13} />{videos}</span>}
+        {images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={15} />{images}</span>}
+        {videos > 0 && <span className="tl-pill tl-count tl-vid" title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="play" size={13} />{videos}</span>}
         <Link prefetch={false} href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
       </footer>
     </article>

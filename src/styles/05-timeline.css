@@ -382,18 +382,21 @@
 .tl-sec:not(.narrow) .tl-card.r .tl-dot { right: calc(100% + 16px - 9px); }
 .tl-sec:not(.narrow) .tl-card:hover .tl-dot { background: var(--text); }
 
-/* big date, name, counts */
-.tl-card .tl-when { display: grid; gap: 3px; padding-right: 108px; min-width: 0; }
-.tl-date { font-family: var(--font-display), Georgia, serif; font-size: 1.55rem; font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; }
-.tl-card .tl-when .tl-title { font-size: 0.98rem; font-weight: 600; font-style: italic; color: var(--muted); }
-.tl-card .tl-when .tl-title:hover { color: var(--text); }
-.tl-nums { display: flex; align-items: center; gap: 12px; margin-top: 2px; color: var(--muted); font-size: 12.5px; font-weight: 700; }
-.tl-nums > span { display: inline-flex; align-items: center; gap: 5px; }
-.tl-head.pc { padding-right: 0; }
+/* date, month and year sit outside the card, on the side away from the path, turned 90 degrees */
+.tl-sec:not(.narrow) .tl-col.l { padding-left: 38px; }
+.tl-sec:not(.narrow) .tl-col.r { padding-right: 38px; }
+.tl-vdate { position: absolute; top: 8px; display: block; margin: 0; font-family: var(--font-display), Georgia, serif; font-size: 1.05rem; font-weight: 800; line-height: 1; letter-spacing: 0.01em; white-space: nowrap; color: var(--text); writing-mode: vertical-rl; }
+.tl-card.l .tl-vdate { right: calc(100% + 10px); transform: rotate(180deg); }
+.tl-card.r .tl-vdate { left: calc(100% + 10px); }
+.tl-head.pc { padding-right: 0; align-items: center; }
+.tl-head.pc .tl-who { flex: 1; min-width: 0; }
+.tl-sec:not(.narrow) .tl-card .tl-title { font-size: 1.15rem; margin-top: 2px; }
 
-/* Event / Random: a wide horizontal bookmark on the top-right edge, notched at the end */
-.tl-kind.bm { top: 16px; right: 0; gap: 7px; padding: 6px 26px 6px 14px; border: 0; border-radius: 0; font-size: 11px; letter-spacing: 0.1em;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 11px) 50%, 100% 100%, 0 100%); }
-.tl-kind.bm.ev { background: var(--text); color: var(--bg); }
-.tl-kind.bm.dy { background: var(--surface-3); color: var(--text); }
-[data-theme='dark'] .tl-kind.bm.dy { background: rgba(255, 255, 255, 0.14); color: var(--text); }
+/* Event / Random: a tidy chip with an icon disc, on the right of the author row */
+.tl-kind.chip { position: static; flex: none; margin-left: auto; gap: 6px; padding: 3px 11px 3px 3px; border: 1.5px solid var(--text); font-size: 11px; letter-spacing: 0.04em; text-transform: none; }
+.tl-kind.chip .tl-kico { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; }
+.tl-kind.chip.ev { background: var(--text); color: var(--bg); }
+.tl-kind.chip.ev .tl-kico { background: var(--bg); color: var(--text); }
+.tl-kind.chip.dy { background: transparent; color: var(--text); border-style: dashed; }
+.tl-kind.chip.dy .tl-kico { background: var(--text); color: var(--bg); }
+[data-theme='dark'] .tl-kind.chip.dy { background: transparent; }
