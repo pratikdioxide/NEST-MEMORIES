@@ -1,6 +1,6 @@
 /* Reads and writes the library in Neon. The client sends the same small actions its reducer uses ("ops"). */
 import { query, tx } from './db';
-import { deleteMessages } from './telegram';
+import { ignoreMessages } from './telegram';
 import { USERS } from '../core/users';
 
 const g = globalThis;
@@ -271,7 +271,7 @@ export async function applyOps(me, ops) {
     ACCESS.clear();
     bumpVersion().catch((e) => console.error('[library] version bump failed:', e.message));
   }
-  if (gone.length) deleteMessages(gone); // best effort, after the database commit
+  if (gone.length) ignoreMessages(gone); // the website never deletes from Telegram: the files stay in the channel
 }
 
 /* ---------- profiles ---------- */

@@ -16,7 +16,7 @@ import { dbConfigured, query } from './db';
 import { bumpVersion } from './library';
 import { USERS } from '../core/users';
 import { dateFromFilename, detectTakenAt, localParts, setDateZone } from '../core/photoDate';
-import { describeMessage, fetchAfter, getTelegram, isOwnRecent, latestMessageId, previewBuffer, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
+import { describeMessage, fetchAfter, getTelegram, isIgnored, isOwnRecent, latestMessageId, previewBuffer, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
 
 const g = globalThis;
 const ST = (g.__nestSync = g.__nestSync || { started: false, cursor: null, running: null, timer: null, last: null });
@@ -178,7 +178,7 @@ async function run() {
         const cmd = modeCommand(m);
         if (cmd) { try { await setMode(cmd); } catch (e) { console.error('[sync] could not save mode:', e.message); stop = true; break; } }
       }
-      if (info && !known.has(id)) {
+      if (info && !known.has(id) && !isIgnored(id)) {
         if (isOwnRecent(id)) { stop = true; break; } // our own upload; its database row is still on the way, look again next time
         try { added += await ingest(m, info); ST.fails.delete(id); } catch (e) {
           const n = (ST.fails.get(id) || 0) + 1;

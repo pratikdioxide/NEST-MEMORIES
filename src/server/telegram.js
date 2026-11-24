@@ -118,6 +118,16 @@ export async function uploadFromDisk({ path, name, size, uploadId, video }) {
   return message.id;
 }
 
+/* Deleting in the website only removes the item from the library. The file stays in the Telegram channel.
+   The ids are remembered so the channel scan does not bring a just-deleted item back into the lobby. */
+S.ignored = S.ignored || new Set();
+export function ignoreMessages(ids) {
+  for (const id of ids.filter(Boolean)) S.ignored.add(Number(id));
+  if (S.ignored.size > 5000) S.ignored = new Set([...S.ignored].slice(-2500));
+}
+export const isIgnored = (id) => S.ignored.has(Number(id));
+
+/* Not used by the website any more (kept in case a real Telegram delete is ever wanted). */
 export async function deleteMessages(ids) {
   const list = ids.filter(Boolean).map(Number);
   if (!list.length || !telegramConfigured()) return;
