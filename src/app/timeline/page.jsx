@@ -360,17 +360,16 @@ export default function TimelinePage() {
                 {!circQ.trim() && (
                   <div className="cpc-grid cpc-all cpc-toprow">
                     <button type="button" role="tab" aria-selected={circleId === 'all'} className={`cpc-tile all ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => setCircleId('all')} title="Everything">
-                      <span className="cpc-ico all"><Icon name="grid" size={18} strokeWidth={2.1} /></span>
+                      <span className="cpc-ico all"><Icon name="grid" size={18} strokeWidth={2.1} /><b className="cpc-n">{totalAll}</b></span>
                       <span className="cpc-allt"><strong>All</strong></span>
-                      <b className="cpc-allb">{totalAll}</b>
                     </button>
                     {me && (
                       <button type="button" role="tab" aria-selected={circleId === me.id} className={`cpc-tile all ${circleId === me.id ? 'on' : ''}`} style={circleVars(me)} onClick={() => setCircleId(me.id)} title={`${me.name} · ${plural(countOf(me), 'post')}`}>
                         <span className={`cpc-ico ${me.icon ? 'has-img' : ''}`}>
                           {me.icon ? <img src={me.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{me.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
+                          <b className="cpc-n">{countOf(me)}</b>
                         </span>
                         <span className="cpc-allt"><strong>{me.name}</strong></span>
-                        <b className="cpc-allb">{countOf(me)}</b>
                       </button>
                     )}
                   </div>
