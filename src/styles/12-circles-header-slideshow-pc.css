@@ -428,20 +428,19 @@
 /* =====================================================================
    Timeline (PC): big full-width cards + circles as a floating, draggable pop-up
    ===================================================================== */
-.tl-circbtn { display: none; }
 
-/* timeline is 28% smaller than full size (72% wide), sits flush LEFT and leaves the free space on the right.
+/* timeline: compact cards that fill the space between the left sidebar and the circles panel.
    Date (day, month, year) stands on the OUTER side of each card (away from the line) and again at the bottom.
    Event / Random chip sits at the bottom of the card, on the side next to the line. Events and random days look the same. */
 @media (min-width: 761px) {
-  .tl-sec { width: 72%; margin: 0; }
+  .tl-sec { width: 100%; margin: 0; }
   .tl-badge { padding: 8px 27px 9px; }
   .tl-badge strong { font-size: 1.95rem; }
   .tl-badge small { font-size: 9px; }
   .tl-mark-pill { gap: 9px; padding: 6px 7px 6px 16px; }
   .tl-mark-pill b { font-size: 1.05rem; }
   .tl-mark-pill em { min-width: 22px; height: 22px; font-size: 10.5px; }
-  .tl-sec:not(.narrow) .tl-cols { --mid: 110px; }
+  .tl-sec:not(.narrow) .tl-cols { --mid: 100px; }
   .tl-sec:not(.narrow) .tl-col.l { padding-left: 36px; padding-right: 0; }
   .tl-sec:not(.narrow) .tl-col.r { padding-right: 36px; padding-left: 0; }
   .tl-col { gap: 27px; padding-bottom: 25px; }
@@ -476,37 +475,30 @@
 .tl-when { display: inline-flex; align-items: center; gap: 6px; margin-right: 4px; color: var(--text); font-size: 12px; font-weight: 700; white-space: nowrap; }
 .tl-when .icon { color: var(--terra); }
 
-@media (min-width: 1100px) {
-  /* the circles column is gone: the timeline uses the full width */
-  .tl-body { display: block; }
-  .circ-side { display: none !important; }
-  .tl-main { width: 100%; }
 
-  /* round Circles button, right of "Events" */
-  .tl-circbtn {
-    display: inline-grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%;
-    background: var(--surface); color: var(--text); cursor: pointer; box-shadow: var(--shadow-sm);
-    transition: background-color 0.16s, border-color 0.16s, color 0.16s;
-  }
-  .tl-circbtn:hover { border-color: var(--text); background: var(--surface-2); }
-  .tl-circbtn.on { background: var(--text); color: var(--bg); border-color: var(--text); }
-  .tl-circbtn.has:not(.on) { border-color: var(--c); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--c); }
-  .tl-circbtn:focus-visible { outline: 2px solid var(--terra); outline-offset: 3px; }
-  [data-theme='dark'] .tl-circbtn { background: #0b0b0b; }
-  [data-theme='dark'] .tl-circbtn.on { background: #fff; color: #000; }
-  [data-theme='dark'] .tl-circbtn.has:not(.on) { box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--c); }
-
-  /* the floating panel itself: no dimmed or blurred page behind it */
-  .cpc.cpc-pop {
-    position: fixed; z-index: 70; box-sizing: border-box; width: 228px; max-height: calc(100vh - 166px); transform-origin: center;
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.1);
-    -webkit-backdrop-filter: none; backdrop-filter: none; will-change: transform, opacity;
-  }
-  [data-theme='dark'] .cpc.cpc-pop { background: #0b0b0b; border-color: rgba(255, 255, 255, 0.16); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7); }
-  .cpc-drag { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
-  .cpc-pop.dragging, .cpc-pop.dragging .cpc-drag { cursor: grabbing; }
-  .cpc-pop.dragging { box-shadow: 0 26px 64px rgba(0, 0, 0, 0.3); }
-  .cpc-head-btns { display: inline-flex; gap: 6px; flex: none; }
-  .cpc-edit { cursor: pointer; }
+/* Timeline (PC): same gap to the left sidebar as the Home slideshow (22px), circles panel docked on the right */
+@media (min-width: 901px) {
+  .page:has(> .tl) { margin-left: 248px; padding-left: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .cpc-pop { will-change: auto; } }
+@media (min-width: 1500px) {
+  .page:has(> .tl) { margin-left: max(248px, calc(50vw - 534px)); }
+}
+/* narrower screens: slimmer circles panel and tighter cards so everything fits */
+@media (min-width: 1100px) and (max-width: 1299px) {
+  .tl-body { grid-template-columns: minmax(0, 1fr) 196px; gap: 20px; }
+  .cpc { width: 196px; }
+  .tl-sec:not(.narrow) .tl-cols { --mid: 76px; }
+  .tl-sec:not(.narrow) .tl-col.l { padding-left: 32px; }
+  .tl-sec:not(.narrow) .tl-col.r { padding-right: 32px; }
+}
+
+/* Event / Random label: stands vertically like the date, on the side next to the timeline, near the bottom of the card */
+.tl-vkind { display: none; }
+@media (min-width: 761px) {
+  .tl-sec:not(.narrow) .tl-vkind {
+    position: absolute; bottom: 12px; display: block; margin: 0; writing-mode: vertical-rl; white-space: nowrap;
+    font-family: var(--font-display), Georgia, serif; font-size: 1.05rem; font-weight: 800; line-height: 1; letter-spacing: 0.04em; color: var(--text);
+  }
+  .tl-sec:not(.narrow) .tl-card.l .tl-vkind { left: calc(100% + 6px); transform: none; }
+  .tl-sec:not(.narrow) .tl-card.r .tl-vkind { right: calc(100% + 6px); transform: rotate(180deg); }
+}
