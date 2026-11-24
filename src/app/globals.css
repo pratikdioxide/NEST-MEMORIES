@@ -1891,3 +1891,9 @@ input[type='time'].field { padding-right: 10px; }
 .amenu-item:hover:not(:disabled) { background: var(--surface-2); }
 .amenu-item:hover:not(:disabled) .icon { color: var(--terra); }
 .amenu-item:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ---------- home slideshow: smaller controls (phone and desktop) ---------- */
+.stage-ctrl { gap: 2px; padding: 3px; }
+.stage-ctrl .ctrl { width: 26px; height: 26px; }
+.stage-ctrl .ctrl .icon { width: 13px; height: 13px; }
+.stage-ctrl .ctrl-main .icon { width: 11px; height: 11px; }
