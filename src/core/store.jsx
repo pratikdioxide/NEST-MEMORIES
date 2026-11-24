@@ -15,7 +15,7 @@ export const ASHISH_ID = 'c-ashish';
 const withAshish = (list) => {
   const found = (list || []).find((c) => c.id === ASHISH_ID);
   const rest = (list || []).filter((c) => c.id !== ASHISH_ID);
-  return [found ? { ...found, builtin: true } : { id: ASHISH_ID, name: 'Ashish', tint: 3, albumIds: [], builtin: true }, ...rest];
+  return [found ? { ...found, builtin: true, kind: 'person' } : { id: ASHISH_ID, name: 'Ashish', tint: 3, albumIds: [], builtin: true, kind: 'person' }, ...rest];
 };
 /* Nothing is bundled with the app: everything comes from Neon (rows) and Telegram (the actual photos and videos). */
 const initial = { albums: [], photos: [], comments: [], circles: withAshish([]), ready: false, error: '' };
@@ -403,7 +403,7 @@ export function StoreProvider({ children }) {
     sharePhotos: (ids, userId, shared = true) => act({ type: 'sharePhotos', ids, userId, shared }),
     updatePhoto: (id, patch) => act({ type: 'updatePhoto', id, patch }),
     setThumb: (id, thumbMsgId) => act({ type: 'setThumb', id, thumbMsgId }),
-    addCircle: (name, albumIds, tint = 0, icon = '', color = '') => { const id = uid('c-'); act({ type: 'addCircle', circle: { id, name, albumIds, tint, ...(icon ? { icon } : {}), ...(color ? { color } : {}) } }); return id; },
+    addCircle: (name, albumIds, tint = 0, icon = '', color = '', kind = 'other') => { const id = uid('c-'); act({ type: 'addCircle', circle: { id, name, albumIds, tint, kind, ...(icon ? { icon } : {}), ...(color ? { color } : {}) } }); return id; },
     updateCircle: (id, patch) => act({ type: 'updateCircle', id, patch }),
     deleteCircle: (id) => act({ type: 'deleteCircle', id }),
     addComment: (targetType, targetId, text) => act({ type: 'addComment', comment: { id: uid('c'), targetType, targetId, author: userRef.current?.name || 'Pratik', authorId: userRef.current?.id, text, at: new Date().toISOString() } }),

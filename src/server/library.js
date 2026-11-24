@@ -20,7 +20,7 @@ const photo = (r) => {
   return o;
 };
 const comment = (r) => ({ id: r.id, targetType: r.target_type, targetId: r.target_id, author: r.author, authorId: r.author_id, text: r.text, at: r.at });
-const circle = (r) => { const o = { id: r.id, name: r.name, tint: r.tint, albumIds: Array.isArray(r.album_ids) ? r.album_ids : [] }; if (r.icon) o.icon = r.icon; if (r.color) o.color = r.color; return o; };
+const circle = (r) => { const o = { id: r.id, name: r.name, tint: r.tint, albumIds: Array.isArray(r.album_ids) ? r.album_ids : [] }; if (r.icon) o.icon = r.icon; if (r.color) o.color = r.color; if (r.kind === 'person') o.kind = 'person'; return o; };
 
 export async function loadLibrary(me) {
   const admin = USERS[me]?.role === 'admin';
@@ -75,7 +75,7 @@ async function photoAccessUncached(me, id) {
 /* ---------- patches (only these fields can be changed) ---------- */
 const ALBUM_COLS = { title: 'title', type: 'type', date: 'date', endDate: 'end_date', description: 'description', cover: 'cover', tint: 'tint' };
 const PHOTO_COLS = { caption: 'caption', albumId: 'album_id', takenAt: 'taken_at', circleIds: 'circle_ids' };
-const CIRCLE_COLS = { name: 'name', tint: 'tint', albumIds: 'album_ids', icon: 'icon', color: 'color' };
+const CIRCLE_COLS = { name: 'name', tint: 'tint', albumIds: 'album_ids', icon: 'icon', color: 'color', kind: 'kind' };
 
 const cleanColor = (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}(,#[0-9a-fA-F]{6})?$/.test(v) ? v : '');
 
@@ -90,6 +90,7 @@ function setClause(patch, cols, from) {
     else if (k === 'tint') v = int(v);
     else if (k === 'color') v = cleanColor(v); // custom colour / gradient: "#rrggbb" or "#rrggbb,#rrggbb"; empty clears it
     else if (k === 'icon') v = typeof v === 'string' && v.startsWith('data:image/') ? str(v, 60000) : ''; // small data-URL; empty clears it
+    else if (k === 'kind') v = v === 'person' ? 'person' : 'other'; // which part of the circles panel it sits in
     else if (k === 'title') v = str(v, 200);
     else if (k === 'description') v = str(v, 4000);
     else if (k === 'caption') v = str(v, 2000);
@@ -233,8 +234,8 @@ async function apply(c, me, admin, op) {
       const ci = op.circle || {};
       if (!ci.id) break;
       await c.query(
-        `insert into circles (id, owner, name, tint, album_ids, icon, color) values ($1,$2,$3,$4,$5,$6,$7) on conflict (owner, id) do nothing`,
-        [str(ci.id, 80), me, str(ci.name, 60), int(ci.tint), JSON.stringify(Array.isArray(ci.albumIds) ? ci.albumIds.map((x) => str(x, 80)).slice(0, 2000) : []), typeof ci.icon === 'string' && ci.icon.startsWith('data:image/') ? str(ci.icon, 60000) : '', cleanColor(ci.color)]
+        `insert into circles (id, owner, name, tint, album_ids, icon, color, kind) values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (owner, id) do nothing`,
+        [str(ci.id, 80), me, str(ci.name, 60), int(ci.tint), JSON.stringify(Array.isArray(ci.albumIds) ? ci.albumIds.map((x) => str(x, 80)).slice(0, 2000) : []), typeof ci.icon === 'string' && ci.icon.startsWith('data:image/') ? str(ci.icon, 60000) : '', cleanColor(ci.color), ci.kind === 'person' ? 'person' : 'other']
       );
       break;
     }
