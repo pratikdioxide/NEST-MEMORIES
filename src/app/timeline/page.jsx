@@ -18,7 +18,7 @@ import { ownerOf } from '../../core/users';
 import { MONTHS, fmtRange, plural } from '../../core/utils';
 
 /* One "post" on the train line: an event or a random day. */
-function Post({ album, side, index, authorFor, only }) {
+function Post({ album, side, index, authorFor, only, narrow }) {
   const author = authorFor(album);
   const { byAlbum, commentCount } = useLibrary();
   const { openViewer } = useUI();
@@ -28,6 +28,7 @@ function Post({ album, side, index, authorFor, only }) {
   const lead = cover ? [cover, ...list.filter((p) => p.id !== cover.id)] : list;
   const ids = list.map((p) => p.id);
   const isEvent = album.type === 'event';
+  const when = fmtRange(album.date, album.endDate); // "24 Nov 2026" / "24–26 Nov 2026"
   const comments = commentCount.get('album:' + album.id) || 0;
   const videos = list.filter((p) => p.kind === 'video').length;
   const images = list.length - videos;
@@ -35,16 +36,28 @@ function Post({ album, side, index, authorFor, only }) {
   return (
     <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 6) }}>
       <span className="tl-dot" aria-hidden="true" />
-      <span className={`tl-kind ${isEvent ? 'ev' : 'dy'}`}><Icon name={isEvent ? 'sparkle' : 'calendar'} size={12} strokeWidth={2.4} />{isEvent ? 'Event' : 'Random'}</span>
-      <header className="tl-head">
+      <span className={`tl-kind ${isEvent ? 'ev' : 'dy'} ${narrow ? '' : 'bm'}`}><Icon name={isEvent ? 'sparkle' : 'calendar'} size={12} strokeWidth={2.4} />{isEvent ? 'Event' : 'Random'}</span>
+      {!narrow && (
+        <div className="tl-when">
+          <b className="tl-date">{when}</b>
+          <Link prefetch={false} href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>
+          {list.length > 0 && (
+            <span className="tl-nums">
+              {images > 0 && <span title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={14} />{images}</span>}
+              {videos > 0 && <span title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="play" size={12} />{videos}</span>}
+            </span>
+          )}
+        </div>
+      )}
+      <header className={`tl-head ${narrow ? '' : 'pc'}`}>
         <UserCircle user={author.id} size="md" />
         <span className="tl-who">
           <span className="tl-name"><strong>{author.name}</strong>{author.you && <span className="tl-you">YOU</span>}</span>
-          <small>@{author.handle} · {fmtRange(album.date, album.endDate)}</small>
+          <small>@{author.handle}{narrow ? ` · ${when}` : ''}</small>
         </span>
       </header>
 
-      <Link prefetch={false} href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>
+      {narrow && <Link prefetch={false} href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>}
       {album.description && <p className="tl-desc">{album.description}</p>}
 
       <div className="tl-media">
@@ -55,8 +68,8 @@ function Post({ album, side, index, authorFor, only }) {
 
       <footer className="tl-actions">
         <Link prefetch={false} href={`/albums/${album.id}#comments`} className="tl-pill" title={comments ? plural(comments, 'comment') : 'Add a comment'} aria-label={comments ? plural(comments, 'comment') : 'Add a comment'}><Icon name="chat" size={15} />{comments}</Link>
-        {images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={15} />{images}</span>}
-        {videos > 0 && <span className="tl-pill tl-count tl-vid" title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="play" size={13} />{videos}</span>}
+        {narrow && images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={15} />{images}</span>}
+        {narrow && videos > 0 && <span className="tl-pill tl-count tl-vid" title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="play" size={13} />{videos}</span>}
         <Link prefetch={false} href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
       </footer>
     </article>
@@ -87,12 +100,12 @@ function MonthGroup({ month, items, offset = 0, narrow, authorFor, onlyFor }) {
         {!narrow && (
           <div className="tl-col l">
             {!firstLeft && left.length > 0 && right.length > 0 && <div className="tl-spacer" aria-hidden="true" />}
-            {left.map((a) => <Post key={a.id} album={a} side="l" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} />)}
+            {left.map((a) => <Post key={a.id} album={a} side="l" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} narrow={narrow} />)}
           </div>
         )}
         <div className="tl-col r">
           {!narrow && firstLeft && left.length > 0 && right.length > 0 && <div className="tl-spacer" aria-hidden="true" />}
-          {right.map((a) => <Post key={a.id} album={a} side="r" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} />)}
+          {right.map((a) => <Post key={a.id} album={a} side="r" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} narrow={narrow} />)}
         </div>
       </div>
     </div>
@@ -112,9 +125,43 @@ function YearSection({ data, base = 0, narrow, authorFor, onlyFor }) {
     return [...map.entries()].sort((x, y) => y[0] - x[0]).map(([m, list]) => ({ month: { m, key: `${data.year}-${m + 1}` }, list }));
   }, [items, data.year]);
   const memories = items.reduce((n, a) => n + (byAlbum.get(a.id) || []).length, 0);
+  const secRef = useRef(null);
+  const svgRef = useRef(null);
+  const pathRef = useRef(null);
+
+  /* PC: one winding line that passes through every card's dot, in time order (mobile keeps the plain dashed line). */
+  useEffect(() => {
+    const sec = secRef.current, svg = svgRef.current, path = pathRef.current;
+    if (!sec || !svg || !path) return undefined;
+    if (narrow) { path.setAttribute('d', ''); return undefined; }
+    const draw = () => {
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return;
+      const inv = ctm.inverse();
+      const to = (x, y) => { const q = new DOMPoint(x, y).matrixTransform(inv); return [q.x, q.y]; };
+      const box = svg.getBoundingClientRect();
+      const [w, h] = to(box.right, box.bottom);
+      const dots = [...sec.querySelectorAll('.tl-dot')].map((d) => { const r = d.getBoundingClientRect(); return to(r.left + r.width / 2, r.top + r.height / 2); }).sort((a, b) => a[1] - b[1]);
+      if (!dots.length) { path.setAttribute('d', ''); return; }
+      const pts = [[w / 2, 70], ...dots, [w / 2, h - 6]];
+      let d = `M${pts[0][0]} ${pts[0][1]}`;
+      for (let i = 1; i < pts.length; i += 1) {
+        const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], m = (y2 - y1) / 2;
+        d += ` C${x1} ${y1 + m} ${x2} ${y2 - m} ${x2} ${y2}`;
+      }
+      path.setAttribute('d', d);
+    };
+    draw();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(draw) : null;
+    ro?.observe(sec);
+    window.addEventListener('resize', draw);
+    const t = setTimeout(draw, 400); // after images / fonts settle
+    return () => { ro?.disconnect(); window.removeEventListener('resize', draw); clearTimeout(t); };
+  }, [narrow, items]);
 
   return (
-    <section id={`y${data.year}`} data-year={data.year} className={`tl-sec ${narrow ? 'narrow' : ''}`}>
+    <section ref={secRef} id={`y${data.year}`} data-year={data.year} className={`tl-sec ${narrow ? 'narrow' : ''}`}>
+      <svg ref={svgRef} className="tl-wind" aria-hidden="true"><path ref={pathRef} /></svg>
       <div className="tl-badge">
         <strong>{data.year}</strong>
         <small>{plural(memories, 'memory', 'memories')}</small>
