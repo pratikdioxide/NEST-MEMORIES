@@ -1,0 +1,74 @@
+/* =====================================================================
+   Login: only the word NEST. Secret taps open the password box; the bird flies away.
+   ===================================================================== */
+.bg-pattern:has(+ .page-auth) { display: none; }
+.lg { position: relative; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; overflow: hidden; padding: 24px 16px; }
+.lg-pattern {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  opacity: calc(var(--pattern-opacity) * 1.9); filter: var(--pattern-filter);
+}
+.lg-pattern::before {
+  content: ''; position: absolute; inset: -830px -400px; background: url('/bg-pattern.svg') 0 0 / 380px auto repeat;
+  animation: lg-drift 110s linear infinite; will-change: transform;
+}
+/* tile is 380 x 822.8px, so one tile of travel loops with no jump */
+@keyframes lg-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(380px, 822.8px, 0); } }
+
+.lg-stage { position: relative; z-index: 2; display: grid; justify-items: center; }
+.lg-word {
+  display: flex; align-items: center; justify-content: center; gap: clamp(0.1em, 1.2vw, 0.22em);
+  font-family: var(--font-display), Georgia, serif; font-weight: 800; line-height: 1;
+  font-size: clamp(4.2rem, 24vw, 15rem); letter-spacing: 0; color: var(--text); user-select: none; -webkit-user-select: none;
+}
+.lg-letter {
+  display: inline-block; margin: 0; padding: 0.06em 0.02em; border: 0; background: none; color: inherit; font: inherit; line-height: 1;
+  cursor: default; -webkit-tap-highlight-color: transparent; outline: none;
+  opacity: 0; transform: translateY(0.35em);
+  animation: lg-in 0.9s var(--ease) both; animation-delay: calc(var(--i) * 0.12s + 0.15s);
+  transition: opacity 0.6s var(--ease);
+}
+.lg-letter.gone { opacity: 0.12 !important; }
+@keyframes lg-in { to { opacity: 1; transform: none; } }
+
+.lg-panel {
+  position: absolute; top: calc(100% + clamp(10px, 3vh, 26px)); left: 50%; transform: translateX(-50%);
+  width: min(380px, calc(100vw - 32px)); display: grid; justify-items: center; gap: 10px;
+  animation: lg-panel 0.6s var(--ease) both;
+}
+@keyframes lg-panel { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.lg-who { font-size: 11.5px; font-weight: 700; letter-spacing: 0.42em; text-transform: uppercase; color: var(--muted); padding-left: 0.42em; }
+.lg-field {
+  position: relative; display: flex; align-items: center; width: 100%; padding: 5px 5px 5px 20px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--shadow);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.lg-field:focus-within { border-color: var(--text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 12%, transparent); }
+.lg-field input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--text); font: inherit; font-size: 16px; padding: 10px 0; }
+.lg-field input::placeholder { color: var(--muted); letter-spacing: 0.04em; }
+.lg-eye, .lg-go { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
+.lg-eye { background: none; color: var(--muted); }
+.lg-eye:hover { color: var(--text); background: var(--surface-2); }
+.lg-go { background: var(--terra); color: var(--ink); transition: transform 0.18s var(--ease), opacity 0.18s; }
+.lg-go:hover:not(:disabled) { transform: translateX(2px); }
+.lg-go:disabled { opacity: 0.35; cursor: not-allowed; }
+.lg-spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--ink) 35%, transparent); border-top-color: var(--ink); animation: lg-rot 0.7s linear infinite; }
+@keyframes lg-rot { to { transform: rotate(360deg); } }
+.lg-field.shake { animation: lg-shake 0.42s cubic-bezier(.36, .07, .19, .97) both; }
+@keyframes lg-shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-7px); } 40%, 60% { transform: translateX(7px); } }
+.lg-err { min-height: 1.3em; margin: 0; font-size: 13.5px; font-weight: 600; color: var(--text); text-align: center; }
+[data-theme='dark'] .lg-field { background: rgba(255, 255, 255, 0.05); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+
+/* the bird (built in JS) */
+.lg-fly { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+.fly-bird { position: absolute; left: 0; top: 0; display: block; will-change: transform, opacity; filter: drop-shadow(0 16px 12px color-mix(in srgb, var(--text) 22%, transparent)); }
+.fly-flap {
+  display: block; width: 100%; height: 100%; background: var(--text); will-change: transform;
+  -webkit-mask: url('/nest-icon.svg') center / contain no-repeat; mask: url('/nest-icon.svg') center / contain no-repeat;
+}
+.fly-ring { position: absolute; border-radius: 50%; border: 2px solid var(--text); transform: translate(-50%, -50%); }
+.fly-feather { position: absolute; width: 7px; height: 18px; border-radius: 80% 20% 80% 20%; background: var(--text); opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .lg-pattern::before { animation: none; }
+  .lg-letter { animation-duration: 0.01s; animation-delay: 0s; }
+}
+

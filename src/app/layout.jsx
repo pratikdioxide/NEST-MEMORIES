@@ -1,4 +1,15 @@
-import './globals.css';
+import '../styles/01-base.css';
+import '../styles/02-sidebar-nav.css';
+import '../styles/03-home-photos-album.css';
+import '../styles/04-modals-lobby-events.css';
+import '../styles/05-timeline.css';
+import '../styles/06-accounts-login-settings.css';
+import '../styles/07-mobile-polish.css';
+import '../styles/08-login-nest.css';
+import '../styles/09-timeline-pc-bottombar.css';
+import '../styles/10-photos-upload-selection.css';
+import '../styles/11-toasts-upload-home.css';
+import '../styles/12-circles-header-slideshow-pc.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';
 import { COOKIE, readSession } from '../core/auth';

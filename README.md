@@ -90,7 +90,7 @@ Anything you post in the private channel from the Telegram app (photos, videos, 
 
 A quiet archive rather than a bold poster: warm paper background (`--bg`), soft cream cards with hairline borders, a serif display face (Playfair Display) for headings, a handwritten face (Caveat) for dates and notes, and Figtree for body copy. Accent colour is terracotta. The page pattern is a faint line-art repeat kept at 5% opacity (`public/bg-pattern.svg`).
 
-Fonts are **self-hosted** in `public/fonts` (no Google Fonts request at build or runtime). Both light and dark themes are defined as CSS variables in `src/app/globals.css`.
+Fonts are **self-hosted** in `public/fonts` (no Google Fonts request at build or runtime). Both light and dark themes are defined as CSS variables in `src/styles/01-base.css`.
 
 ## Where things live
 
@@ -98,7 +98,7 @@ Fonts are **self-hosted** in `public/fonts` (no Google Fonts request at build or
 - `src/app/api/` – `library`, `ops`, `profile`, `password`, `login`, `logout`, `ping`, `media/upload`, `media/[id]`, `media/progress/[id]`.
 - `src/core/store.jsx` – the in-memory library, loaded from `/api/library` and synced through `/api/ops`. `src/core/media.js` – previews and chunked upload.
 - `src/instrumentation.js` – connects to Telegram and starts the self-ping when the server boots.
-- `src/app/globals.css` – the whole design system: tokens, layout, cards, timeline, lobby, modals.
+- `src/styles/*.css` – the design system, split into 12 numbered files (tokens and base first). They are imported in numbered order from `src/app/layout.jsx`; keep that order, because later rules override earlier ones.
 - `public/` – logo, page pattern, favicon, self-hosted fonts.
 
 ## Pages
