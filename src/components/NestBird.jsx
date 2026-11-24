@@ -67,7 +67,7 @@ export default function NestBird() {
     let raf = 0, bird = null, last = 0;
     const timers = [];
     const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.push(id); };
-    const s = { mode: 'idle', x: 0, y: 0, th: 0, v: 0, tx: 0, ty: 0, born: 0, from: 1, takeoff: false, scale: 1, lf: 0, nextPick: 0, nextLoop: 0, loopLeft: 0 };
+    const s = { mode: 'idle', x: 0, y: 0, th: 0, v: 0, tx: 0, ty: 0, born: 0, from: 1, takeoff: false, scale: 1, lf: 0, nextPick: 0, nextLoop: 0, loopLeft: 0, loopDir: -1, dirT: 1, flip: 1, rot: null };
     const mark = (v) => { if (v) document.documentElement.dataset.bird = 'out'; else delete document.documentElement.dataset.bird; };
     const store = (v) => { try { if (v) sessionStorage.setItem(KEY, '1'); else sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ } };
 
@@ -116,28 +116,38 @@ export default function NestBird() {
       raf = requestAnimationFrame(tick);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      if (s.loopLeft > 0) { // now and then: a loop-the-loop
-        const w = 3.8 * dt;
-        s.th += (Math.cos(s.th) >= 0 ? 1 : -1) * w;
+      if (s.loopLeft > 0) { // now and then: one proper loop-the-loop (turn direction is fixed for the whole loop)
+        const w = 2.6 * dt;
+        s.th += s.loopDir * w;
         s.loopLeft -= w;
       } else {
         const want = Math.atan2(s.ty - s.y, s.tx - s.x);
         let d = want - s.th;
         while (d > Math.PI) d -= 2 * Math.PI;
         while (d < -Math.PI) d += 2 * Math.PI;
-        const m = 2.4 * dt;
+        const m = 2.2 * dt;
         s.th += Math.max(-m, Math.min(m, d));
         if (Math.hypot(s.tx - s.x, s.ty - s.y) < 90 || now > s.nextPick) pick(now);
-        if (now > s.nextLoop) { s.loopLeft = Math.PI * 2; s.nextLoop = now + 9000 + Math.random() * 6000; }
+        if (now > s.nextLoop) {
+          const right = Math.cos(s.th) >= 0;
+          s.loopLeft = Math.PI * 2; s.loopDir = right ? -1 : 1; s.dirT = right ? 1 : -1; // loop upwards, facing the same way all the way round
+          s.nextLoop = now + 10000 + Math.random() * 7000;
+        }
       }
-      s.v = lerp(s.v, 150 + Math.sin(now / 900) * 25, Math.min(1, dt * 1.5));
+      s.v = lerp(s.v, 140 + Math.sin(now / 1400) * 12, Math.min(1, dt * 1.5));
       s.x += Math.cos(s.th) * s.v * dt;
-      s.y += Math.sin(s.th) * s.v * dt + Math.sin(now / 160) * 0.35;
+      s.y += Math.sin(s.th) * s.v * dt;
       const vx = Math.cos(s.th), vy = Math.sin(s.th);
-      const dir = vx >= 0 ? 1 : -1;
-      const rot = (Math.atan2(vy, dir * vx) * 180) / Math.PI - NATIVE;
+      if (s.loopLeft <= 0 && Math.abs(vx) > 0.2) s.dirT = vx >= 0 ? 1 : -1; // small dead-zone near straight up / down: no flicker
+      s.flip += Math.max(-dt * 7, Math.min(dt * 7, s.dirT - s.flip));      // the bird turns around smoothly instead of snapping
+      let deg = (Math.atan2(vy, s.dirT * vx) * 180) / Math.PI - NATIVE;
+      if (s.rot === null) s.rot = deg;
+      while (deg - s.rot > 180) deg -= 360;
+      while (deg - s.rot < -180) deg += 360;
+      s.rot += (deg - s.rot) * Math.min(1, dt * 12);
       s.scale = s.takeoff ? lerp(s.from, 1, easeOut(Math.min(1, (now - s.born) / 900))) : 1;
-      bird.style.transform = `translate(${s.x - S / 2}px, ${s.y - S / 2}px) scale(${dir}, 1) rotate(${rot}deg) scale(${s.scale})`;
+      const bob = Math.sin(now / 350) * 3;
+      bird.style.transform = `translate(${s.x - S / 2}px, ${s.y - S / 2 + bob}px) scale(${s.flip}, 1) rotate(${s.rot}deg) scale(${s.scale})`;
       if (now - s.lf > 650) { s.lf = now; feather(s.x, s.y); }
     };
 
@@ -146,7 +156,7 @@ export default function NestBird() {
       const now = performance.now();
       s.mode = 'roam'; s.x = cx; s.y = cy; s.v = 70; s.born = now; s.takeoff = takeoff; s.from = Math.max(0.3, logoPx / S);
       s.th = takeoff ? -Math.PI / 3 : (cx < window.innerWidth / 2 ? 0 : Math.PI);
-      s.lf = now; s.nextLoop = now + 3500; s.loopLeft = 0;
+      s.lf = now; s.nextLoop = now + 5000; s.loopLeft = 0; s.rot = null; s.dirT = Math.cos(s.th) >= 0 ? 1 : -1; s.flip = s.dirT;
       pick(now);
       last = now;
       mark(true); store(true);
