@@ -71,8 +71,7 @@ export default function HomePage() {
             <>
               <div className="stage-shade" />
               <div className="stage-title">
-                <span className="eyebrow" style={{ color: 'rgba(255,255,255,0.82)' }}>Featured event</span>
-                <p style={{ marginTop: 8 }} aria-live="polite">{s.album.title}</p>
+                <p aria-live="polite">{s.album.title}</p>
               </div>
               <div className="stage-chips">
                 <span className="chip chip-white"><Icon name="calendar" size={13} />{fmtRange(s.album.date, s.album.endDate)}</span>
