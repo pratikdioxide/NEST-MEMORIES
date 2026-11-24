@@ -205,6 +205,8 @@ export default function TimelinePage() {
   const [circOpen, setCircOpen] = useState(false); // mobile: circles dropdown
   const circRef = useRef(null);
   const [circQ, setCircQ] = useState(''); // PC panel: filter when there are many circles
+  const [grpOpen, setGrpOpen] = useState({ person: false, other: false }); // PC panel: People / Other start hidden (tiny icons only)
+  const toggleGrp = (k) => setGrpOpen((o) => ({ ...o, [k]: !o[k] }));
 
   const circle = circles.find((c) => c.id === circleId) || null;
   const { people: pplAll, other: othAll } = splitCircles(circles);
@@ -351,37 +353,68 @@ export default function TimelinePage() {
           <input className="cpc-search" type="search" value={circQ} onChange={(e) => setCircQ(e.target.value)} placeholder="Find a circle" aria-label="Find a circle" />
         )}
         <div className="cpc-body" role="tablist" aria-label="Circles">
-          {!circQ.trim() && (
-            <div className="cpc-grid cpc-all">
-              <button type="button" role="tab" aria-selected={circleId === 'all'} className={`cpc-tile all ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => setCircleId('all')} title="Everything">
-                <span className="cpc-ico all"><Icon name="grid" size={22} strokeWidth={2.1} /></span>
-                <span className="cpc-allt"><strong>All</strong><small>Everything, every circle</small></span>
-                <b className="cpc-allb">{totalAll}</b>
-              </button>
-            </div>
-          )}
-          {[['People', 'person', pplList], ['Other', 'other', othList]].map(([label, kind, list]) => (list.length > 0 || !circQ.trim()) && (
-            <section key={kind} className="cpc-sec" aria-label={label}>
-              <h4 className="cpc-grp"><span>{label}</span><em>{list.length}</em>
-                <button type="button" className="cpc-grp-add" onClick={() => startNew(kind)} aria-label={`New ${kind === 'person' ? 'person' : 'other'} circle`} title={`New circle in ${label}`}><Icon name="plus" size={13} strokeWidth={2.8} /></button>
-              </h4>
-              {list.length === 0
-                ? <p className="cpc-empty">{kind === 'person' ? 'Add someone with +' : 'Nothing here yet'}</p>
-                : (
-                  <div className="cpc-grid in">
-                    {list.map((c) => (
-                      <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`cpc-tile ${circleId === c.id ? 'on' : ''}`} style={circleVars(c)} onClick={() => setCircleId(c.id)} title={`${c.name} · ${plural(countOf(c), 'post')}`}>
-                        <span className={`cpc-ico ${c.icon ? 'has-img' : ''}`}>
-                          {c.icon ? <img src={c.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{c.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
-                          <b className="cpc-n">{countOf(c)}</b>
+          {(() => {
+            const me = !circQ.trim() ? (pplList.find((c) => c.builtin) || pplList[0] || null) : null; /* Ashish sits beside "All" */
+            return (
+              <>
+                {!circQ.trim() && (
+                  <div className="cpc-grid cpc-all cpc-toprow">
+                    <button type="button" role="tab" aria-selected={circleId === 'all'} className={`cpc-tile all ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => setCircleId('all')} title="Everything">
+                      <span className="cpc-ico all"><Icon name="grid" size={18} strokeWidth={2.1} /></span>
+                      <span className="cpc-allt"><strong>All</strong></span>
+                      <b className="cpc-allb">{totalAll}</b>
+                    </button>
+                    {me && (
+                      <button type="button" role="tab" aria-selected={circleId === me.id} className={`cpc-tile all ${circleId === me.id ? 'on' : ''}`} style={circleVars(me)} onClick={() => setCircleId(me.id)} title={`${me.name} · ${plural(countOf(me), 'post')}`}>
+                        <span className={`cpc-ico ${me.icon ? 'has-img' : ''}`}>
+                          {me.icon ? <img src={me.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{me.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
                         </span>
-                        <span className="cpc-nm">{c.name}</span>
+                        <span className="cpc-allt"><strong>{me.name}</strong></span>
+                        <b className="cpc-allb">{countOf(me)}</b>
                       </button>
-                    ))}
+                    )}
                   </div>
                 )}
-            </section>
-          ))}
+                {[['People', 'person', me ? pplList.filter((c) => c.id !== me.id) : pplList], ['Other', 'other', othList]].map(([label, kind, list]) => (list.length > 0 || !circQ.trim()) && (
+                  <section key={kind} className={`cpc-sec ${grpOpen[kind] || circQ.trim() ? 'open' : 'shut'}`} aria-label={label}>
+                    <h4 className="cpc-grp">
+                      <button type="button" className="cpc-grp-t" aria-expanded={!!(grpOpen[kind] || circQ.trim())} onClick={() => toggleGrp(kind)} title={grpOpen[kind] ? `Hide ${label}` : `Show ${label}`}>
+                        <Icon name="right" size={12} strokeWidth={2.8} className="cpc-chev" /><span>{label}</span><em>{list.length}</em>
+                      </button>
+                      <button type="button" className="cpc-grp-add" onClick={() => startNew(kind)} aria-label={`New ${kind === 'person' ? 'person' : 'other'} circle`} title={`New circle in ${label}`}><Icon name="plus" size={13} strokeWidth={2.8} /></button>
+                    </h4>
+                    {list.length === 0
+                      ? (grpOpen[kind] || circQ.trim()) && <p className="cpc-empty">{kind === 'person' ? 'Add someone with +' : 'Nothing here yet'}</p>
+                      : (grpOpen[kind] || circQ.trim())
+                        ? (
+                          <div className="cpc-grid in">
+                            {list.map((c) => (
+                              <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`cpc-tile ${circleId === c.id ? 'on' : ''}`} style={circleVars(c)} onClick={() => setCircleId(c.id)} title={`${c.name} · ${plural(countOf(c), 'post')}`}>
+                                <span className={`cpc-ico ${c.icon ? 'has-img' : ''}`}>
+                                  {c.icon ? <img src={c.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{c.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
+                                  <b className="cpc-n">{countOf(c)}</b>
+                                </span>
+                                <span className="cpc-nm">{c.name}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )
+                        : (
+                          <div className="cpc-mini" role="group" aria-label={`${label} (hidden)`}>
+                            {list.map((c) => (
+                              <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`cpc-mi ${circleId === c.id ? 'on' : ''}`} style={circleVars(c)} onClick={() => setCircleId(c.id)} title={`${c.name} · ${plural(countOf(c), 'post')}`} aria-label={c.name}>
+                                <span className={`cpc-ico ${c.icon ? 'has-img' : ''}`}>
+                                  {c.icon ? <img src={c.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{c.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                  </section>
+                ))}
+              </>
+            );
+          })()}
           {circQ.trim() && pplList.length + othList.length === 0 && <p className="cpc-none">No circle called “{circQ.trim()}”.</p>}
         </div>
         <button type="button" className="cpc-new" onClick={() => startNew()}><Icon name="plus" size={16} strokeWidth={2.5} />New circle</button>
