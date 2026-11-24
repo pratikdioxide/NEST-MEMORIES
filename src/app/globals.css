@@ -1855,3 +1855,7 @@ input[type='time'].field { padding-right: 10px; }
   }
   .umenu-item, .umenu-head { flex: none; }
 }
+
+/* The login page's wrapper class is also called ".lg" (min-height: 100dvh, padding), and the "lg" avatar size picked it up,
+   which stretched the avatar to the full height of the menu. This pins the avatar back to a 44px circle. */
+.ucircle.lg { min-height: 0; max-height: 44px; padding: 0; box-sizing: border-box; width: 44px; height: 44px; }
