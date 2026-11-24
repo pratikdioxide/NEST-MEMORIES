@@ -492,13 +492,30 @@
   .tl-sec:not(.narrow) .tl-col.r { padding-right: 32px; }
 }
 
-/* Event / Random label: stands vertically like the date, on the side next to the timeline, near the bottom of the card */
+/* "Event" tab: joined to the card's edge on the side next to the timeline, near the bottom. Events only (random days show nothing).
+   Colours flip with the theme: dark box + light text on light theme, light box + dark text on dark theme. */
 .tl-vkind { display: none; }
 @media (min-width: 761px) {
   .tl-sec:not(.narrow) .tl-vkind {
-    position: absolute; bottom: 12px; display: block; margin: 0; writing-mode: vertical-rl; white-space: nowrap;
-    font-family: var(--font-display), Georgia, serif; font-size: 1.05rem; font-weight: 800; line-height: 1; letter-spacing: 0.04em; color: var(--text);
+    position: absolute; bottom: 14px; z-index: 2; display: block; margin: 0; padding: 11px 5px; writing-mode: vertical-rl; white-space: nowrap;
+    background: var(--text); color: var(--bg); border-radius: 0 10px 10px 0;
+    font-family: var(--font-display), Georgia, serif; font-size: 0.95rem; font-weight: 800; line-height: 1; letter-spacing: 0.06em;
   }
-  .tl-sec:not(.narrow) .tl-card.l .tl-vkind { left: calc(100% + 6px); transform: none; }
-  .tl-sec:not(.narrow) .tl-card.r .tl-vkind { right: calc(100% + 6px); transform: rotate(180deg); }
+  .tl-sec:not(.narrow) .tl-card.l .tl-vkind { left: calc(100% + 1px); transform: none; }
+  .tl-sec:not(.narrow) .tl-card.r .tl-vkind { right: calc(100% + 1px); transform: rotate(180deg); } /* turned, so its round corners face away from the card */
 }
+
+/* "Open" button on timeline cards: outlined pill that fills in on hover, arrow nudges up-right */
+.tl-open {
+  position: relative; display: inline-flex; align-items: center; gap: 7px; margin-left: auto; padding: 6px 12px 6px 15px;
+  border: 1.5px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--text);
+  font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none;
+  transition: background-color 0.2s var(--ease), color 0.2s var(--ease), border-color 0.2s var(--ease), transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.tl-open .icon { transition: transform 0.25s var(--ease); }
+.tl-open:hover { background: var(--text); border-color: var(--text); color: var(--bg); transform: translateY(-2px); box-shadow: 0 8px 18px -8px rgba(0, 0, 0, 0.45); }
+.tl-open:hover .icon { transform: translate(3px, -3px); }
+.tl-open:active { transform: translateY(0) scale(0.95); box-shadow: none; }
+.tl-open:focus-visible { outline: 2px solid var(--terra); outline-offset: 2px; }
+@media (min-width: 761px) { .tl-sec:not(.narrow) .tl-open { font-size: 10.5px; padding: 5px 11px 5px 13px; } }
+@media (prefers-reduced-motion: reduce) { .tl-open, .tl-open .icon { transition: none; } .tl-open:hover { transform: none; } }

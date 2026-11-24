@@ -39,7 +39,7 @@ function Post({ album, side, index, authorFor, only, narrow }) {
       <span className="tl-dot" aria-hidden="true" />
       {narrow && kindTag}
       {!narrow && <time className="tl-vdate" dateTime={album.date}>{when}</time>}
-      {!narrow && <span className="tl-vkind">{isEvent ? 'Event' : 'Random'}</span>}
+      {!narrow && isEvent && <span className="tl-vkind">Event</span>}
       <header className={`tl-head ${narrow ? '' : 'pc'}`}>
         <UserCircle user={author.id} size="md" />
         <span className="tl-who">
