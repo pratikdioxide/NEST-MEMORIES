@@ -3,18 +3,22 @@ import { query, tx } from './db';
 import { deleteMessages } from './telegram';
 import { USERS } from '../core/users';
 
+const g = globalThis;
 const str = (v, max) => String(v ?? '').slice(0, max);
 const int = (v, d = 0) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : d);
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v);
 
 /* ---------- row -> client shapes ---------- */
 const album = (r) => ({ id: r.id, type: r.type, title: r.title, date: r.date, endDate: r.end_date, description: r.description, cover: r.cover, tint: r.tint, owner: r.owner });
-const photo = (r) => ({
-  id: r.id, albumId: r.album_id, kind: r.kind, mime: r.mime, name: r.name, size: Number(r.size), w: r.w, h: r.h, duration: r.duration,
-  src: `/api/media/${r.id}`, thumb: r.thumb_msg_id ? `/api/media/${r.id}?thumb=1` : null,
-  takenAt: r.taken_at, caption: r.caption, owner: r.owner, sharedWith: Array.isArray(r.shared_with) ? r.shared_with : [], sharedFrom: r.shared_from || null,
-  circleIds: Array.isArray(r.circle_ids) ? r.circle_ids : [],
-});
+/* Slim shape: no URLs (the browser builds /api/media/<id> itself) and no empty fields. `th: 1` means a preview image exists. */
+const photo = (r) => {
+  const o = { id: r.id, albumId: r.album_id, kind: r.kind, mime: r.mime, name: r.name, size: Number(r.size), w: r.w, h: r.h, duration: r.duration, takenAt: r.taken_at, caption: r.caption, owner: r.owner };
+  if (r.thumb_msg_id) o.th = 1;
+  if (r.shared_from) o.sharedFrom = r.shared_from;
+  if (Array.isArray(r.shared_with) && r.shared_with.length) o.sharedWith = r.shared_with;
+  if (Array.isArray(r.circle_ids) && r.circle_ids.length) o.circleIds = r.circle_ids;
+  return o;
+};
 const comment = (r) => ({ id: r.id, targetType: r.target_type, targetId: r.target_id, author: r.author, authorId: r.author_id, text: r.text, at: r.at });
 const circle = (r) => ({ id: r.id, name: r.name, tint: r.tint, albumIds: Array.isArray(r.album_ids) ? r.album_ids : [] });
 
@@ -35,8 +39,30 @@ export async function loadLibrary(me) {
   return { albums: a.rows.map(album), photos: p.rows.map(photo), comments: c.rows.map(comment), circles: ci.rows.map(circle) };
 }
 
-/* Can this user see the photo? (used by the media route) */
+/* A counter that goes up whenever the library changes, so the browser can ask "anything new?" with one tiny query instead of downloading everything. */
+export async function libraryVersion() {
+  const { rows } = await query("select value from tg_sync where key = 'libver'");
+  return rows[0]?.value || '0';
+}
+export async function bumpVersion() {
+  await query("insert into tg_sync (key, value) values ('libver', '1') on conflict (key) do update set value = ((tg_sync.value)::bigint + 1)::text");
+}
+
+/* Can this user see the photo? (used by the media route). Answers are remembered for a few minutes, and forgotten on any change. */
+const ACCESS = (g.__nestAccess = g.__nestAccess || new Map());
+const ACCESS_TTL = 5 * 60 * 1000;
 export async function photoAccess(me, id) {
+  const key = `${me}:${id}`;
+  const hit = ACCESS.get(key);
+  if (hit && Date.now() - hit.t < ACCESS_TTL) return hit.v;
+  const out = await photoAccessUncached(me, id);
+  if (out) {
+    if (ACCESS.size >= 20000) ACCESS.delete(ACCESS.keys().next().value);
+    ACCESS.set(key, { v: out, t: Date.now() });
+  }
+  return out;
+}
+async function photoAccessUncached(me, id) {
   const { rows } = await query('select p.*, a.owner as album_owner from photos p left join albums a on a.id = p.album_id where p.id = $1', [id]);
   const r = rows[0];
   if (!r) return null;
@@ -241,6 +267,10 @@ export async function applyOps(me, ops) {
     for (const op of list) out.push(...(await apply(c, me, admin, op || {})));
     return out;
   });
+  if (list.length) {
+    ACCESS.clear();
+    bumpVersion().catch((e) => console.error('[library] version bump failed:', e.message));
+  }
   if (gone.length) deleteMessages(gone); // best effort, after the database commit
 }
 

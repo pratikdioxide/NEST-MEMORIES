@@ -13,6 +13,7 @@ import os from 'os';
 import path from 'path';
 import { NewMessage } from 'telegram/events';
 import { dbConfigured, query } from './db';
+import { bumpVersion } from './library';
 import { USERS } from '../core/users';
 import { dateFromFilename, detectTakenAt, localParts, setDateZone } from '../core/photoDate';
 import { describeMessage, fetchAfter, getTelegram, isOwnRecent, latestMessageId, previewBuffer, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
@@ -182,7 +183,7 @@ async function run() {
     if (done > ST.cursor) { ST.cursor = done; await saveCursor(done); }
     if (stop || msgs.length < BATCH) break;
   }
-  if (added) console.log(`[sync] ${added} new item(s) from the channel are in the lobby`);
+  if (added) { console.log(`[sync] ${added} new item(s) from the channel are in the lobby`); bumpVersion().catch(() => {}); }
   ST.last = Date.now();
   return { added };
 }

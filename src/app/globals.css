@@ -1904,3 +1904,7 @@ input[type='time'].field { padding-right: 10px; }
 /* ---------- edit dialog: owner row (admin only) ---------- */
 .edit-owner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); font-size: 14px; color: var(--muted); }
 .edit-owner strong { color: var(--text); }
+
+/* ---------- windowing: blocks sit one under another with the same gap as the tiles ---------- */
+.win + .win { margin-top: 8px; }
+.vid-ph { display: grid; place-items: center; color: rgba(255, 255, 255, 0.85); }

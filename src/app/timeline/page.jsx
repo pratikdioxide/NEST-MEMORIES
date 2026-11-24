@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
 import Collage from '../../components/Collage';
+import Windowed from '../../components/Windowed';
 import CircleDialog, { CIRCLE_COLORS } from '../../components/CircleDialog';
 import Dropdown from '../../components/Dropdown';
 import UserCircle from '../../components/UserCircle';
@@ -41,19 +42,19 @@ function Post({ album, side, index, authorFor, only }) {
         </span>
       </header>
 
-      <Link href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>
+      <Link prefetch={false} href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>
       {album.description && <p className="tl-desc">{album.description}</p>}
 
       <div className="tl-media">
         {lead.length
-          ? <Collage photos={lead} total={list.length} onPick={(i) => openViewer(ids, ids.indexOf(lead[i].id), { albumId: album.id })} />
+          ? <Windowed estimate={250} margin={900}><Collage photos={lead} total={list.length} onPick={(i) => openViewer(ids, ids.indexOf(lead[i].id), { albumId: album.id })} /></Windowed>
           : <span className="tl-empty">No photos yet</span>}
       </div>
 
       <footer className="tl-actions">
-        <Link href={`/albums/${album.id}#comments`} className="tl-pill"><Icon name="chat" size={15} />{comments ? plural(comments, 'comment') : 'Add a comment'}</Link>
+        <Link prefetch={false} href={`/albums/${album.id}#comments`} className="tl-pill"><Icon name="chat" size={15} />{comments ? plural(comments, 'comment') : 'Add a comment'}</Link>
         {list.length > 0 && <span className="tl-pill tl-count" title={`${mediaLabel} in this ${isEvent ? 'event' : 'day'}`}><Icon name="image" size={15} />{mediaLabel}</span>}
-        <Link href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
+        <Link prefetch={false} href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
       </footer>
     </article>
   );
@@ -267,7 +268,7 @@ export default function TimelinePage() {
               options={years.map((y) => ({ value: y.year, label: String(y.year), hint: [...y.events, ...y.dayAlbums].length }))}
             />
           )}
-          <Link href="/events" className="btn btn-primary btn-sm">Events<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
+          <Link prefetch={false} href="/events" className="btn btn-primary btn-sm">Events<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
         </div>
       </header>
 

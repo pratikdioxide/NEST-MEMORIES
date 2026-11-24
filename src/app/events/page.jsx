@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Icon from '../../components/Icon';
 import EventCard from '../../components/EventCard';
 import Dropdown from '../../components/Dropdown';
+import Windowed from '../../components/Windowed';
 import { NestIllustration } from '../../components/Illustrations';
 import CirclePicker from '../../components/CirclePicker';
 import { useLibrary } from '../../core/store';
@@ -106,17 +107,19 @@ export default function EventsPage() {
         <div className="empty-page"><NestIllustration className="empty-art" /><h1>No events yet</h1><p>Upload a batch and make one.</p></div>
       ) : (
         <div className="yb">
-          {years.map((y) => (
+          {years.map((y, yi) => (
             <section key={y.year} id={`y${y.year}`} className="yb-year">
               <div className="yb-year-head">
                 <h2>{y.year}</h2>
                 <small>{plural(y.items.length, 'event')}</small>
               </div>
-              <div className="yb-grid">
-                {y.items.map(({ album, lead, list }) => (
-                  <EventCard key={album.id} album={album} photos={lead} count={list.length} />
-                ))}
-              </div>
+              <Windowed initial={yi === 0} estimate={Math.ceil(y.items.length / 3) * 340}>
+                <div className="yb-grid">
+                  {y.items.map(({ album, lead, list }) => (
+                    <EventCard key={album.id} album={album} photos={lead} count={list.length} />
+                  ))}
+                </div>
+              </Windowed>
             </section>
           ))}
         </div>

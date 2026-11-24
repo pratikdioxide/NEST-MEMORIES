@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Icon from '../../components/Icon';
 import PhotoImg from '../../components/PhotoImg';
 import MoveDialog from '../../components/MoveDialog';
+import Windowed, { chunk } from '../../components/Windowed';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
 import { CopyButton, DownloadButton, ShareButtons } from '../../components/PhotoActions';
 import { NestIllustration } from '../../components/Illustrations';
@@ -146,8 +147,10 @@ export default function LobbyPage() {
                       <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggleDay(list)}>{every ? 'Clear day' : 'Select day'}</button>
                     )}
                   </div>
+                  {chunk(list, 60).map((part, ci) => (
+                  <Windowed key={ci} estimate={Math.ceil(part.length / 3) * 130}>
                   <div className="lobby-grid">
-                    {list.map((p) => {
+                    {part.map((p) => {
                       const i = indexOf.get(p.id);
                       const on = sel.has(p.id);
                       const shared = isShared(p);
@@ -186,6 +189,8 @@ export default function LobbyPage() {
                       );
                     })}
                   </div>
+                  </Windowed>
+                  ))}
                 </section>
               );
             })}

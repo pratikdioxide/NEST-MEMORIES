@@ -75,7 +75,7 @@ export default function HomePage() {
               </div>
               <div className="stage-chips">
                 <span className="chip chip-white"><Icon name="calendar" size={13} />{fmtRange(s.album.date, s.album.endDate)}</span>
-                <Link href={`/albums/${s.album.id}`} className="chip chip-sun">Open event <Icon name="arrow" size={13} strokeWidth={2.4} /></Link>
+                <Link prefetch={false} href={`/albums/${s.album.id}`} className="chip chip-sun">Open event <Icon name="arrow" size={13} strokeWidth={2.4} /></Link>
               </div>
               <div className="stage-ctrl">
                 <button type="button" className="ctrl" onClick={() => go(-1)} aria-label="Previous slide"><Icon name="left" size={18} strokeWidth={2.4} /></button>
@@ -103,7 +103,7 @@ export default function HomePage() {
               <h2>Recent</h2>
               <small style={{ color: 'var(--muted)', fontSize: 12.5 }}>Latest albums and days</small>
             </div>
-            <Link href="/events" className="link-quiet">All</Link>
+            <Link prefetch={false} href="/events" className="link-quiet">All</Link>
           </div>
           <ul className="recent-list" ref={listRef}>
             {recent.map((a) => {
@@ -111,7 +111,7 @@ export default function HomePage() {
               const cover = list.find((p) => p.id === a.cover) || list[0];
               return (
                 <li key={a.id}>
-                  <Link href={`/albums/${a.id}`} className="recent-item">
+                  <Link prefetch={false} href={`/albums/${a.id}`} className="recent-item">
                     <span className="recent-thumb">{cover && <PhotoImg photo={cover} />}</span>
                     <span className="recent-text">
                       <strong>{a.title}</strong>
@@ -125,7 +125,7 @@ export default function HomePage() {
           </ul>
         </section>
 
-        <Link href="/lobby" className="lobbybox card-a" aria-label="Open the lobby">
+        <Link prefetch={false} href="/lobby" className="lobbybox card-a" aria-label="Open the lobby">
           <span className="lobbybox-fan" aria-hidden="true">
             {fan.map((p, i) => <span key={p.id} className={`fan f${i}`}><PhotoImg photo={p} /></span>)}
             {fan.length === 0 && <Icon name="lobby" size={30} />}

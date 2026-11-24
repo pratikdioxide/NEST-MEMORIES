@@ -131,12 +131,12 @@ export async function deleteMessages(ids) {
 
 /* ---------- download ---------- */
 const DOC_TTL = 20 * 60 * 1000;
-const DOC_MAX = 500;
+const DOC_MAX = 8000; // photos + their previews; a few KB each
 
 async function loadDoc(msgId, force = false) {
   if (!force) {
     const hit = S.docs.get(msgId);
-    if (hit && Date.now() - hit.ts < DOC_TTL) return hit.doc;
+    if (hit && Date.now() - hit.ts < DOC_TTL) { S.docs.delete(msgId); S.docs.set(msgId, hit); return hit.doc; } // most recently used goes to the back
   }
   const { client, peer } = await getTelegram();
   const messages = await client.getMessages(peer, { ids: [msgId] });

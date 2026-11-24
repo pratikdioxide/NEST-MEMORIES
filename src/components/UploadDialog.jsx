@@ -111,7 +111,7 @@ export default function UploadDialog() {
   const options = [
     { id: 'event', label: 'Existing event', icon: 'folder' },
     { id: 'new', label: 'New event', icon: 'sparkle' },
-    { id: 'day', label: 'Random upload day', icon: 'calendar' },
+    { id: 'day', label: 'Random upload', icon: 'calendar' },
     { id: 'lobby', label: 'Lobby', icon: 'lobby' },
   ];
 

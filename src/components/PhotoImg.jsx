@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Icon from './Icon';
 import { hash } from '../core/utils';
 
 const FALL = ['#2a2a2a', '#3d3d3d', '#525252', '#666666', '#7a7a7a', '#8f8f8f'];
@@ -25,11 +26,14 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
         aria-label={alt ?? (photo.caption || 'Video')} onError={() => setFailed(true)} />
     );
   }
-  if (!full && isVideo && !photo.thumb && !failed) {
-    // No stored preview: the browser shows the first frame of the video itself.
+  if (!full && isVideo && !photo.thumb) {
+    // No stored preview: a plain tile with a play mark. (A real <video> element per tile would download part of every clip.)
+    const a = FALL[hash(photo.id) % FALL.length];
+    const b = FALL[(hash(photo.id) >> 3) % FALL.length];
     return (
-      <video src={`${photo.src}#t=0.1`} className={className} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', ...style }}
-        muted playsInline preload="metadata" aria-label={alt ?? (photo.caption || 'Video')} onError={() => setFailed(true)} />
+      <div className={`ph-fallback vid-ph ${className}`} style={{ ...style, background: `linear-gradient(135deg, ${a}, ${b})` }} role="img" aria-label={alt ?? (photo.caption || 'Video')}>
+        <Icon name="play" size={22} />
+      </div>
     );
   }
   if (failed) {

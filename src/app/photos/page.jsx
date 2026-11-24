@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Icon from '../../components/Icon';
 import PhotoImg from '../../components/PhotoImg';
 import Dropdown from '../../components/Dropdown';
+import Windowed, { chunk } from '../../components/Windowed';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
 import MoveDialog from '../../components/MoveDialog';
 import { CopyButton, DownloadButton, ShareButtons } from '../../components/PhotoActions';
@@ -73,6 +74,7 @@ export default function PhotosPage() {
   }, [filtered]);
 
   const ids = useMemo(() => filtered.map((p) => p.id), [filtered]);
+  const indexOf = useMemo(() => new Map(filtered.map((p, i) => [p.id, i])), [filtered]); // was a slow search per tile
   const filters = [
     { id: 'all', label: 'Everything' },
     { id: 'events', label: 'Events' },
@@ -134,9 +136,11 @@ export default function PhotosPage() {
                       <h4>{fmtDay(day)}</h4><span>{dayList.length}</span>
                       {selecting && dayList.some(editable) && <button type="button" className="btn btn-quiet btn-sm ap-sel-btn" onClick={() => toggleGroup(dayList)}>{allOn(dayList) ? 'Clear day' : 'Select day'}</button>}
                     </div>
+                    {chunk(dayList, 60).map((part, ci) => (
+                    <Windowed key={ci} estimate={Math.ceil(part.length / 3) * 120}>
                     <div className="ap-month-grid">
-                      {dayList.map((p) => {
-                        const i = ids.indexOf(p.id);
+                      {part.map((p) => {
+                        const i = indexOf.get(p.id);
                         const al = p.albumId ? albumMap.get(p.albumId) : null;
                         return (
                           <button key={p.id} type="button" className={`ap-cell ${sel.has(p.id) ? 'is-selected' : ''}`}
@@ -151,6 +155,8 @@ export default function PhotosPage() {
                         );
                       })}
                     </div>
+                    </Windowed>
+                    ))}
                   </div>
                 ))}
               </div>

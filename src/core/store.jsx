@@ -19,9 +19,12 @@ const withAshish = (list) => {
 /* Nothing is bundled with the app: everything comes from Neon (rows) and Telegram (the actual photos and videos). */
 const initial = { albums: [], photos: [], comments: [], circles: withAshish([]), ready: false, error: '' };
 
+/* The server sends photos without URLs or empty fields; put them back. */
+const inflate = (p) => ({ ...p, src: `/api/media/${p.id}`, thumb: p.th ? `/api/media/${p.id}?thumb=1` : null, sharedWith: p.sharedWith || [], sharedFrom: p.sharedFrom || null, circleIds: p.circleIds || [] });
+
 function reducer(state, a) {
   switch (a.type) {
-    case 'hydrate': return { ...state, ...a.data, circles: withAshish(a.data.circles), ready: true, error: '' };
+    case 'hydrate': return { ...state, ...a.data, photos: (a.data.photos || []).map(inflate), circles: withAshish(a.data.circles), ready: true, error: '' };
     case 'failed': return { ...state, ready: true, error: a.error };
     case 'addPhotos': return { ...state, photos: [...state.photos, ...a.photos] };
     case 'addAlbum': return { ...state, albums: [...state.albums, a.album] };
@@ -104,13 +107,20 @@ export function StoreProvider({ children }) {
   const pending = useRef(0);
   const chain = useRef(Promise.resolve());
   const lastJson = useRef('');
+  const verRef = useRef(null); // the server's change counter at the last full load
   const failedOnce = useRef(false);
 
   const load = useCallback(async (silent) => {
     try {
+      if (silent && verRef.current !== null) { // background check: one tiny request; only download everything when something changed
+        const r = await fetch('/api/library?v=1', { cache: 'no-store' }).catch(() => null);
+        const d = r && r.ok ? await r.json().catch(() => null) : null;
+        if (d && d.v != null && String(d.v) === verRef.current) return;
+      }
       const res = await fetch('/api/library', { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Could not load your library.');
+      verRef.current = res.headers.get('x-lib-v');
       const j = JSON.stringify(data);
       if (j === lastJson.current && silent) return;
       lastJson.current = j;
