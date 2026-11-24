@@ -175,6 +175,20 @@ async function apply(c, me, admin, op) {
       }
       break;
     }
+    case 'transferAlbum': { // admin only: hand a whole event / random day (and every photo in it) to the other person, or take it back. The photos follow the album.
+      if (!admin) break;
+      const to = str(op.userId, 40);
+      if (!USERS[to]) break;
+      const id = str(op.id, 80);
+      const { rows } = await c.query('select owner from albums where id = $1', [id]);
+      if (!rows[0] || rows[0].owner === to) break;
+      await c.query('update albums set owner = $2 where id = $1', [id, to]);
+      await c.query(
+        'update photos set shared_from = case when $3::boolean then owner else null end, owner = $2 where album_id = $1 and owner <> $2',
+        [id, to, USERS[to].role !== 'admin']
+      );
+      break;
+    }
     case 'updatePhoto': {
       const { sets, vals } = setClause(op.patch, PHOTO_COLS, 2);
       if (sets.length) await c.query(`update photos set ${sets.join(', ')} where id = $1 and ${mine()}`, [str(op.id, 80), ...vals]);
