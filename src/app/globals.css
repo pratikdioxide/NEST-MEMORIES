@@ -1213,6 +1213,18 @@ button.collage-cell:hover img { transform: scale(1.05); }
 .owner-badge.u-ashish { background: #efefef; border-color: color-mix(in srgb, var(--ochre) 50%, transparent); color: #222222; }
 [data-theme='dark'] .owner-badge.u-ashish { background: #1f1f1f; color: #e6e6e6; }
 .ecard-owner { position: absolute; left: 9px; bottom: 9px; z-index: 2; box-shadow: var(--shadow-sm); }
+
+/* Bookmark ribbon (event cards): black tab with a swallow-tail, name stacked A / S / H / I / S / H */
+.owner-mark { position: absolute; top: 0; right: 50px; z-index: 3; display: block; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.4)); transform: translateY(-3px); transition: transform 0.3s var(--ease); pointer-events: none; }
+.ecard:hover .owner-mark { transform: translateY(0); }
+.owner-mark-tab {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 24px; padding: 8px 4px 17px;
+  background: linear-gradient(180deg, #000000, #1b1b1b); color: #ffffff;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 8px), 0 100%);
+}
+.owner-mark-tab b { display: block; font-family: var(--font-body), sans-serif; font-size: 10.5px; font-weight: 800; line-height: 1; letter-spacing: 0; }
+.owner-mark-dot { width: 5px; height: 5px; margin-bottom: 3px; border-radius: 50%; background: rgba(255, 255, 255, 0.28); box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.6); }
+[data-theme='dark'] .owner-mark-tab { background: linear-gradient(180deg, #000000, #121212); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
 .lobby-owner { position: absolute; right: 6px; bottom: 6px; z-index: 1; pointer-events: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); }
 .ap-owner { position: absolute; left: 6px; top: 6px; z-index: 1; pointer-events: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); }
 

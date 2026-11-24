@@ -23,7 +23,7 @@ export default function EventCard({ album, photos = [], count = 0 }) {
           <Collage photos={photos} total={count} />
           {!photos.length && <span className="ecard-none">No photos yet</span>}
           <span className="ecard-date">{monthOf(album.date)}<b>{album.date?.slice(8, 10)}</b></span>
-          <OwnerBadge item={album} className="ecard-owner" />
+          <OwnerBadge item={album} bookmark />
           <button type="button" className="ecard-edit" aria-label={`Edit ${album.title}`} data-edit>
             <Icon name="edit" size={15} />
           </button>

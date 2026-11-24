@@ -15,7 +15,7 @@ export default function UserCircle({ user, size = 'md', className = '' }) {
 
 /* "Ashish" tag for items another person made. Shown only when the viewer is the admin,
    so Pratik sees both people's items and Ashish only ever sees his own (no tag needed). */
-export function OwnerBadge({ item, className = '', compact = false }) {
+export function OwnerBadge({ item, className = '', compact = false, bookmark = false }) {
   const me = useSession();
   const { get } = useProfiles();
   if (!me || me.role !== 'admin') return null;
@@ -23,6 +23,17 @@ export function OwnerBadge({ item, className = '', compact = false }) {
   if (owner === me.id) return null;
   const u = get(owner);
   if (!u) return null;
+  /* Bookmark ribbon: black tab hanging from the top edge, the name stacked letter by letter. */
+  if (bookmark) {
+    return (
+      <span className={`owner-mark u-${u.id} ${className}`} role="img" aria-label={`Added by ${u.name}`} title={`Added by ${u.name}`}>
+        <span className="owner-mark-tab" aria-hidden="true">
+          <i className="owner-mark-dot" />
+          {[...u.name.toUpperCase()].filter((ch) => ch.trim()).map((ch, i) => <b key={i}>{ch}</b>)}
+        </span>
+      </span>
+    );
+  }
     if (compact) return <span className={`ucircle xs u-${u.id} ${u.image ? 'has-image' : ''} ${className}`} role="img" aria-label={`Added by ${u.name}`} title={`Added by ${u.name}`}>{face(u)}</span>;
   return (
     <span className={`owner-badge u-${u.id} ${className}`} title={`Added by ${u.name}`}>
