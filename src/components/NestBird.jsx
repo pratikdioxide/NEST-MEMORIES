@@ -1,163 +1,210 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import Link from 'next/link';
-import Icon from '../../components/Icon';
-import EventCard from '../../components/EventCard';
-import Dropdown from '../../components/Dropdown';
-import Windowed from '../../components/Windowed';
-import { NestIllustration } from '../../components/Illustrations';
-import CirclePicker from '../../components/CirclePicker';
-import { useLibrary } from '../../core/store';
-import { plural, todayISO, yearOf } from '../../core/utils';
+import { useEffect, useRef } from 'react';
 
-/* "New event" pop-up: same animated dialog as the event editor. */
-function NewEventModal({ onClose }) {
-  const { actions, circles } = useLibrary();
-  const [inCircles, setInCircles] = useState(() => new Set());
-  const [form, setForm] = useState({ title: '', date: todayISO(), endDate: '', description: '' });
-  const [closing, setClosing] = useState(false);
-  const closeRef = useRef(null);
-  const requestClose = () => { if (closing) return; setClosing(true); setTimeout(onClose, 200); };
-  closeRef.current = requestClose;
+/* The Nest bird. Click the bird logo in the left panel: it bursts out of the panel and wanders around the whole site (it keeps flying when you change page).
+   Click the "Nest" word and it loops back and lands in its place, with the same wing-beat / feather flight as the login page. */
+const S = 64;               // bird size while flying (px)
+const NATIVE = -28;         // /nest-icon.svg faces up-right (degrees, CSS y-down)
+const KEY = 'nest-bird';
+const lerp = (a, b, t) => a + (b - a) * t;
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const isOut = () => document.documentElement.dataset.bird === 'out';
 
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && closeRef.current();
-    window.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
-  }, []);
-
-  const valid = form.title.trim() && form.date;
-  const submit = (e) => {
-    e.preventDefault();
-    if (!valid) return;
-    const id = actions.addAlbum({ title: form.title.trim(), date: form.date, endDate: form.endDate || null, description: form.description.trim() });
-    if (inCircles.size) actions.setAlbumCircles(id, [...inCircles]);
-    requestClose();
-  };
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-
-  return createPortal(
-    <div className={`modal ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="ne-title">
-      <div className="lb-scrim" onClick={requestClose} />
-      <div className="modal-card sm">
-        <div className="modal-head">
-          <h2 id="ne-title">New event</h2>
-          <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close"><Icon name="close" /></button>
-        </div>
-        <form className="modal-form" onSubmit={submit}>
-          <div className="modal-body">
-            <div className="edit-grid">
-              <label className="lbl wide">Name<input className="field" value={form.title} onChange={set('title')} placeholder="Weekend in Rishikesh" autoFocus /></label>
-              <label className="lbl">Starts<input className="field" type="date" value={form.date} onChange={set('date')} /></label>
-              <label className="lbl">Ends (optional)<input className="field" type="date" value={form.endDate} onChange={set('endDate')} /></label>
-              <label className="lbl wide">Description<input className="field" value={form.description} onChange={set('description')} placeholder="A line about it" /></label>
-            </div>
-            <CirclePicker circles={circles} on={inCircles} onToggle={(id) => setInCircles((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; })} />
-          </div>
-          <div className="modal-foot spread">
-            <span />
-            <span className="foot-right">
-              <button type="button" className="btn btn-ghost" onClick={requestClose}>Cancel</button>
-              <button type="submit" className="btn btn-orange" disabled={!valid}>Create event</button>
-            </span>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body
-  );
+/* called from the logo / the "Nest" word */
+export function releaseBird(e) {
+  e.preventDefault();
+  if (isOut() || reduced()) return;
+  window.dispatchEvent(new CustomEvent('nest-bird:out', { detail: e.currentTarget.getBoundingClientRect() }));
+}
+export function callBirdHome(e) {
+  if (!isOut()) return; // bird is home: "Nest" is a normal link to the home page
+  e.preventDefault();
+  window.dispatchEvent(new Event('nest-bird:home'));
 }
 
-export default function EventsPage() {
-  const { events, byAlbum } = useLibrary();
-  const [adding, setAdding] = useState(false);
+/* the way back: a loop-the-loop in the middle, then a soft landing exactly on the logo */
+function planReturn(x0, y0, x1, y1, W, H, s0, s1) {
+  const dir = x1 >= x0 ? 1 : -1;
+  const R = Math.min(W, H) * 0.1;
+  const N = 140;
+  const raw = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const p = easeInOut(t);
+    let x = lerp(x0, x1, p);
+    let y = lerp(y0, y1, p) - Math.sin(p * Math.PI) * H * 0.07;
+    const u = Math.min(1, Math.max(0, (t - 0.12) / 0.4));
+    if (u > 0 && u < 1) { const a = u * Math.PI * 2; x += dir * R * Math.sin(a); y -= R * (1 - Math.cos(a)); }
+    raw.push({ t, x, y });
+  }
+  const ang = [];
+  let prev = 0;
+  for (let i = 0; i <= N; i++) {
+    const a = raw[Math.min(N, i + 1)], b = raw[Math.max(0, i - 1)];
+    let deg = (Math.atan2(a.y - b.y, dir * (a.x - b.x)) * 180) / Math.PI;
+    if (i > 0) { while (deg - prev > 180) deg -= 360; while (deg - prev < -180) deg += 360; }
+    ang.push(deg); prev = deg;
+  }
+  const sm = ang.map((_, i) => { let s = 0, c = 0; for (let k = -3; k <= 3; k++) { const j = i + k; if (j >= 0 && j <= N) { s += ang[j]; c++; } } return s / c; });
+  return raw.map((pt, i) => {
+    const t = pt.t;
+    const land = easeInOut(Math.min(1, Math.max(0, (t - 0.82) / 0.18))); // last stretch: turn upright and face the right way
+    const rot = lerp(sm[i] - NATIVE, 0, land);
+    const sx = lerp(dir, 1, land);
+    const scale = lerp(s0, s1, easeInOut(Math.min(1, Math.max(0, (t - 0.35) / 0.65))));
+    return { ...pt, rot, sx, scale };
+  });
+}
 
-  const withCovers = useMemo(() => events.map((ev) => {
-    const list = byAlbum.get(ev.id) || [];
-    const cover = list.find((p) => p.id === ev.cover) || list[0];
-    // cover first, then the rest in order — the card shows the first four
-    const lead = cover ? [cover, ...list.filter((p) => p.id !== cover.id)] : list;
-    return { album: ev, list, lead };
-  }), [events, byAlbum]);
+export default function NestBird() {
+  const layer = useRef(null);
 
-  const years = useMemo(() => {
-    const set = [...new Set(withCovers.map((e) => yearOf(e.album.date)))].sort((a, b) => b - a);
-    return set.map((y) => ({
-      year: y,
-      items: withCovers.filter((e) => yearOf(e.album.date) === y).sort((a, b) => a.album.date.localeCompare(b.album.date)),
-    }));
-  }, [withCovers]);
-
-  // Jump to a year, and keep the dropdown in step with what's on screen
-  const [activeYear, setActiveYear] = useState(null);
   useEffect(() => {
-    const els = years.map((y) => document.getElementById(`y${y.year}`)).filter(Boolean);
-    if (!els.length) return;
-    const onScroll = () => {
-      let cur = els[0];
-      for (const el of els) { if (el.getBoundingClientRect().top <= 140) cur = el; }
-      setActiveYear(Number(cur.id.slice(1)));
+    const L = layer.current;
+    if (!L) return undefined;
+    let raf = 0, bird = null, last = 0;
+    const timers = [];
+    const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.push(id); };
+    const s = { mode: 'idle', x: 0, y: 0, th: 0, v: 0, tx: 0, ty: 0, born: 0, from: 1, takeoff: false, scale: 1, lf: 0, nextPick: 0, nextLoop: 0, loopLeft: 0 };
+    const mark = (v) => { if (v) document.documentElement.dataset.bird = 'out'; else delete document.documentElement.dataset.bird; };
+    const store = (v) => { try { if (v) sessionStorage.setItem(KEY, '1'); else sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ } };
+
+    const makeBird = () => {
+      const b = document.createElement('span');
+      b.className = 'fly-bird';
+      b.style.cssText = `width:${S}px;height:${S}px`;
+      const f = document.createElement('span');
+      f.className = 'fly-flap';
+      b.appendChild(f);
+      L.appendChild(b);
+      f.animate(
+        [{ transform: 'rotate(45deg) scaleX(1) rotate(-45deg)' }, { transform: 'rotate(45deg) scaleX(0.55) rotate(-45deg) translateY(-2%)' }],
+        { duration: 250, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' }
+      );
+      return b;
     };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, [years]);
-  const jumpTo = (year) => {
-    setActiveYear(year);
-    document.getElementById(`y${year}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+    const ring = (x, y, size) => {
+      const r = document.createElement('span');
+      r.className = 'fly-ring';
+      r.style.cssText = `left:${x}px;top:${y}px;width:${size}px;height:${size}px`;
+      L.appendChild(r);
+      r.animate([{ transform: 'translate(-50%,-50%) scale(0.3)', opacity: 0.55 }, { transform: 'translate(-50%,-50%) scale(2.4)', opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.2,.7,.2,1)' }).onfinish = () => r.remove();
+    };
+    const feather = (x, y) => {
+      const f = document.createElement('span');
+      f.className = 'fly-feather';
+      const dx = (Math.random() - 0.5) * 70, dy = 50 + Math.random() * 80, r0 = Math.random() * 360;
+      f.style.cssText = `left:${x}px;top:${y}px`;
+      L.appendChild(f);
+      f.animate(
+        [{ transform: `translate(-50%,-50%) rotate(${r0}deg) scale(${0.7 + Math.random() * 0.6})`, opacity: 0.6 },
+         { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) rotate(${r0 + (Math.random() - 0.5) * 220}deg) scale(0.8)`, opacity: 0 }],
+        { duration: 1500 + Math.random() * 700, easing: 'cubic-bezier(.3,.6,.4,1)' }
+      ).onfinish = () => f.remove();
+    };
 
-  return (
-    <div className="events-page" id="top">
-      <header className="page-head ap-head" style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 18, flexWrap: 'wrap', textAlign: 'left' }}>
-        <div>
-          <p className="eyebrow">The chapters</p>
-          <h1>Events</h1>
-          <p>{plural(events.length, 'event')} from {years.length ? `${years[years.length - 1].year} to ${years[0].year}` : 'the beginning'}.</p>
-        </div>
-        <div className="row-wrap" style={{ gap: 8 }}>
-          {years.length > 1 && (
-            <Dropdown
-              label="Jump to year"
-              icon="calendar"
-              value={activeYear ?? years[0].year}
-              onChange={jumpTo}
-              options={years.map((y) => ({ value: y.year, label: String(y.year), hint: y.items.length }))}
-            />
-          )}
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setAdding(true)}>
-            <Icon name="plus" size={16} strokeWidth={2.3} />New event
-          </button>
-        </div>
-      </header>
+    const pick = (now) => {
+      const W = window.innerWidth, H = window.innerHeight;
+      s.tx = 70 + Math.random() * Math.max(10, W - 140);
+      s.ty = 70 + Math.random() * Math.max(10, H - 140);
+      s.nextPick = now + 4000 + Math.random() * 5000;
+    };
 
-      {adding && <NewEventModal onClose={() => setAdding(false)} />}
+    const tick = (now) => {
+      raf = requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (s.loopLeft > 0) { // now and then: a loop-the-loop
+        const w = 3.8 * dt;
+        s.th += (Math.cos(s.th) >= 0 ? 1 : -1) * w;
+        s.loopLeft -= w;
+      } else {
+        const want = Math.atan2(s.ty - s.y, s.tx - s.x);
+        let d = want - s.th;
+        while (d > Math.PI) d -= 2 * Math.PI;
+        while (d < -Math.PI) d += 2 * Math.PI;
+        const m = 2.4 * dt;
+        s.th += Math.max(-m, Math.min(m, d));
+        if (Math.hypot(s.tx - s.x, s.ty - s.y) < 90 || now > s.nextPick) pick(now);
+        if (now > s.nextLoop) { s.loopLeft = Math.PI * 2; s.nextLoop = now + 9000 + Math.random() * 6000; }
+      }
+      s.v = lerp(s.v, 150 + Math.sin(now / 900) * 25, Math.min(1, dt * 1.5));
+      s.x += Math.cos(s.th) * s.v * dt;
+      s.y += Math.sin(s.th) * s.v * dt + Math.sin(now / 160) * 0.35;
+      const vx = Math.cos(s.th), vy = Math.sin(s.th);
+      const dir = vx >= 0 ? 1 : -1;
+      const rot = (Math.atan2(vy, dir * vx) * 180) / Math.PI - NATIVE;
+      s.scale = s.takeoff ? lerp(s.from, 1, easeOut(Math.min(1, (now - s.born) / 900))) : 1;
+      bird.style.transform = `translate(${s.x - S / 2}px, ${s.y - S / 2}px) scale(${dir}, 1) rotate(${rot}deg) scale(${s.scale})`;
+      if (now - s.lf > 650) { s.lf = now; feather(s.x, s.y); }
+    };
 
-      {years.length === 0 && !adding ? (
-        <div className="empty-page"><NestIllustration className="empty-art" /><h1>No events yet</h1><p>Upload a batch and make one.</p></div>
-      ) : (
-        <div className="yb">
-          {years.map((y, yi) => (
-            <section key={y.year} id={`y${y.year}`} className="yb-year">
-              <div className="yb-year-head">
-                <h2>{y.year}</h2>
-                <small>{plural(y.items.length, 'event')}</small>
-              </div>
-              <Windowed initial={yi === 0} estimate={Math.ceil(y.items.length / 3) * 340}>
-                <div className="yb-grid">
-                  {y.items.map(({ album, lead, list }) => (
-                    <EventCard key={album.id} album={album} photos={lead} count={list.length} />
-                  ))}
-                </div>
-              </Windowed>
-            </section>
-          ))}
-        </div>
-      )}
+    const start = (cx, cy, logoPx, takeoff) => {
+      bird = makeBird();
+      const now = performance.now();
+      s.mode = 'roam'; s.x = cx; s.y = cy; s.v = 70; s.born = now; s.takeoff = takeoff; s.from = Math.max(0.3, logoPx / S);
+      s.th = takeoff ? -Math.PI / 3 : (cx < window.innerWidth / 2 ? 0 : Math.PI);
+      s.lf = now; s.nextLoop = now + 3500; s.loopLeft = 0;
+      pick(now);
+      last = now;
+      mark(true); store(true);
+      if (takeoff) { ring(cx, cy, logoPx * 1.6); for (let k = 0; k < 6; k++) later(() => feather(cx, cy), k * 90); }
+      raf = requestAnimationFrame(tick);
+    };
 
-    </div>
-  );
+    const onOut = (e) => {
+      if (s.mode !== 'idle' || reduced()) return;
+      const r = e.detail;
+      start(r.left + r.width / 2, r.top + r.height / 2, r.width, true);
+    };
+
+    const onHome = () => {
+      if (s.mode !== 'roam' || !bird) return;
+      cancelAnimationFrame(raf);
+      s.mode = 'home';
+      const W = window.innerWidth, H = window.innerHeight;
+      const logo = [...document.querySelectorAll('.logo')].find((el) => el.getBoundingClientRect().width > 0);
+      const r = logo ? logo.getBoundingClientRect() : { left: 40, top: 40, width: 36, height: 36 };
+      const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
+      const pts = planReturn(s.x, s.y, tx, ty, W, H, s.scale, r.width / S);
+      const DUR = 2600;
+      const b = bird;
+      b.animate(
+        pts.map((p) => ({ offset: p.t, transform: `translate(${p.x - S / 2}px, ${p.y - S / 2}px) scale(${p.sx}, 1) rotate(${p.rot}deg) scale(${p.scale})` })),
+        { duration: DUR, easing: 'linear', fill: 'forwards' }
+      ).onfinish = () => {
+        b.remove(); bird = null; s.mode = 'idle';
+        mark(false); store(false);
+        ring(tx, ty, r.width * 1.8);
+        for (let k = 0; k < 5; k++) feather(tx, ty);
+        logo?.animate([{ transform: 'scale(0.7) rotate(-10deg)' }, { transform: 'scale(1.18) rotate(6deg)', offset: 0.55 }, { transform: 'none' }], { duration: 480, easing: 'cubic-bezier(.3,.7,.3,1)' });
+      };
+      for (let k = 0; k < 10; k++) {
+        const t = 0.05 + k * 0.08;
+        const pt = pts[Math.min(pts.length - 1, Math.round(t * (pts.length - 1)))];
+        later(() => feather(pt.x, pt.y), t * DUR);
+      }
+    };
+
+    window.addEventListener('nest-bird:out', onOut);
+    window.addEventListener('nest-bird:home', onHome);
+
+    // the bird was out before a reload: it flies back in from the screen edge
+    let wasOut = false;
+    try { wasOut = sessionStorage.getItem(KEY) === '1'; } catch (e) { /* ignore */ }
+    if (wasOut && !reduced()) start(-40, 80 + Math.random() * Math.max(10, window.innerHeight - 160), 36, false);
+
+    return () => {
+      window.removeEventListener('nest-bird:out', onOut);
+      window.removeEventListener('nest-bird:home', onHome);
+      cancelAnimationFrame(raf);
+      timers.forEach(clearTimeout);
+      L.replaceChildren();
+      delete document.documentElement.dataset.bird;
+    };
+  }, []);
+
+  return <div className="lg-fly nest-bird-layer" ref={layer} aria-hidden="true" />;
 }
