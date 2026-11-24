@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { isAdmin, ownerOf } from '../core/users';
-import { grabPoster, uploadThumb } from '../core/media';
+import { grabPoster, readDuration, uploadThumb } from '../core/media';
 
 const KEY = 'nest-thumb-failed';
 const readFailed = () => { try { return new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) { return new Set(); } };
@@ -23,15 +23,37 @@ export default function ThumbBackfill() {
     if (!ready || !me || busy.current) return;
     if (!tried.current) tried.current = readFailed();
     const admin = isAdmin(me);
-    const next = photos.find((p) => p.kind === 'video' && !p.thumb && !tried.current.has(p.id) && (admin || ownerOf(p) === me.id));
-    if (!next) return;
+    const mine = (p) => admin || ownerOf(p) === me.id;
+    const next = photos.find((p) => p.kind === 'video' && !p.thumb && !tried.current.has(p.id) && mine(p));
+    if (!next) {
+      // Every video preview shows its length: an older video that has none gets it read once (from its metadata) and saved.
+      const nod = photos.find((p) => p.kind === 'video' && !(p.duration > 0) && !tried.current.has('d' + p.id) && mine(p));
+      if (!nod) return;
+      busy.current = true;
+      tried.current.add('d' + nod.id);
+      (async () => {
+        let ok = false;
+        try {
+          const d = await readDuration(`/api/media/${nod.id}`);
+          if (d) { actions.updatePhoto(nod.id, { duration: d }); ok = true; }
+        } catch (e) { /* ignore */ }
+        if (!ok) saveFailed(tried.current);
+        busy.current = false;
+        setTick((t) => t + 1);
+      })();
+      return;
+    }
     busy.current = true;
     tried.current.add(next.id);
     (async () => {
       let ok = false;
       try {
         const r = await grabPoster(`/api/media/${next.id}`, 25000);
-        if (r?.thumb) { actions.setThumb(next.id, await uploadThumb(r.thumb)); ok = true; }
+        if (r?.thumb) {
+          actions.setThumb(next.id, await uploadThumb(r.thumb));
+          if (r.duration > 0) actions.updatePhoto(next.id, { duration: r.duration });
+          ok = true;
+        }
       } catch (e) { /* try again another day */ }
       if (ok) tried.current.delete(next.id); else saveFailed(tried.current);
       busy.current = false;

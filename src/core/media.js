@@ -62,6 +62,20 @@ export function grabPoster(src, timeout = 15000) {
   });
 }
 
+/* Just the length (seconds) of a video, from its metadata. null if the browser can't read it. */
+export function readDuration(src, timeout = 20000) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.preload = 'metadata'; v.muted = true;
+    let done = false;
+    const finish = (val) => { if (done) return; done = true; clearTimeout(timer); v.removeAttribute('src'); v.load(); resolve(val); };
+    const timer = setTimeout(() => finish(null), timeout);
+    v.onerror = () => finish(null);
+    v.onloadedmetadata = () => finish(Number.isFinite(v.duration) && v.duration > 0 ? v.duration : null);
+    v.src = src;
+  });
+}
+
 /* Video: stored untouched. We only grab a poster frame, the size and the length. */
 export async function prepareVideo(file) {
   const fallback = { main: file, mime: file.type || 'video/mp4', name: file.name, w: 1280, h: 720, duration: null, thumb: null };
@@ -129,15 +143,16 @@ async function sendBlob(blob, name, mime, onPct, extra = '') {
 }
 
 /* Prepares and uploads one file (and its preview). Returns what the library needs to record it. */
-export async function uploadMedia(file, onPct) {
+export async function uploadMedia(file, onPct, opts = {}) {
   const video = isVideo(file);
+  const asQ = opts.as ? `&as=${encodeURIComponent(opts.as)}` : ''; // secret login-page upload: no session, goes to this person's lobby
   const p = video ? await prepareVideo(file) : await prepareImage(file);
   const mainShare = p.thumb ? 0.92 : 1;
-  const extra = video ? `&video=1&w=${p.w || 0}&h=${p.h || 0}&dur=${p.duration || 0}` : '';
+  const extra = (video ? `&video=1&w=${p.w || 0}&h=${p.h || 0}&dur=${p.duration || 0}` : '') + asQ;
   const tgMsgId = await sendBlob(p.main, p.name, p.mime, (x) => onPct && onPct(x * mainShare), extra);
   let thumbMsgId = null;
   if (p.thumb) {
-    try { thumbMsgId = await sendBlob(p.thumb, 'preview.jpg', 'image/jpeg'); } catch (e) { thumbMsgId = null; }
+    try { thumbMsgId = await sendBlob(p.thumb, 'preview.jpg', 'image/jpeg', undefined, asQ); } catch (e) { thumbMsgId = null; }
   }
   onPct && onPct(100);
   return { tgMsgId, thumbMsgId, kind: video ? 'video' : 'image', mime: p.mime, name: p.name, size: p.main.size, w: p.w, h: p.h, duration: p.duration ?? null };

@@ -74,7 +74,7 @@ async function photoAccessUncached(me, id) {
 
 /* ---------- patches (only these fields can be changed) ---------- */
 const ALBUM_COLS = { title: 'title', type: 'type', date: 'date', endDate: 'end_date', description: 'description', cover: 'cover', tint: 'tint' };
-const PHOTO_COLS = { caption: 'caption', albumId: 'album_id', takenAt: 'taken_at', circleIds: 'circle_ids' };
+const PHOTO_COLS = { caption: 'caption', albumId: 'album_id', takenAt: 'taken_at', circleIds: 'circle_ids', duration: 'duration' };
 const CIRCLE_COLS = { name: 'name', tint: 'tint', albumIds: 'album_ids', icon: 'icon', color: 'color', kind: 'kind' };
 
 const cleanColor = (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}(,#[0-9a-fA-F]{6})?$/.test(v) ? v : '');
@@ -87,6 +87,7 @@ function setClause(patch, cols, from) {
     let v = patch[k];
     if (k === 'takenAt') { if (!isDate(v)) continue; v = str(v, 40); } // the date the person chose; never empty or malformed
     else if (k === 'albumIds' || k === 'circleIds') v = JSON.stringify(Array.isArray(v) ? v.map((x) => str(x, 80)).slice(0, 2000) : []);
+    else if (k === 'duration') { v = Number(v); if (!Number.isFinite(v) || v <= 0 || v > 86400) continue; } // a video's length in seconds (read in the browser for old videos that had none)
     else if (k === 'tint') v = int(v);
     else if (k === 'color') v = cleanColor(v); // custom colour / gradient: "#rrggbb" or "#rrggbb,#rrggbb"; empty clears it
     else if (k === 'icon') v = typeof v === 'string' && v.startsWith('data:image/') ? str(v, 60000) : ''; // small data-URL; empty clears it

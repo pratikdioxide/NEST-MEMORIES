@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import Icon from '../components/Icon';
 import PhotoImg from '../components/PhotoImg';
@@ -10,6 +11,41 @@ import { fmtDate, fmtRange, plural } from '../core/utils';
 
 const RAIL_MAX = 9;
 const TILE = 76, TILE_GAP = 10; // PC thumbnail size / gap (kept in step with the CSS)
+
+/* The "+N more" drop-down: always opens UPWARD, above the button, on phones and on PC. It is drawn on the page itself (not inside the thumbnail strip,
+   which scrolls sideways and would cut it off) and kept on screen whatever the strip's scroll position. */
+function RailPop({ anchor, popRef, label, children }) {
+  const [pos, setPos] = useState(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const a = anchor.current;
+      if (!a) return;
+      const r = a.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth;
+      const need = Math.min(vw - 28, vw > 900 ? 440 : 330); // the pop-up's width, so it never runs off the left edge
+      const right = Math.min(Math.max(14, vw - r.right), vw - 14 - need);
+      setPos({ bottom: Math.round(window.innerHeight - r.top + 12), right: Math.round(right), cx: r.left + r.width / 2 });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [anchor]);
+  // point the little arrow at the button
+  useLayoutEffect(() => {
+    const el = popRef.current;
+    if (!el || !pos) return;
+    const left = el.getBoundingClientRect().left;
+    el.style.setProperty('--ax', `${Math.round(Math.max(18, Math.min(el.offsetWidth - 30, pos.cx - left - 6)))}px`);
+  }, [pos, popRef]);
+  if (!pos) return null;
+  return createPortal(
+    <div className="rail-pop" ref={popRef} role="dialog" aria-label={label} style={{ bottom: pos.bottom, right: pos.right, maxWidth: `calc(100vw - ${pos.right + 14}px)` }}>
+      <div className="rail-pop-grid">{children}</div>
+    </div>,
+    document.body
+  );
+}
 
 export default function HomePage() {
   const { events, sorted, byAlbum, lobby } = useLibrary();
@@ -32,7 +68,6 @@ export default function HomePage() {
   const [cur, setCur] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [hold, setHold] = useState(false);
-  const [railAll, setRailAll] = useState(false); // thumbnails under the stage: 9 at first, the rest after "+N more"
   useEffect(() => {
     if (!playing || hold || slides.length < 2) return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -49,6 +84,7 @@ export default function HomePage() {
   const [pop, setPop] = useState(false);
   const railRef = useRef(null);
   const moreRef = useRef(null);
+  const popRef = useRef(null);
   useEffect(() => {
     const mq = window.matchMedia('(min-width: 901px)');
     const on = () => setIsPc(mq.matches);
@@ -72,14 +108,18 @@ export default function HomePage() {
   const pcOverflow = isPc && slides.length > cap2;
   const pcShown = pcOverflow ? slides.slice(0, cap2 - 1) : slides;
   const pcRest = pcOverflow ? slides.slice(cap2 - 1) : [];
-  useEffect(() => { if (!pcOverflow) setPop(false); }, [pcOverflow]);
+  useEffect(() => { if (!pcOverflow && isPc) setPop(false); }, [pcOverflow, isPc]);
+  useEffect(() => { setPop(false); }, [isPc]);
+  const mobOverflow = !isPc && slides.length > RAIL_MAX;
+  const mobShown = mobOverflow ? slides.slice(0, RAIL_MAX - 1) : slides;
+  const mobRest = mobOverflow ? slides.slice(RAIL_MAX - 1) : [];
   useEffect(() => {
     if (!pop) return undefined;
-    const down = (e) => { if (moreRef.current && !moreRef.current.contains(e.target)) setPop(false); };
+    const down = (e) => { if (!moreRef.current?.contains(e.target) && !popRef.current?.contains(e.target)) setPop(false); };
     const key = (e) => { if (e.key === 'Escape') setPop(false); };
-    document.addEventListener('mousedown', down);
+    document.addEventListener('pointerdown', down);
     window.addEventListener('keydown', key);
-    return () => { document.removeEventListener('mousedown', down); window.removeEventListener('keydown', key); };
+    return () => { document.removeEventListener('pointerdown', down); window.removeEventListener('keydown', key); };
   }, [pop]);
   const go = (d) => setCur((c) => (c + d + slides.length) % slides.length);
   const fan = lobby.slice(0, 3);
@@ -106,7 +146,7 @@ export default function HomePage() {
             <button key={sl.album.id} type="button" className={`slide ${i === idx ? 'on' : ''}`} tabIndex={i === idx ? 0 : -1} aria-hidden={i !== idx}
               onClick={() => openViewer(sl.list.map((p) => p.id), sl.list.findIndex((p) => p.id === sl.photo.id), { albumId: sl.album.id })}
               aria-label={`Open ${sl.album.title}`}>
-              <PhotoImg photo={sl.photo} full still eager={i === 0} alt={sl.album.title} />
+              <PhotoImg photo={sl.photo} full still eager={i === 0} alt={sl.album.title} badge="none" />
             </button>
           ))}
           {!s && <div className="stage-empty"><NestIllustration /><p>Add your first event to fill this stage.</p></div>}
@@ -132,48 +172,57 @@ export default function HomePage() {
         <div ref={railRef} className="home-rail two" role="tablist" aria-label="Slides">
           {pcShown.map((sl, i) => (
             <button key={sl.album.id} type="button" role="tab" aria-selected={i === idx} className={i === idx ? 'on' : ''} onClick={() => setCur(i)} aria-label={sl.album.title} title={sl.album.title}>
-              <PhotoImg photo={sl.photo} />
+              <PhotoImg photo={sl.photo} badge="sm" />
             </button>
           ))}
           {pcOverflow && (
             <span className="rail-more-wrap" ref={moreRef}>
               <button type="button" className={`rail-more ${idx >= cap2 - 1 ? 'on' : ''}`} aria-haspopup="dialog" aria-expanded={pop} onClick={() => setPop((o) => !o)} aria-label={`Show ${pcRest.length} more`}>
-                <PhotoImg photo={slides[cap2 - 1].photo} />
+                <PhotoImg photo={slides[cap2 - 1].photo} badge="none" />
                 <span className="rail-more-label"><b>+{pcRest.length}</b><small>more</small></span>
               </button>
               {pop && (
-                <div className="rail-pop" role="dialog" aria-label="More slides">
-                  <div className="rail-pop-grid">
-                    {pcRest.map((sl, k) => {
-                      const i = cap2 - 1 + k;
-                      return (
-                        <button key={sl.album.id} type="button" className={i === idx ? 'on' : ''} onClick={() => setCur(i)} aria-label={sl.album.title} title={sl.album.title}>
-                          <PhotoImg photo={sl.photo} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <RailPop anchor={moreRef} popRef={popRef} label="More slides">
+                  {pcRest.map((sl, k) => {
+                    const i = cap2 - 1 + k;
+                    return (
+                      <button key={sl.album.id} type="button" className={i === idx ? 'on' : ''} onClick={() => setCur(i)} aria-label={sl.album.title} title={sl.album.title}>
+                        <PhotoImg photo={sl.photo} badge="sm" />
+                      </button>
+                    );
+                  })}
+                </RailPop>
               )}
             </span>
           )}
         </div>
         )}
         {s && !isPc && (
-        <div className={`home-rail ${railAll ? 'all' : ''}`} role="tablist" aria-label="Slides">
-          {(railAll || slides.length <= RAIL_MAX ? slides : slides.slice(0, RAIL_MAX - 1)).map((sl, i) => (
+        <div className="home-rail" role="tablist" aria-label="Slides">
+          {mobShown.map((sl, i) => (
             <button key={sl.album.id} type="button" role="tab" aria-selected={i === idx} className={i === idx ? 'on' : ''} onClick={() => setCur(i)} aria-label={sl.album.title}>
-              <PhotoImg photo={sl.photo} />
+              <PhotoImg photo={sl.photo} badge="sm" />
             </button>
           ))}
-          {!railAll && slides.length > RAIL_MAX && (
-            <button type="button" className={`rail-more ${idx >= RAIL_MAX - 1 ? 'on' : ''}`} onClick={() => setRailAll(true)} aria-label={`Show ${slides.length - (RAIL_MAX - 1)} more`}>
-              <PhotoImg photo={slides[RAIL_MAX - 1].photo} />
-              <span className="rail-more-label"><b>+{slides.length - (RAIL_MAX - 1)}</b><small>more</small></span>
-            </button>
-          )}
-          {railAll && slides.length > RAIL_MAX && (
-            <button type="button" className="rail-less" onClick={() => setRailAll(false)}>Show less</button>
+          {mobOverflow && (
+            <span className="rail-more-wrap" ref={moreRef}>
+              <button type="button" className={`rail-more ${idx >= RAIL_MAX - 1 ? 'on' : ''}`} aria-haspopup="dialog" aria-expanded={pop} onClick={() => setPop((o) => !o)} aria-label={`Show ${mobRest.length} more`}>
+                <PhotoImg photo={slides[RAIL_MAX - 1].photo} badge="none" />
+                <span className="rail-more-label"><b>+{mobRest.length}</b><small>more</small></span>
+              </button>
+              {pop && (
+                <RailPop anchor={moreRef} popRef={popRef} label="More slides">
+                  {mobRest.map((sl, k) => {
+                    const i = RAIL_MAX - 1 + k;
+                    return (
+                      <button key={sl.album.id} type="button" className={i === idx ? 'on' : ''} onClick={() => { setCur(i); setPop(false); }} aria-label={sl.album.title} title={sl.album.title}>
+                        <PhotoImg photo={sl.photo} badge="sm" />
+                      </button>
+                    );
+                  })}
+                </RailPop>
+              )}
+            </span>
           )}
         </div>
         )}
@@ -195,7 +244,7 @@ export default function HomePage() {
               return (
                 <li key={a.id}>
                   <Link prefetch={false} href={`/albums/${a.id}`} className="recent-item">
-                    <span className="recent-thumb">{cover && <PhotoImg photo={cover} />}</span>
+                    <span className="recent-thumb">{cover && <PhotoImg photo={cover} badge="sm" />}</span>
                     <span className="recent-text">
                       <strong>{a.title}</strong>
                       <small>{fmtDate(a.date)} · {plural(list.length, 'photo')}</small>
@@ -210,7 +259,7 @@ export default function HomePage() {
 
         <Link prefetch={false} href="/lobby" className="lobbybox card-a" aria-label="Open the lobby">
           <span className="lobbybox-fan" aria-hidden="true">
-            {fan.map((p, i) => <span key={p.id} className={`fan f${i}`}><PhotoImg photo={p} /></span>)}
+            {fan.map((p, i) => <span key={p.id} className={`fan f${i}`}><PhotoImg photo={p} badge="none" /></span>)}
             {fan.length === 0 && <Icon name="lobby" size={30} />}
           </span>
           <span className="lobbybox-text">

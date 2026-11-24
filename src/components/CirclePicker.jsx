@@ -41,7 +41,7 @@ export default function CirclePicker({ circles, on, mixed, locked, onToggle, lab
               title={isLocked ? 'It is in this circle through its event' : undefined}
               onClick={() => onToggle(c.id)}>
               <i aria-hidden="true" />{c.name}
-              {(previews.get(c.id) || []).length > 0 && <span className="cpick-prev" aria-hidden="true">{previews.get(c.id).map((p) => <span key={p.id}><PhotoImg photo={p} /></span>)}</span>}
+              {(previews.get(c.id) || []).length > 0 && <span className="cpick-prev" aria-hidden="true">{previews.get(c.id).map((p) => <span key={p.id}><PhotoImg photo={p} badge="none" /></span>)}</span>}
               {isOn && <Icon name="check" size={13} strokeWidth={3} />}
             </button>
           );

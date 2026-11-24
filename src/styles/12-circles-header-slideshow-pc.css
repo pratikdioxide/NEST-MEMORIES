@@ -113,19 +113,23 @@
   .cpc { position: fixed; top: 142px; box-sizing: border-box; width: 228px; max-height: calc(100vh - 166px); z-index: 5; }
 }
 
-/* ===== Slideshow thumbnails (PC): 2 lines by default, "+N more" in the last slot of line 2, opens a pop-up beside it ===== */
+/* ===== Slideshow thumbnails: "+N more" opens a drop-down ABOVE the button (phones and PC). It is drawn on <body> and positioned by the page script. ===== */
+.rail-more-wrap { position: relative; flex: none; width: 64px; height: 44px; }
+.home-rail .rail-more-wrap > .rail-more { width: 100%; height: 100%; }
+.rail-pop { position: fixed; z-index: 90; width: max-content; padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-lg); animation: rail-pop-in 0.16s var(--ease) both; transform-origin: bottom right; --ax: 30px; }
+.rail-pop::after { content: ''; position: absolute; left: var(--ax); bottom: -7px; width: 12px; height: 12px; background: var(--surface); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
+.rail-pop-grid { display: grid; grid-template-columns: repeat(4, 64px); gap: 8px; max-height: min(232px, 46vh); overflow-y: auto; overscroll-behavior: contain; padding: 2px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.rail-pop-grid button { position: relative; width: 64px; height: 44px; padding: 0; overflow: hidden; border: 0; border-radius: 12px; background: var(--surface-3); cursor: pointer; opacity: 0.8; transition: opacity 0.2s; }
+.rail-pop-grid button:hover { opacity: 1; }
+.rail-pop-grid button.on { opacity: 1; box-shadow: 0 0 0 2px var(--terra); }
+.rail-pop-grid img, .rail-pop-grid .ph-fallback { width: 100%; height: 100%; object-fit: cover; }
+@keyframes rail-pop-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
+[data-theme='dark'] .rail-pop, [data-theme='dark'] .rail-pop::after { background: #0b0b0b; }
 @media (min-width: 901px) {
   .home-rail.two { flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: 10px; overflow: visible; max-height: none; }
-  .rail-more-wrap { position: relative; flex: none; width: 76px; height: 52px; }
-  .home-rail .rail-more-wrap > .rail-more { width: 100%; height: 100%; }
-  .rail-pop { position: absolute; z-index: 40; right: 0; bottom: calc(100% + 12px); width: max-content; max-width: min(460px, 86vw); padding: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); animation: rail-pop-in 0.16s var(--ease) both; transform-origin: bottom right; }
-  .rail-pop::after { content: ''; position: absolute; right: 31px; bottom: -7px; width: 12px; height: 12px; background: var(--surface); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); }
-  .rail-pop-grid { display: grid; grid-template-columns: repeat(5, 76px); gap: 8px; max-height: 232px; overflow-y: auto; overscroll-behavior: contain; padding: 2px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-  .rail-pop-grid button { opacity: 0.8; }
-  .rail-pop-grid button.on { opacity: 1; transform: none; }
-  @keyframes rail-pop-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
-  [data-theme='dark'] .rail-pop { background: #0b0b0b; }
-  [data-theme='dark'] .rail-pop::after { background: #0b0b0b; }
+  .rail-more-wrap { width: 76px; height: 52px; }
+  .rail-pop-grid { grid-template-columns: repeat(5, 76px); }
+  .rail-pop-grid button { width: 76px; height: 52px; }
 }
 
 /* Event card edit button: bottom-right corner of the card, shown on hover, coloured by theme (black on light, white on dark) */

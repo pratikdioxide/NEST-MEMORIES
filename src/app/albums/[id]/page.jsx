@@ -100,7 +100,7 @@ export default function AlbumPage() {
 
         {cover && (
           <button type="button" className="album-cover" onClick={() => openViewer(ids, photos.indexOf(cover), { albumId: id })} aria-label="Open cover photo">
-            <span className="ph"><PhotoImg photo={cover} full still eager /></span>
+            <span className="ph"><PhotoImg photo={cover} full still eager badge="none" /></span>
             <figcaption><span>{fmtDate(album.date, false)}</span><span>{isEvent ? 'event' : 'day'}</span></figcaption>
           </button>
         )}

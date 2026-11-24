@@ -1,13 +1,16 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
+import GuestUploadDialog from '../../components/GuestUploadDialog';
 import { USERS } from '../../core/users';
 
 /* Secret sign-in: the page shows only the word NEST.
    Tap N three times → Pratik (bird flies right). Tap T three times → Ashish (bird flies left). The bird bursts out of the letter and flies away,
-   then the password field appears. */
+   then a thin cut runs down the middle of the big word, the two halves slowly part, and the person's name shows in the gap above the password field.
+   Secret upload (no login): tap E three times → upload window for Pratik's lobby, tap S three times → upload window for Ashish's lobby. */
 const WORD = ['N', 'E', 'S', 'T'];
 const WHO = { N: 'pratik', T: 'ashish' };
+const UPLOAD = { E: 'pratik', S: 'ashish' };
 const DIR = { N: 1, T: -1 }; // N: bird flies off to the right, T: off to the left
 const TAPS = 3;
 const NATIVE_HEADING = -28; // the bird in /nest-icon.svg faces up-right (degrees, CSS y-down)
@@ -135,8 +138,16 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [shake, setShake] = useState(0);
   const [away, setAway] = useState(-1);         // index of the letter the bird flew out of
+  const [cut, setCut] = useState(false);         // the thin cut runs down the middle of the word
+  const [split, setSplit] = useState(false);     // the two halves of the word have parted
+  const [name, setName] = useState('');          // the name shown in the gap (kept while the gap closes again)
+  const [gapPx, setGapPx] = useState(0);         // width of the gap, measured from the name
+  const [fit, setFit] = useState(1);             // shrink the whole word a little if word + gap would not fit the screen
+  const [uploadFor, setUploadFor] = useState(null); // 'pratik' | 'ashish' while the secret upload window is open
 
   const layer = useRef(null);
+  const wordRef = useRef(null);
+  const nameRef = useRef(null);
   const panelRef = useRef(null);
   const letterEls = useRef([]);
   const clicks = useRef({ letter: '', n: 0, t: 0 });
@@ -144,10 +155,27 @@ export default function LoginPage() {
   const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.current.push(id); };
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
+  // Width of the gap = the name plus some air; and how much the word must shrink so that word + gap always fits the screen.
+  useLayoutEffect(() => {
+    if (!name) return undefined;
+    const measure = () => {
+      const w = wordRef.current, n = nameRef.current;
+      if (!w || !n) return;
+      const font = parseFloat(getComputedStyle(w).fontSize) || 100;
+      const gap = Math.ceil(n.offsetWidth + font * 0.5);                       // offsetWidth ignores transforms, so this is right even mid-animation
+      const halves = [...w.querySelectorAll('.lg-half')].reduce((t, h) => t + h.offsetWidth, 0);
+      setGapPx(gap);
+      setFit(Math.min(1, (window.innerWidth - 32) / Math.max(1, halves + gap)));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [name]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const tap = (i) => {
     const letter = WORD[i];
     const el = letterEls.current[i];
-    if (user) return;
+    if (user || uploadFor) return;
     el?.animate(
       [{ transform: 'none' }, { transform: 'translateY(4px) scale(1.04, 0.95)', offset: 0.3 }, { transform: 'translateY(-6px) scale(0.98, 1.04)', offset: 0.65 }, { transform: 'none' }],
       { duration: 340, easing: 'cubic-bezier(.3,.7,.3,1)' }
@@ -158,23 +186,28 @@ export default function LoginPage() {
     c.t = now;
     if (c.n < TAPS) return;
     c.n = 0;
+    if (UPLOAD[letter]) { setUploadFor(UPLOAD[letter]); return; } // E x3 / S x3: the secret uploader
     const who = WHO[letter];
-    if (!who) return; // E and S do nothing
+    if (!who) return;
     setUser(who);
+    setName(USERS[who].name);
     setError('');
     setPassword('');
     setAway(i);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || !layer.current || !el) { setPanel(true); setAway(-1); return; }
+    if (reduced || !layer.current || !el) { setSplit(true); setPanel(true); setAway(-1); return; }
     const dur = fly(layer.current, el.getBoundingClientRect(), DIR[letter] || 1);
-    later(() => setPanel(true), 1100);
+    later(() => setCut(true), 750);     // the bird is away: a thin cut runs down the middle of the word
+    later(() => setSplit(true), 1150);  // the halves part slowly and the name shows in the gap
+    later(() => setPanel(true), 2500);  // then the password field
     later(() => setAway(-1), Math.min(dur, 2600));
   };
 
   const reset = () => {
     if (busy) return;
-    setPanel(false); setUser(null); setPassword(''); setError(''); setShow(false); setAway(-1);
+    setPanel(false); setSplit(false); setCut(false); setPassword(''); setError(''); setShow(false); setAway(-1);
     clicks.current = { letter: '', n: 0, t: 0 };
+    later(() => { setUser(null); setName(''); }, 1400); // the gap closes first, then the name goes
   };
 
   // Esc, or a click outside the password box (while it is empty), goes back to the plain word
@@ -212,16 +245,30 @@ export default function LoginPage() {
 
       <h1 className="sr-only">Nest</h1>
       <div className="lg-stage">
-        <div className="lg-word" aria-hidden="true">
-          {WORD.map((ch, i) => (
-            <button key={ch} type="button" tabIndex={-1} className={`lg-letter ${away === i ? 'gone' : ''}`} style={{ '--i': i }}
-              ref={(el) => { letterEls.current[i] = el; }} onClick={() => tap(i)}>{ch}</button>
+        <div className={`lg-word ${cut ? 'cut' : ''} ${split ? 'split' : ''}`} ref={wordRef} aria-hidden="true" style={{ '--gapw': `${gapPx}px`, '--fit': fit }}>
+          {[WORD.slice(0, 2), WORD.slice(2)].map((half, h) => (
+            <span key={h} className="lg-half-wrap" style={{ display: 'contents' }}>
+              {h === 1 && (
+                <span className="lg-gap">
+                  {name && <span className="lg-name" ref={nameRef}>{name}</span>}
+                </span>
+              )}
+              <span className="lg-half">
+                {half.map((ch, k) => {
+                  const i = h * 2 + k;
+                  return (
+                    <button key={ch} type="button" tabIndex={-1} className={`lg-letter ${away === i ? 'gone' : ''}`} style={{ '--i': i }}
+                      ref={(el) => { letterEls.current[i] = el; }} onClick={() => tap(i)}>{ch}</button>
+                  );
+                })}
+              </span>
+            </span>
           ))}
+          <span className="lg-cut" />
         </div>
 
         {panel && user && (
           <form className="lg-panel" ref={panelRef} onSubmit={submit} noValidate>
-            <span className="lg-who">{USERS[user].name}</span>
             <input className="sr-only" type="text" name="username" value={user} readOnly autoComplete="username" tabIndex={-1} aria-hidden="true" />
             <div className={`lg-field ${shake ? 'shake' : ''}`} key={shake}>
               <input type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }}
@@ -238,6 +285,8 @@ export default function LoginPage() {
           </form>
         )}
       </div>
+
+      {uploadFor && <GuestUploadDialog who={uploadFor} onClose={() => { setUploadFor(null); clicks.current = { letter: '', n: 0, t: 0 }; }} />}
     </div>
   );
 }

@@ -74,7 +74,7 @@ export default function CircleDialog({ circle, draft, onBack, onClose, onSaved }
 
           {picked.size > 0 && (
             <div className="circ-strip" aria-label="Chosen so far">
-              {albums.filter((a) => picked.has(a.id)).slice(0, 12).map((a) => { const c = coverOf(a); return <span key={a.id} className="circ-mini" title={a.title}>{c ? <PhotoImg photo={c} /> : null}</span>; })}
+              {albums.filter((a) => picked.has(a.id)).slice(0, 12).map((a) => { const c = coverOf(a); return <span key={a.id} className="circ-mini" title={a.title}>{c ? <PhotoImg photo={c} badge="none" /> : null}</span>; })}
               {picked.size > 12 && <span className="circ-mini more">+{picked.size - 12}</span>}
             </div>
           )}
@@ -84,7 +84,7 @@ export default function CircleDialog({ circle, draft, onBack, onClose, onSaved }
                 <label className={`circ-row ${picked.has(a.id) ? 'on' : ''}`}>
                   <input type="checkbox" checked={picked.has(a.id)} onChange={() => toggle(a.id)} />
                   <span className="circ-check"><Icon name="check" size={13} strokeWidth={3} /></span>
-                  <span className="circ-thumb" aria-hidden="true">{coverOf(a) ? <PhotoImg photo={coverOf(a)} /> : <Icon name="image" size={16} />}</span>
+                  <span className="circ-thumb" aria-hidden="true">{coverOf(a) ? <PhotoImg photo={coverOf(a)} badge="none" /> : <Icon name="image" size={16} />}</span>
                   <span className="circ-text">
                     <span className="circ-title">{a.title}</span>
                     <span className="circ-sub">

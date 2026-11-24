@@ -89,7 +89,5 @@
 .rail-more-label b { font-size: 17px; font-weight: 800; }
 .rail-more-label small { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.9; }
 .rail-more.on { box-shadow: 0 0 0 2px var(--terra); }
-.home-rail .rail-less { width: auto; height: 52px; padding: 0 16px; border-radius: 12px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; opacity: 1; box-shadow: inset 0 0 0 1px var(--line); }
-.home-rail.all { flex-wrap: wrap; justify-content: flex-start; max-height: 124px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; align-content: flex-start; }
-@media (max-width: 720px) { .home-rail .rail-less { height: 44px; } .rail-more-label b { font-size: 15px; } }
+@media (max-width: 720px) { .rail-more-label b { font-size: 15px; } }
 

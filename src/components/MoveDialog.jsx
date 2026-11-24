@@ -71,7 +71,7 @@ export default function MoveDialog({ ids, onClose, onDone }) {
         <form className="modal-form" onSubmit={submit}>
           <div className="modal-body">
             <div className="mv-thumbs" aria-hidden="true">
-              {thumbs.map((p) => <span key={p.id} className="mv-thumb"><PhotoImg photo={p} /></span>)}
+              {thumbs.map((p) => <span key={p.id} className="mv-thumb"><PhotoImg photo={p} badge="sm" /></span>)}
               {ids.length > thumbs.length && <span className="mv-thumb mv-more">+{ids.length - thumbs.length}</span>}
             </div>
 

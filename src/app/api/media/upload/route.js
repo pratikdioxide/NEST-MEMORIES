@@ -5,6 +5,7 @@ import path from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import { COOKIE, readSession } from '../../../../core/auth';
+import { USERS } from '../../../../core/users';
 import { clearProgress, setProgress, telegramConfigured, uploadFromDisk } from '../../../../server/telegram';
 
 export const runtime = 'nodejs';
@@ -16,10 +17,29 @@ const MAX = 2 * 1024 * 1024 * 1024; // Telegram's limit for one file
      PUT /api/media/upload?uploadId=abc&name=clip.mp4&offset=33554432&last=0
    Each part is appended to a temp file at `offset`. When `last=1` arrives, the whole file is pushed into the Telegram channel
    over MTProto and the message id is returned.
-   (This route is excluded from the middleware so bodies are never buffered; it checks the session itself.) */
+   (This route is excluded from the middleware so bodies are never buffered; it checks the session itself.)
+
+   Secret login-page upload: without a session, `&as=pratik` or `&as=ashish` is accepted instead (the bytes only go into the Telegram channel;
+   /api/guest-upload then files them in that person's lobby). Set GUEST_UPLOAD=off to switch this door off. */
+const GUEST = (g => (g.__nestGuest = g.__nestGuest || new Map()))(globalThis);
+function guestOk(req, as) {
+  if (process.env.GUEST_UPLOAD === 'off' || !USERS[as]) return false;
+  const ip = (req.headers.get('x-forwarded-for') || 'x').split(',')[0].trim();
+  const now = Date.now();
+  const rec = GUEST.get(ip);
+  const cur = !rec || now - rec.t > 10 * 60 * 1000 ? { t: now, n: 0 } : rec;
+  cur.n += 1;
+  GUEST.set(ip, cur);
+  if (GUEST.size > 2000) GUEST.delete(GUEST.keys().next().value);
+  return cur.n <= 600; // parts per 10 minutes per address (a part is up to 24 MB)
+}
 export async function PUT(req) {
-  const me = await readSession(req.cookies.get(COOKIE)?.value);
-  if (!me) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
+  let me = await readSession(req.cookies.get(COOKIE)?.value);
+  if (!me) {
+    const as = new URL(req.url).searchParams.get('as') || '';
+    if (!guestOk(req, as)) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
+    me = as;
+  }
   if (!telegramConfigured()) return NextResponse.json({ error: 'Telegram storage is not set up on the server yet.' }, { status: 503 });
   if (!req.body) return NextResponse.json({ error: 'No file received.' }, { status: 400 });
 

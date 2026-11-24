@@ -1,4 +1,3 @@
-import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 
 /* WhatsApp-style collage: up to 4 tiles, the 4th carries "+N" for whatever is left. */
@@ -12,8 +11,7 @@ export default function Collage({ photos = [], total, onPick, className = '' }) 
       {shown.map((p, i) => {
         const inner = (
           <>
-            <PhotoImg photo={p} />
-            {p.kind === 'video' && <span className="vid-badge" aria-label="Video"><Icon name="play" size={12} /></span>}
+            <PhotoImg photo={p} badge={i === 3 && extra > 0 ? 'none' : 'md'} />
             {i === 3 && extra > 0 && <span className="collage-more">+{extra}</span>}
           </>
         );

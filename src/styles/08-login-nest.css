@@ -16,10 +16,29 @@
 
 .lg-stage { position: relative; z-index: 2; display: grid; justify-items: center; }
 .lg-word {
-  display: flex; align-items: center; justify-content: center; gap: clamp(0.1em, 1.2vw, 0.22em);
+  --lgap: clamp(0.1em, 1.2vw, 0.22em);
+  position: relative; display: flex; align-items: center; justify-content: center;
   font-family: var(--font-display), Georgia, serif; font-weight: 800; line-height: 1;
   font-size: clamp(4.2rem, 24vw, 15rem); letter-spacing: 0; color: var(--text); user-select: none; -webkit-user-select: none;
+  transform-origin: 50% 50%; transition: transform 1.5s cubic-bezier(.65, 0, .35, 1);
 }
+.lg-word.split { transform: scale(var(--fit, 1)); }
+.lg-half { display: flex; align-items: center; gap: var(--lgap); }
+/* the gap in the middle of the word: as wide as one letter space at rest, it opens up after the cut and holds the name */
+.lg-gap { position: relative; flex: none; width: var(--lgap); height: 1em; transition: width 1.5s cubic-bezier(.65, 0, .35, 1); }
+.lg-word.split .lg-gap { width: var(--gapw, 1.6em); }
+.lg-name {
+  position: absolute; left: 50%; top: 50%; white-space: nowrap; font-size: 0.3em; font-weight: 700; letter-spacing: 0.04em; line-height: 1; color: var(--text);
+  opacity: 0; transform: translate(-50%, -50%) scale(0.86); pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+}
+.lg-word.split .lg-name { opacity: 1; transform: translate(-50%, -50%) scale(1); transition: opacity 0.9s ease 0.7s, transform 1.1s cubic-bezier(.2, .7, .2, 1) 0.7s; }
+/* the cut: a thin line that runs down the middle of the word, then fades as the halves part */
+.lg-cut {
+  position: absolute; left: 50%; top: -6%; height: 112%; width: 3px; margin-left: -1.5px; border-radius: 2px; background: var(--text); pointer-events: none;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--text) 45%, transparent); transform: scaleY(0); transform-origin: top; opacity: 0;
+}
+.lg-word.cut .lg-cut { animation: lg-slice 1.2s cubic-bezier(.5, 0, .2, 1) both; }
+@keyframes lg-slice { 0% { transform: scaleY(0); opacity: 1; } 38% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
 .lg-letter {
   display: inline-block; margin: 0; padding: 0.06em 0.02em; border: 0; background: none; color: inherit; font: inherit; line-height: 1;
   cursor: default; -webkit-tap-highlight-color: transparent; outline: none;
@@ -36,7 +55,6 @@
   animation: lg-panel 0.6s var(--ease) both;
 }
 @keyframes lg-panel { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
-.lg-who { font-size: 11.5px; font-weight: 700; letter-spacing: 0.42em; text-transform: uppercase; color: var(--muted); padding-left: 0.42em; }
 .lg-field {
   position: relative; display: flex; align-items: center; width: 100%; padding: 5px 5px 5px 20px;
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--shadow);
@@ -67,7 +85,22 @@
 }
 .fly-ring { position: absolute; border-radius: 50%; border: 2px solid var(--text); transform: translate(-50%, -50%); }
 .fly-feather { position: absolute; width: 7px; height: 18px; border-radius: 80% 20% 80% 20%; background: var(--text); opacity: 0; }
+
+/* secret uploader (E x3 = Pratik, S x3 = Ashish) */
+.modal-card.up-card.up-guest { width: min(660px, 100%); height: auto; max-height: min(780px, 92vh); }
+.up-body.up-solo { display: block; flex: 1; min-height: 0; overflow-y: auto; padding: 4px 24px 18px; }
+.up-solo .up-main { padding: 2px 0 6px; overflow: visible; }
+.up-solo .up-files { max-height: none; overflow: visible; }
+.gup-err { margin: 10px 2px 0; font-size: 13.5px; font-weight: 600; color: var(--text); }
+.gup-done { display: grid; justify-items: center; gap: 6px; padding: 38px 10px 30px; text-align: center; }
+.gup-done strong { font-size: 1.15rem; }
+.gup-done span:last-child { color: var(--muted); font-size: 14px; }
+.gup-done-tick { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 8px; border-radius: 50%; background: var(--terra); color: var(--ink); animation: lg-pop 0.5s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes lg-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (max-width: 899px) { .up-body.up-solo { padding: 4px 18px 16px; } }
 @media (prefers-reduced-motion: reduce) {
+  .lg-word, .lg-gap, .lg-word.split .lg-name { transition-duration: 0.01s; transition-delay: 0s; }
+  .lg-word.cut .lg-cut { animation: none; }
   .lg-pattern::before { animation: none; }
   .lg-letter { animation-duration: 0.01s; animation-delay: 0s; }
 }
