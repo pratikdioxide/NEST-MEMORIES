@@ -159,20 +159,24 @@ function ManageCircles({ circles, countOf, onLook, onEvents, onNew, onDelete, on
                 <ul className="cm-list">
                   {list.map((c) => (
                     <li key={c.id} className="cm-row" style={circleVars(c)}>
-                      <button type="button" className="cm-main" onClick={() => onLook(c)} aria-label={`Customise ${c.name}`} title="Change name, image & colour">
+                      <button type="button" className="cm-avabtn" onClick={() => onLook(c)} aria-label={`Customise ${c.name}`} title="Change name, image & colour">
                         <span className={`cm-ava ${c.icon ? 'has-img' : ''}`} aria-hidden="true">
                           {c.icon ? <img src={c.icon} alt="" draggable={false} /> : (c.name.trim().slice(0, 1).toUpperCase() || '•')}
                         </span>
-                        <span className="cm-info">
-                          <strong>{c.name}</strong>
-                          <small>{plural(countOf(c), 'post')}</small>
-                        </span>
                       </button>
-                      <span className="cm-acts">
-                        <button type="button" className="cm-btn" onClick={() => onLook(c)} aria-label={`Edit ${c.name}`} title="Edit name, image & colour"><Icon name="edit" size={15} /></button>
-                        <button type="button" className="cm-btn" onClick={() => onEvents(c)} aria-label={`Choose events for ${c.name}`} title="Choose events & days"><Icon name="layers" size={15} /></button>
-                        {!c.builtin && <button type="button" className="cm-btn del" onClick={() => onDelete(c)} aria-label={`Delete ${c.name}`} title="Delete circle"><Icon name="trash" size={15} /></button>}
-                      </span>
+                      <div className="cm-right">
+                        <button type="button" className="cm-main" onClick={() => onLook(c)} aria-label={`Customise ${c.name}`} title="Change name, image & colour">
+                          <span className="cm-info">
+                            <strong>{c.name}</strong>
+                            <small>{plural(countOf(c), 'post')}</small>
+                          </span>
+                        </button>
+                        <span className="cm-acts">
+                          <button type="button" className="cm-btn" onClick={() => onLook(c)} aria-label={`Edit ${c.name}`} title="Edit name, image & colour"><Icon name="edit" size={15} /></button>
+                          <button type="button" className="cm-btn" onClick={() => onEvents(c)} aria-label={`Choose events for ${c.name}`} title="Choose events & days"><Icon name="layers" size={15} /></button>
+                          {!c.builtin && <button type="button" className="cm-btn del" onClick={() => onDelete(c)} aria-label={`Delete ${c.name}`} title="Delete circle"><Icon name="trash" size={15} /></button>}
+                        </span>
+                      </div>
                     </li>
                   ))}
                   {list.length === 0 && <li className="cm-empty">{key === 'people' ? 'No people yet. Set a circle’s group to People.' : 'No other circles yet.'}</li>}
