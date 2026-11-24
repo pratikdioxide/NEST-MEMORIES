@@ -26,7 +26,15 @@ const validYMD = (y, m, d) => {
   return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
 };
 
-const localParts = (ms) => {
+/* Browsers read the clock of the device. The server (Telegram import) calls setDateZone('Asia/Kolkata') so a video's UTC time is shown on the right wall clock. */
+let ZONE = null;
+export const setDateZone = (z) => { ZONE = z || null; };
+export const localParts = (ms) => {
+  if (ZONE) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+  }
   const d = new Date(ms);
   return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, time: `${pad(d.getHours())}:${pad(d.getMinutes())}` };
 };
