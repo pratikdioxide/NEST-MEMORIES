@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { uid, yearOf } from './utils';
 import { makeTaken } from './photoDate';
 import { useSession } from './session';
-import { isAdmin, ownerOf } from './users';
+import { USERS, isAdmin, ownerOf } from './users';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const Ctx = createContext(null);
@@ -51,6 +51,14 @@ function reducer(state, a) {
         photos: state.photos.filter((p) => !ids.has(p.id)),
         comments: state.comments.filter((c) => !(c.targetType === 'photo' && ids.has(c.targetId))),
         albums: state.albums.map((al) => (ids.has(al.cover) ? { ...al, cover: null } : al)),
+      };
+    }
+    case 'transferAlbum': { // the album and every photo inside it change owner together
+      const toAdmin = USERS[a.userId]?.role === 'admin';
+      return {
+        ...state,
+        albums: state.albums.map((al) => (al.id === a.id ? { ...al, owner: a.userId } : al)),
+        photos: state.photos.map((p) => (p.albumId === a.id && ownerOf(p) !== a.userId ? { ...p, sharedFrom: toAdmin ? null : ownerOf(p), owner: a.userId } : p)),
       };
     }
     case 'sharePhotos': { // handing items to someone makes them that person's own; taking back returns them to where they came from
@@ -374,6 +382,7 @@ export function StoreProvider({ children }) {
     deleteAlbum: (id, keepPhotos) => act({ type: 'deleteAlbum', id, keepPhotos }),
     movePhotos: (ids, albumId) => act({ type: 'movePhotos', ids, albumId }),
     deletePhotos: (ids) => act({ type: 'deletePhotos', ids }),
+    transferAlbum: (id, userId) => act({ type: 'transferAlbum', id, userId }),
     sharePhotos: (ids, userId, shared = true) => act({ type: 'sharePhotos', ids, userId, shared }),
     updatePhoto: (id, patch) => act({ type: 'updatePhoto', id, patch }),
     addCircle: (name, albumIds, tint = 0) => { const id = uid('c-'); act({ type: 'addCircle', circle: { id, name, albumIds, tint } }); return id; },
