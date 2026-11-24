@@ -4,12 +4,12 @@ import Icon from '../../components/Icon';
 import { USERS } from '../../core/users';
 
 /* Secret sign-in: the page shows only the word NEST.
-   Tap N five times → Pratik (bird flies right). Tap T five times → Ashish (bird flies left). The bird bursts out of the letter and flies away,
+   Tap N three times → Pratik (bird flies right). Tap T three times → Ashish (bird flies left). The bird bursts out of the letter and flies away,
    then the password field appears. */
 const WORD = ['N', 'E', 'S', 'T'];
 const WHO = { N: 'pratik', T: 'ashish' };
 const DIR = { N: 1, T: -1 }; // N: bird flies off to the right, T: off to the left
-const TAPS = 5;
+const TAPS = 3;
 const NATIVE_HEADING = -28; // the bird in /nest-icon.svg faces up-right (degrees, CSS y-down)
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -127,7 +127,7 @@ function fly(layer, origin, dir) {
 }
 
 export default function LoginPage() {
-  const [user, setUser] = useState(null);       // null until N×5 or T×5
+  const [user, setUser] = useState(null);       // null until N×3 or T×3
   const [panel, setPanel] = useState(false);    // password field visible
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
