@@ -70,6 +70,7 @@ function MonthGroup({ month, items, offset = 0, narrow, authorFor, onlyFor }) {
   const memories = items.reduce((n, a) => n + (byAlbum.get(a.id) || []).length, 0);
   // Alternate sides across the WHOLE timeline (`offset` = posts before this month), so a month with one post doesn't always land on the left.
   // The right column starts lower than the left so the two sides interlock.
+  const firstLeft = offset % 2 === 0; // which column holds this month's first post
   const left = narrow ? [] : items.filter((_, i) => (offset + i) % 2 === 0);
   const right = narrow ? items : items.filter((_, i) => (offset + i) % 2 === 1);
 
@@ -85,11 +86,12 @@ function MonthGroup({ month, items, offset = 0, narrow, authorFor, onlyFor }) {
       <div className={`tl-cols ${narrow ? 'narrow' : ''}`}>
         {!narrow && (
           <div className="tl-col l">
+            {!firstLeft && left.length > 0 && right.length > 0 && <div className="tl-spacer" aria-hidden="true" />}
             {left.map((a) => <Post key={a.id} album={a} side="l" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} />)}
           </div>
         )}
         <div className="tl-col r">
-          {!narrow && <div className="tl-spacer" aria-hidden="true" />}
+          {!narrow && firstLeft && left.length > 0 && right.length > 0 && <div className="tl-spacer" aria-hidden="true" />}
           {right.map((a) => <Post key={a.id} album={a} side="r" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} />)}
         </div>
       </div>
@@ -144,7 +146,7 @@ function ManageCircles({ circles, countOf, onLook, onEvents, onNew, onDelete, on
         <div className="modal-head">
           <div>
             <h2 id="circ-man-title">Edit circles</h2>
-            <p className="cm-sub">{plural(circles.length, 'circle')} · change a name, image or colour</p>
+            <p className="cm-sub">{plural(circles.length, 'circle')} · tap one to change its name, image or colour</p>
           </div>
           <button type="button" className="icon-btn" onClick={close} aria-label="Close"><Icon name="close" /></button>
         </div>
@@ -163,7 +165,7 @@ function ManageCircles({ circles, countOf, onLook, onEvents, onNew, onDelete, on
                         </span>
                         <span className="cm-info">
                           <strong>{c.name}</strong>
-                          <small>{plural(countOf(c), 'post')}{c.builtin ? ' · built-in' : ''}</small>
+                          <small>{plural(countOf(c), 'post')}</small>
                         </span>
                       </button>
                       <span className="cm-acts">
@@ -196,9 +198,10 @@ export default function TimelinePage() {
   const [active, setActive] = useState(null);
   const [narrow, setNarrow] = useState(false);
   const [circleId, setCircleId] = useState('all');
-  const [dialog, setDialog] = useState(null); // null | { circle? }
+  const [dialog, setDialog] = useState(null); // events step: null | { circle? | draft?, back: 'manage' | 'look' | 'create', from }
   const [manage, setManage] = useState(false);
-  const [look, setLook] = useState(null); // null | circle: the name / image / colour dialog
+  const [look, setLook] = useState(null); // name / image / colour step: null | { circle } to edit, or { create: true, draft } for a new circle; `from: 'manage'` adds a Back to Edit circles
+  const startNew = (kind = 'other', from = null) => setLook({ create: true, draft: { name: '', icon: '', tint: 0, color: '', kind, albumIds: [] }, from });
   const [circOpen, setCircOpen] = useState(false); // mobile: circles dropdown
   const circRef = useRef(null);
   const [circQ, setCircQ] = useState(''); // PC panel: filter when there are many circles
@@ -311,7 +314,7 @@ export default function TimelinePage() {
           <i /><span className="circ-nm">{circle ? circle.name : 'All'}</span><b>{circle ? countOf(circle) : totalAll}</b>
           <Icon name="down" size={16} strokeWidth={2.4} className="circ-chev" />
         </button>
-        <button type="button" className="circ-mnew" onClick={() => { setCircOpen(false); setDialog({}); }}><Icon name="plus" size={16} strokeWidth={2.5} />New</button>
+        <button type="button" className="circ-mnew" onClick={() => { setCircOpen(false); startNew(); }}><Icon name="plus" size={16} strokeWidth={2.5} />New</button>
       </div>
       <div className={`circ-bar ${circOpen ? 'open' : ''}`} role="tablist" aria-label="Circles">
         <div className="circ-head">
@@ -331,10 +334,10 @@ export default function TimelinePage() {
             ))}
           </Fragment>
         ))}
-        <button type="button" className="circ-chip circ-new" onClick={() => setDialog({})}><Icon name="plus" size={14} strokeWidth={2.6} />New circle</button>
+        <button type="button" className="circ-chip circ-new" onClick={() => startNew()}><Icon name="plus" size={14} strokeWidth={2.6} />New circle</button>
       </div>
       <div className="circ-addcard">
-        <button type="button" className="circ-add" onClick={() => setDialog({})}><Icon name="plus" size={18} strokeWidth={2.4} />New circle</button>
+        <button type="button" className="circ-add" onClick={() => startNew()}><Icon name="plus" size={18} strokeWidth={2.4} />New circle</button>
       </div>
       <section className="cpc" aria-label="Circles">
         <header className="cpc-head">
@@ -360,7 +363,7 @@ export default function TimelinePage() {
           {[['People', 'person', pplList], ['Other', 'other', othList]].map(([label, kind, list]) => (list.length > 0 || !circQ.trim()) && (
             <section key={kind} className="cpc-sec" aria-label={label}>
               <h4 className="cpc-grp"><span>{label}</span><em>{list.length}</em>
-                <button type="button" className="cpc-grp-add" onClick={() => setDialog({ kind })} aria-label={`New ${kind === 'person' ? 'person' : 'other'} circle`} title={`New circle in ${label}`}><Icon name="plus" size={13} strokeWidth={2.8} /></button>
+                <button type="button" className="cpc-grp-add" onClick={() => startNew(kind)} aria-label={`New ${kind === 'person' ? 'person' : 'other'} circle`} title={`New circle in ${label}`}><Icon name="plus" size={13} strokeWidth={2.8} /></button>
               </h4>
               {list.length === 0
                 ? <p className="cpc-empty">{kind === 'person' ? 'Add someone with +' : 'Nothing here yet'}</p>
@@ -381,18 +384,34 @@ export default function TimelinePage() {
           ))}
           {circQ.trim() && pplList.length + othList.length === 0 && <p className="cpc-none">No circle called “{circQ.trim()}”.</p>}
         </div>
-        <button type="button" className="cpc-new" onClick={() => setDialog({})}><Icon name="plus" size={16} strokeWidth={2.5} />New circle</button>
+        <button type="button" className="cpc-new" onClick={() => startNew()}><Icon name="plus" size={16} strokeWidth={2.5} />New circle</button>
       </section>
       </div>
       <div className="tl-main">
       {manage && <ManageCircles circles={circles} countOf={countOf}
         onClose={() => setManage(false)}
-        onNew={() => { setManage(false); setDialog({}); }}
-        onLook={(c) => { setManage(false); setLook(c); }}
-        onEvents={(c) => { setManage(false); setDialog({ circle: c }); }}
+        onNew={() => { setManage(false); startNew('other', 'manage'); }}
+        onLook={(c) => { setManage(false); setLook({ circle: c, from: 'manage' }); }}
+        onEvents={(c) => { setManage(false); setDialog({ circle: c, back: 'manage' }); }}
         onDelete={(c) => { if (window.confirm(`Delete the circle “${c.name}”? Your photos stay untouched.`)) { actions.deleteCircle(c.id); if (circleId === c.id) setCircleId('all'); } }} />}
-      {look && <CircleLookDialog circle={circles.find((c) => c.id === look.id) || look} onClose={() => setLook(null)} onEvents={() => { const c = look; setLook(null); setDialog({ circle: c }); }} />}
-      {dialog && <CircleDialog circle={dialog.circle} defaultKind={dialog.kind} onClose={() => setDialog(null)} onSaved={(id) => setCircleId(id)} />}
+      {look && <CircleLookDialog
+        circle={look.create ? null : (circles.find((c) => c.id === look.circle.id) || look.circle)}
+        draft={look.draft}
+        onClose={() => setLook(null)}
+        onBack={look.from === 'manage' ? () => { setLook(null); setManage(true); } : null}
+        onEvents={look.create ? null : () => { const c = circles.find((x) => x.id === look.circle.id) || look.circle; setLook(null); setDialog({ circle: c, back: 'look', from: look.from }); }}
+        onNext={(d) => { setLook(null); setDialog({ draft: d, back: 'create', from: look.from }); }} />}
+      {dialog && <CircleDialog
+        circle={dialog.circle ? (circles.find((c) => c.id === dialog.circle.id) || dialog.circle) : null}
+        draft={dialog.draft}
+        onClose={() => setDialog(null)}
+        onBack={(ids) => {
+          const d = dialog; setDialog(null);
+          if (d.back === 'manage') setManage(true);
+          else if (d.back === 'look') setLook({ circle: d.circle, from: d.from });
+          else setLook({ create: true, draft: { ...d.draft, albumIds: ids }, from: d.from });
+        }}
+        onSaved={(id) => setCircleId(id)} />}
 
       <nav className="year-rail" aria-label="Years">{links}</nav>
       {years.length === 0 && <p className="year-empty">{circle ? 'Nothing in this circle yet — edit it to add events or days.' : 'Nothing archived yet.'}</p>}

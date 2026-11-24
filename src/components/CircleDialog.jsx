@@ -5,24 +5,22 @@ import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import { useLibrary } from '../core/store';
 import { fmtDate, plural } from '../core/utils';
-import { IconDrop, ColorPicker, KindPicker, useCircleColor } from './CircleLook';
 
 export { CIRCLE_COLORS, circleVars } from '../core/circleColors';
 
-/* Create or edit a circle: a name, a colour and a hand-picked set of events / random days. */
-export default function CircleDialog({ circle, defaultKind, onClose, onSaved }) {
+/* "Choose events & days": only which events / random days are in the circle (name, image, colour and group live in CircleLookDialog).
+   Editing an existing circle: `circle`.  Creating one: `draft` ({ name, icon, tint, color, kind, albumIds }) from the first step.
+   There is always a Back button: `onBack(pickedIds)` returns to wherever the person came from. */
+export default function CircleDialog({ circle, draft, onBack, onClose, onSaved }) {
   const { albums, byAlbum, actions } = useLibrary();
   const coverOf = (a) => { const l = byAlbum.get(a.id) || []; return l.find((p) => p.id === a.cover) || l[0] || null; };
-  const [name, setName] = useState(circle?.name || '');
-  const st = useCircleColor(circle);
-  const { tint, color, vars } = st;
-  const [icon, setIcon] = useState(circle?.icon || '');
-  const [kind, setKind] = useState(circle ? (circle.kind === 'person' ? 'person' : 'other') : (defaultKind === 'person' ? 'person' : 'other'));
-  const [picked, setPicked] = useState(() => new Set(circle?.albumIds || []));
+  const [picked, setPicked] = useState(() => new Set((circle ? circle.albumIds : draft?.albumIds) || []));
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
   const [closing, setClosing] = useState(false);
   const close = () => { if (closing) return; setClosing(true); setTimeout(onClose, 180); };
+  const back = () => onBack && onBack([...picked]);
+  const who = (circle ? circle.name : draft?.name) || '';
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && close();
@@ -40,13 +38,13 @@ export default function CircleDialog({ circle, defaultKind, onClose, onSaved }) 
   }, [albums, q, filter]);
 
   const toggle = (id) => setPicked((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const can = name.trim() && picked.size > 0;
+  const can = circle ? true : picked.size > 0; // a new circle needs at least one; an existing one may be emptied
 
   const save = () => {
     if (!can) return;
     const ids = albums.filter((a) => picked.has(a.id)).map((a) => a.id);
-    if (circle) { actions.updateCircle(circle.id, { name: name.trim(), tint, albumIds: ids, icon, color, ...(circle.builtin ? {} : { kind }) }); onSaved(circle.id); }
-    else onSaved(actions.addCircle(name.trim(), ids, tint, icon, color, kind));
+    if (circle) { actions.updateCircle(circle.id, { albumIds: ids }); onSaved(circle.id); }
+    else onSaved(actions.addCircle((draft?.name || '').trim(), ids, draft?.tint ?? 0, draft?.icon || '', draft?.color || '', draft?.kind || 'other'));
     close();
   };
 
@@ -55,18 +53,17 @@ export default function CircleDialog({ circle, defaultKind, onClose, onSaved }) 
       <div className="lb-scrim" onClick={close} />
       <div className="modal-card circ-card">
         <div className="modal-head">
-          <h2 id="circ-title">{circle ? 'Edit circle' : 'New circle'}</h2>
+          <div className="cl-headl">
+            {onBack && <button type="button" className="icon-btn" onClick={back} aria-label="Back" title="Back"><Icon name="left" /></button>}
+            <div>
+              <h2 id="circ-title">Choose events &amp; days</h2>
+              {who && <p className="cm-sub">for {who}</p>}
+            </div>
+          </div>
           <button type="button" className="icon-btn" onClick={close} aria-label="Close"><Icon name="close" /></button>
         </div>
         <div className="modal-body">
-          <IconDrop icon={icon} setIcon={setIcon} name={name} vars={vars} />
-          <label className="lbl">Circle name
-            <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Trips, Friends, Family…" maxLength={24} autoFocus />
-          </label>
-          {!circle?.builtin && <KindPicker value={kind} onChange={setKind} />}
-          <ColorPicker st={st} hasIcon={!!icon} />
-
-          <div className="circ-tools">
+          <div className="circ-tools" style={{ marginTop: 6 }}>
             <input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search events and days" />
             <div className="seg" role="group" aria-label="Show">
               {[['all', 'All'], ['event', 'Events'], ['day', 'Random']].map(([k, l]) => (
@@ -88,9 +85,13 @@ export default function CircleDialog({ circle, defaultKind, onClose, onSaved }) 
                   <input type="checkbox" checked={picked.has(a.id)} onChange={() => toggle(a.id)} />
                   <span className="circ-check"><Icon name="check" size={13} strokeWidth={3} /></span>
                   <span className="circ-thumb" aria-hidden="true">{coverOf(a) ? <PhotoImg photo={coverOf(a)} /> : <Icon name="image" size={16} />}</span>
-                  <span className="circ-title">{a.title}</span>
-                  <small>{fmtDate(a.date)}</small>
-                  <span className={`tl-kind static ${a.type === 'event' ? 'ev' : 'dy'}`}>{a.type === 'event' ? 'Event' : 'Random'}</span>
+                  <span className="circ-text">
+                    <span className="circ-title">{a.title}</span>
+                    <span className="circ-sub">
+                      <small>{fmtDate(a.date)}</small>
+                      <span className={`tl-kind static ${a.type === 'event' ? 'ev' : 'dy'}`}>{a.type === 'event' ? 'Event' : 'Random'}</span>
+                    </span>
+                  </span>
                 </label>
               </li>
             ))}
@@ -101,7 +102,7 @@ export default function CircleDialog({ circle, defaultKind, onClose, onSaved }) 
           <span className="hint" style={{ margin: 0 }}>{plural(picked.size, 'item')} selected</span>
           <span style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="btn btn-ghost" onClick={close}>Cancel</button>
-            <button type="button" className="btn btn-orange" disabled={!can} onClick={save}>{circle ? 'Save circle' : 'Create circle'}</button>
+            <button type="button" className="btn btn-orange" disabled={!can} onClick={save}>{circle ? 'Save' : 'Create circle'}</button>
           </span>
         </div>
       </div>

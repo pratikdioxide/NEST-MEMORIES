@@ -291,3 +291,45 @@
 [data-theme='dark'] .cl-events:hover { background: #1a1a1a; border-color: #444; }
 [data-theme='dark'] .circ-row.on { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.55); }
 [data-theme='dark'] .circ-row.on .circ-check { background: #fff; border-color: #fff; color: #000; }
+
+/* =====================================================================
+   Round 3: Edit circles as a 3-per-row grid (buttons under each), events list 2 per row with the date under the title,
+   Back buttons in the dialog heads.
+   ===================================================================== */
+.cl-headl { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cl-headl > div { min-width: 0; }
+
+/* Edit circles: 3 tiles per row */
+.cm-card { width: min(620px, 100%); }
+.cm-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cm-row { flex-direction: column; align-items: stretch; gap: 8px; padding: 16px 8px 10px; text-align: center; }
+.cm-row::before { left: 0; right: 0; top: 0; bottom: auto; width: auto; height: 4px; }
+.cm-main { flex: none; flex-direction: column; justify-content: flex-start; width: 100%; gap: 9px; padding: 0 2px; text-align: center; }
+.cm-ava { width: 54px; height: 54px; border-radius: 18px; font-size: 22px; }
+.cm-info { width: 100%; justify-items: center; gap: 2px; }
+.cm-info strong { max-width: 100%; }
+.cm-acts { justify-content: center; gap: 6px; padding-top: 9px; border-top: 1px solid var(--line); }
+.cm-btn { width: 30px; height: 30px; }
+.cm-btn svg { width: 14px; height: 14px; }
+.cm-empty { grid-column: 1 / -1; }
+[data-theme='dark'] .cm-acts { border-top-color: rgba(255, 255, 255, 0.09); }
+@media (max-width: 520px) {
+  .cm-list { gap: 8px; }
+  .cm-row { padding: 14px 5px 8px; }
+  .cm-ava { width: 44px; height: 44px; border-radius: 15px; font-size: 18px; }
+  .cm-info strong { font-size: 13px; }
+  .cm-acts { gap: 4px; }
+  .cm-btn { width: 27px; height: 27px; }
+}
+
+/* Choose events & days: two per row, title on top, date + type under it */
+.circ-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 380px; padding: 2px; }
+.circ-row { height: 100%; box-sizing: border-box; gap: 9px; padding: 8px 10px; }
+.circ-thumb { width: 42px; height: 42px; }
+.circ-text { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.circ-text .circ-title { flex: none; display: block; font-size: 13.5px; }
+.circ-sub { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.circ-row .circ-sub small { display: inline; font-size: 11.5px; }
+.circ-sub .tl-kind { padding: 2px 8px 2px 6px; font-size: 9.5px; gap: 4px; }
+.circ-list .year-empty { grid-column: 1 / -1; }
+@media (max-width: 420px) { .circ-thumb { width: 36px; height: 36px; } .circ-row { padding: 7px 8px; gap: 7px; } .circ-text .circ-title { font-size: 12.5px; } }
