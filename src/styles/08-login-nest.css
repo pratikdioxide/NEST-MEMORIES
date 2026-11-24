@@ -14,37 +14,27 @@
 /* tile is 380 x 822.8px, so one tile of travel loops with no jump */
 @keyframes lg-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(380px, 822.8px, 0); } }
 
-.lg-stage { position: relative; z-index: 2; display: grid; justify-items: center; }
+.lg-stage { --wf: clamp(4.2rem, 24vw, 15rem); position: relative; z-index: 2; display: grid; justify-items: center; }
 .lg-word {
   --lgap: clamp(0.1em, 1.2vw, 0.22em);
   --cut: 52%;                       /* where the cut runs through the word */
-  --shift: 0.3em;                   /* how far each half moves away from the cut */
+  --shift: 0.15em;                  /* how far each half moves away from the cut (the gap is twice this) */
   position: relative; display: grid; justify-items: center; align-items: center;
   font-family: var(--font-display), Georgia, serif; font-weight: 800; line-height: 1;
-  font-size: clamp(4.2rem, 24vw, 15rem); letter-spacing: 0; color: var(--text); user-select: none; -webkit-user-select: none;
+  font-size: var(--wf); letter-spacing: 0; color: var(--text); user-select: none; -webkit-user-select: none;
 }
 /* the word is drawn twice on top of each other: the top copy shows only the part above the cut, the bottom copy only the part below it */
-.lg-layer { grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; gap: var(--lgap); transition: transform 1.5s cubic-bezier(.65, 0, .35, 1); }
+.lg-layer { grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; gap: var(--lgap); transition: transform 1.1s cubic-bezier(.65, 0, .35, 1); }
 .lg-top { clip-path: inset(-20% -10% calc(100% - var(--cut)) -10%); }
 .lg-bot { clip-path: inset(var(--cut) -10% -20% -10%); }
 .lg-word.split .lg-top { transform: translateY(calc(var(--shift) * -1)); }
 .lg-word.split .lg-bot { transform: translateY(var(--shift)); }
 /* the user's name sits in the gap, in gray */
 .lg-name {
-  position: absolute; left: 50%; top: var(--cut); white-space: nowrap; font-size: 0.2em; font-weight: 700; letter-spacing: 0.32em; padding-left: 0.32em; line-height: 1;
+  position: absolute; left: 50%; top: var(--cut); white-space: nowrap; font-size: 0.17em; font-weight: 700; letter-spacing: 0.32em; padding-left: 0.32em; line-height: 1;
   text-transform: uppercase; color: var(--muted); opacity: 0; transform: translate(-50%, -50%) scale(0.9); pointer-events: none; transition: opacity 0.2s, transform 0.2s;
 }
-.lg-word.split .lg-name { opacity: 1; transform: translate(-50%, -50%) scale(1); transition: opacity 1s ease 0.55s, transform 1.2s cubic-bezier(.2, .7, .2, 1) 0.55s; }
-/* the cut: a thin line along the middle of the word that grows behind the bird, then fades as the halves part */
-.lg-cut {
-  position: absolute; left: -2%; right: -2%; top: var(--cut); height: 3px; margin-top: -1.5px; border-radius: 2px; background: var(--text); pointer-events: none;
-  box-shadow: 0 0 14px color-mix(in srgb, var(--text) 45%, transparent); transform: scaleX(0); transform-origin: left center; opacity: 0;
-}
-.lg-word.from-right .lg-cut { transform-origin: right center; }
-.lg-word.cut .lg-cut { animation: lg-slice 1.3s linear both; }
-.lg-word.split .lg-cut { animation: lg-slice-out 0.7s ease both; }
-@keyframes lg-slice { from { transform: scaleX(0); opacity: 1; } to { transform: scaleX(1); opacity: 1; } }
-@keyframes lg-slice-out { from { transform: scaleX(1); opacity: 1; } to { transform: scaleX(1); opacity: 0; } }
+.lg-word.split .lg-name { opacity: 1; transform: translate(-50%, -50%) scale(1); transition: opacity 0.8s ease 0.4s, transform 0.9s cubic-bezier(.2, .7, .2, 1) 0.4s; }
 .lg-letter {
   display: inline-block; margin: 0; padding: 0.06em 0.02em; border: 0; background: none; color: inherit; font: inherit; line-height: 1;
   cursor: default; -webkit-tap-highlight-color: transparent; outline: none;
@@ -56,7 +46,7 @@
 @keyframes lg-in { to { opacity: 1; transform: none; } }
 
 .lg-panel {
-  position: absolute; top: calc(100% + clamp(10px, 3vh, 26px)); left: 50%; transform: translateX(-50%);
+  position: absolute; top: calc(100% + clamp(10px, 3vh, 26px) + var(--wf) * 0.22); left: 50%; transform: translateX(-50%);
   width: min(380px, calc(100vw - 32px)); display: grid; justify-items: center; gap: 10px;
   animation: lg-panel 0.6s var(--ease) both;
 }
@@ -106,7 +96,6 @@
 @media (max-width: 899px) { .up-body.up-solo { padding: 4px 18px 16px; } }
 @media (prefers-reduced-motion: reduce) {
   .lg-layer, .lg-word.split .lg-name { transition-duration: 0.01s; transition-delay: 0s; }
-  .lg-word.cut .lg-cut { animation: none; }
   .lg-pattern::before { animation: none; }
   .lg-letter { animation-duration: 0.01s; animation-delay: 0s; }
 }

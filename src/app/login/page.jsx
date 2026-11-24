@@ -80,7 +80,7 @@ function fly(layer, origin, dir, word) {
   const size = Math.max(70, Math.min(170, origin.width * 1.05));
   const x0 = origin.left + origin.width / 2;
   const y0 = origin.top + origin.height / 2;
-  const DUR = 3000;
+  const DUR = 2000; // faster than before
   const pts = planFlight(x0, y0, W, H, size, dir, word);
 
   // ripple where the letter lets go of the bird
@@ -149,10 +149,8 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [shake, setShake] = useState(0);
   const [away, setAway] = useState(-1);         // index of the letter the bird flew out of
-  const [cut, setCut] = useState(false);         // the thin cut runs down the middle of the word
   const [split, setSplit] = useState(false);     // the two halves of the word have parted
   const [name, setName] = useState('');          // the name shown in the gap (kept while the gap closes again)
-  const [fromRight, setFromRight] = useState(false); // the cut runs right to left (bird from T)
   const [uploadFor, setUploadFor] = useState(null); // 'pratik' | 'ashish' while the secret upload window is open
 
   const layer = useRef(null);
@@ -192,21 +190,19 @@ export default function LoginPage() {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced || !layer.current || !el) { setSplit(true); setPanel(true); setAway(-1); return; }
     const dir = DIR[letter] || 1;
-    setFromRight(dir < 0);
     const word = wordRef.current.getBoundingClientRect();
     const dur = fly(layer.current, el.getBoundingClientRect(), dir, word);
-    const pass0 = dur * SEG.A, pass1 = dur * SEG.B;
-    later(() => setCut(true), pass0);                 // the bird reaches the word: the cut line follows it across
-    later(() => setSplit(true), pass1);               // the bird has crossed the whole word: top and bottom halves slowly part
-    later(() => setPanel(true), pass1 + 1500);        // then the password field
+    const pass1 = dur * SEG.B;
+    later(() => setSplit(true), pass1);               // the bird has crossed the whole word: top and bottom halves part
+    later(() => setPanel(true), pass1 + 1000);        // then the password field
     later(() => setAway(-1), Math.min(dur, 2600));
   };
 
   const reset = () => {
     if (busy) return;
-    setPanel(false); setSplit(false); setCut(false); setPassword(''); setError(''); setShow(false); setAway(-1);
+    setPanel(false); setSplit(false); setPassword(''); setError(''); setShow(false); setAway(-1);
     clicks.current = { letter: '', n: 0, t: 0 };
-    later(() => { setUser(null); setName(''); }, 1400); // the gap closes first, then the name goes
+    later(() => { setUser(null); setName(''); }, 1200); // the gap closes first, then the name goes
   };
 
   // Esc, or a click outside the password box (while it is empty), goes back to the plain word
@@ -244,7 +240,7 @@ export default function LoginPage() {
 
       <h1 className="sr-only">Nest</h1>
       <div className="lg-stage">
-        <div className={`lg-word ${cut ? 'cut' : ''} ${split ? 'split' : ''} ${fromRight ? 'from-right' : ''}`} ref={wordRef} aria-hidden="true">
+        <div className={`lg-word ${split ? 'split' : ''}`} ref={wordRef} aria-hidden="true">
           {['top', 'bot'].map((part) => (
             <span key={part} className={`lg-layer lg-${part}`}>
               {WORD.map((ch, i) => (
@@ -253,7 +249,6 @@ export default function LoginPage() {
               ))}
             </span>
           ))}
-          <span className="lg-cut" />
           {name && <span className="lg-name">{name}</span>}
         </div>
 

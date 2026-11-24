@@ -9,7 +9,7 @@ import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
 import { fmtDate, fmtRange, plural } from '../core/utils';
 
-const RAIL_MAX = 9;
+const RAIL_MAX = 4; // phone: 3 thumbnails, the 4th slot is "+N more"
 const TILE = 76, TILE_GAP = 10; // PC thumbnail size / gap (kept in step with the CSS)
 
 /* The "+N more" drop-down: always opens UPWARD, above the button, on phones and on PC. It is drawn on the page itself (not inside the thumbnail strip,
