@@ -75,7 +75,6 @@ export default function HomePage() {
               </div>
               <div className="stage-chips">
                 <span className="chip chip-white"><Icon name="calendar" size={13} />{fmtRange(s.album.date, s.album.endDate)}</span>
-                <span className="chip chip-white">{plural(s.list.length, 'photo')}</span>
                 <Link href={`/albums/${s.album.id}`} className="chip chip-sun">Open event <Icon name="arrow" size={13} strokeWidth={2.4} /></Link>
               </div>
               <div className="stage-ctrl">
