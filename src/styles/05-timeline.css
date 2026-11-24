@@ -236,10 +236,7 @@
   .sb-me { justify-content: flex-start; padding-left: 10px; }
 }
 
-/* ---------- timeline: everything below the header is 15% smaller ---------- */
-@media (min-width: 761px) {
-  .tl-sec { zoom: 0.85; width: 85%; margin-inline: auto; }
-}
+/* (timeline cards are now full size on PC: the old 85% shrink was removed) */
 
 /* home: slideshow sits as close to the sidebar as the right column sits to the slideshow (22px) */
 @media (min-width: 901px) {

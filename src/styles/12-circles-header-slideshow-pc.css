@@ -424,3 +424,74 @@
   .cm-ava { width: 38px; height: 38px; font-size: 16px; }
   .cm-info strong { font-size: 12px; }
 }
+
+/* =====================================================================
+   Timeline (PC): big full-width cards + circles as a floating, draggable pop-up
+   ===================================================================== */
+.tl-circbtn { display: none; }
+
+/* bigger cards, date / month / year (any screen wider than the mobile layout) */
+@media (min-width: 761px) {
+  .tl-sec { width: 100%; }
+  .tl-badge { padding: 12px 38px 13px; }
+  .tl-badge strong { font-size: 2.7rem; }
+  .tl-badge small { font-size: 12px; }
+  .tl-mark-pill { gap: 12px; padding: 9px 10px 9px 22px; }
+  .tl-mark-pill b { font-size: 1.45rem; }
+  .tl-mark-pill em { min-width: 30px; height: 30px; font-size: 14px; }
+  .tl-sec:not(.narrow) .tl-cols { --mid: 120px; }
+  .tl-sec:not(.narrow) .tl-col.l { padding-left: 62px; }
+  .tl-sec:not(.narrow) .tl-col.r { padding-right: 62px; }
+  .tl-sec:not(.narrow) .tl-card.l .tl-dot { left: calc(100% + 16px - 10px); }
+  .tl-sec:not(.narrow) .tl-card.r .tl-dot { right: calc(100% + 16px - 10px); }
+  .tl-vdate { font-size: 1.6rem; top: 12px; }
+  .tl-card.l .tl-vdate { right: calc(100% + 14px); }
+  .tl-card.r .tl-vdate { left: calc(100% + 14px); }
+  .tl-sec:not(.narrow) .tl-card { gap: 12px; padding: 14px; border-radius: 22px; }
+  .tl-sec:not(.narrow) .tl-dot { top: 26px; }
+  .tl-sec:not(.narrow) .tl-card .tl-title { font-size: 1.5rem; }
+  .tl-sec:not(.narrow) .tl-desc { font-size: 14.5px; }
+  .tl-sec:not(.narrow) .tl-name strong { font-size: 15.5px; }
+  .tl-sec:not(.narrow) .tl-who small { font-size: 12.5px; }
+  .tl-sec:not(.narrow) .tl-head .avatar { width: 40px; height: 40px; font-size: 16px; }
+  .tl-sec:not(.narrow) .tl-media { border-radius: 16px; }
+  .tl-sec:not(.narrow) .tl-media .collage { border-radius: 16px; }
+  .tl-sec:not(.narrow) .tl-pill { font-size: 13.5px; padding: 7px 13px; }
+  .tl-sec:not(.narrow) .tl-open { font-size: 12.5px; }
+  .tl-spacer { height: calc(31.25cqw + 76px); margin-bottom: -36px; }
+}
+
+@media (min-width: 1100px) {
+  /* the circles column is gone: the timeline uses the full width */
+  .tl-body { display: block; }
+  .circ-side { display: none !important; }
+  .tl-main { width: 100%; }
+
+  /* round Circles button, right of "Events" */
+  .tl-circbtn {
+    display: inline-grid; place-items: center; flex: none; width: 38px; height: 38px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%;
+    background: var(--surface); color: var(--text); cursor: pointer; box-shadow: var(--shadow-sm);
+    transition: background-color 0.16s, border-color 0.16s, color 0.16s;
+  }
+  .tl-circbtn:hover { border-color: var(--text); background: var(--surface-2); }
+  .tl-circbtn.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+  .tl-circbtn.has:not(.on) { border-color: var(--c); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--c); }
+  .tl-circbtn:focus-visible { outline: 2px solid var(--terra); outline-offset: 3px; }
+  [data-theme='dark'] .tl-circbtn { background: #0b0b0b; }
+  [data-theme='dark'] .tl-circbtn.on { background: #fff; color: #000; }
+  [data-theme='dark'] .tl-circbtn.has:not(.on) { box-shadow: 0 0 0 2px #000, 0 0 0 4px var(--c); }
+
+  /* the floating panel itself: no dimmed or blurred page behind it */
+  .cpc.cpc-pop {
+    position: fixed; z-index: 70; box-sizing: border-box; width: 228px; max-height: calc(100vh - 166px); transform-origin: center;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.1);
+    -webkit-backdrop-filter: none; backdrop-filter: none; will-change: transform, opacity;
+  }
+  [data-theme='dark'] .cpc.cpc-pop { background: #0b0b0b; border-color: rgba(255, 255, 255, 0.16); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7); }
+  .cpc-drag { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .cpc-pop.dragging, .cpc-pop.dragging .cpc-drag { cursor: grabbing; }
+  .cpc-pop.dragging { box-shadow: 0 26px 64px rgba(0, 0, 0, 0.3); }
+  .cpc-head-btns { display: inline-flex; gap: 6px; flex: none; }
+  .cpc-edit { cursor: pointer; }
+}
+@media (prefers-reduced-motion: reduce) { .cpc-pop { will-change: auto; } }

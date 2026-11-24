@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
 import Collage from '../../components/Collage';
@@ -164,6 +164,83 @@ function YearSection({ data, base = 0, narrow, authorFor, onlyFor }) {
   );
 }
 
+/* PC: the circles panel is a floating pop-up (no blur, no dimming). It opens from the round Circles button, can be dragged anywhere,
+   and when the page scrolls it shrinks back into that button. */
+const POP_W = 228;
+function flyTo(el, btn, opening, done) {
+  if (!el || !btn || typeof el.animate !== 'function') { done?.(); return; }
+  const a = el.getBoundingClientRect(), b = btn.getBoundingClientRect();
+  const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+  const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+  const small = { transform: `translate(${dx}px, ${dy}px) scale(0.1)`, opacity: 0 };
+  const big = { transform: 'translate(0px, 0px) scale(1)', opacity: 1 };
+  const anim = el.animate(opening ? [small, big] : [big, small], { duration: opening ? 360 : 340, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'both' });
+  anim.onfinish = () => {
+    if (!opening && typeof btn.animate === 'function') btn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.2)' }, { transform: 'scale(1)' }], { duration: 280, easing: 'ease-out' });
+    done?.();
+  };
+}
+
+function CirclesPopup({ btnRef, views, onEdit, onClose, children }) {
+  const ref = useRef(null);
+  const drag = useRef(null);
+  const closing = useRef(false);
+  const clampX = (x) => Math.min(Math.max(8, x), window.innerWidth - POP_W - 8);
+  const clampY = (y) => Math.min(Math.max(8, y), window.innerHeight - 64);
+  const [pos, setPos] = useState(() => {
+    const r = document.querySelector('.tl')?.getBoundingClientRect(); // where the old panel used to sit: right column, under the header
+    return { x: clampX(r ? r.right - 44 - POP_W : window.innerWidth - POP_W - 80), y: 142 };
+  });
+  const [dragging, setDragging] = useState(false);
+
+  useLayoutEffect(() => { flyTo(ref.current, btnRef.current, true); }, []); // eslint-disable-line
+
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    flyTo(ref.current, btnRef.current, false, onClose);
+  };
+
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && close();
+    let base = window.scrollY, t;
+    const onScroll = () => { if (Math.abs(window.scrollY - base) > 60) close(); };
+    const rebase = () => { base = window.scrollY; };
+    t = setTimeout(rebase, 500); // ignore the small jump when a circle is picked and the list re-flows
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    const keep = () => { clearTimeout(t); t = setTimeout(rebase, 500); };
+    window.addEventListener('nest-circle-pick', keep);
+    return () => { clearTimeout(t); window.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onScroll); window.removeEventListener('nest-circle-pick', keep); };
+  }, []); // eslint-disable-line
+
+  const down = (e) => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    drag.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+  };
+  const move = (e) => { if (drag.current) setPos({ x: clampX(e.clientX - drag.current.dx), y: clampY(e.clientY - drag.current.dy) }); };
+  const up = () => { drag.current = null; setDragging(false); };
+
+  return createPortal(
+    <section ref={ref} className={`cpc cpc-pop ${dragging ? 'dragging' : ''}`} style={{ left: pos.x, top: pos.y }} role="dialog" aria-label="Circles">
+      <header className="cpc-head cpc-drag" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} title="Drag to move">
+        <div>
+          <h3>Circles</h3>
+          <p>{plural(views, 'view')}</p>
+        </div>
+        <span className="cpc-head-btns">
+          <button type="button" className="cpc-edit" onClick={onEdit} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={15} /></button>
+          <button type="button" className="cpc-edit" onClick={close} aria-label="Close" title="Close"><Icon name="close" size={15} /></button>
+        </span>
+      </header>
+      {children}
+    </section>,
+    document.body
+  );
+}
+
 /* Popup that lists every circle: tap the pencil to change its name / image / colour, "Events" to choose what is in it, the bin to delete it. */
 function ManageCircles({ circles, countOf, onLook, onEvents, onNew, onDelete, onClose }) {
   const [closing, setClosing] = useState(false);
@@ -239,6 +316,9 @@ export default function TimelinePage() {
   const { get } = useProfiles();
   const [active, setActive] = useState(null);
   const [narrow, setNarrow] = useState(false);
+  const [wide, setWide] = useState(false); // PC (>= 1100px): circles live in a pop-up
+  const [popOpen, setPopOpen] = useState(false);
+  const popBtn = useRef(null);
   const [circleId, setCircleId] = useState('all');
   const [dialog, setDialog] = useState(null); // events step: null | { circle? | draft?, back: 'manage' | 'look' | 'create', from }
   const [manage, setManage] = useState(false);
@@ -248,6 +328,7 @@ export default function TimelinePage() {
   const circRef = useRef(null);
   const [circQ, setCircQ] = useState(''); // PC panel: filter when there are many circles
   const [grpOpen, setGrpOpen] = useState({ person: false, other: false }); // PC panel: People / Other start hidden (tiny icons only)
+  const pick = (id) => { setCircleId(id); window.dispatchEvent(new Event('nest-circle-pick')); };
   const toggleGrp = (k) => setGrpOpen((o) => ({ ...o, [k]: !o[k] }));
 
   const circle = circles.find((c) => c.id === circleId) || null;
@@ -300,7 +381,11 @@ export default function TimelinePage() {
     const on = () => setNarrow(mq.matches);
     on();
     mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
+    const wq = window.matchMedia('(min-width: 1100px)');
+    const onW = () => { setWide(wq.matches); if (!wq.matches) setPopOpen(false); };
+    onW();
+    wq.addEventListener('change', onW);
+    return () => { mq.removeEventListener('change', on); wq.removeEventListener('change', onW); };
   }, []);
 
   useEffect(() => {
@@ -348,6 +433,7 @@ export default function TimelinePage() {
             />
           )}
           <Link prefetch={false} href="/events" className="btn btn-primary btn-sm">Events<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
+          <button ref={popBtn} type="button" className={`tl-circbtn ${popOpen ? 'on' : ''} ${circle ? 'has' : ''}`} style={circle ? circleVars(circle) : undefined} onClick={() => setPopOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={popOpen} aria-label="Circles" title={circle ? `Circles · ${circle.name}` : 'Circles'}><Icon name="layers" size={18} strokeWidth={2.2} /></button>
         </div>
       </header>
 
@@ -383,83 +469,6 @@ export default function TimelinePage() {
       <div className="circ-addcard">
         <button type="button" className="circ-add" onClick={() => startNew()}><Icon name="plus" size={18} strokeWidth={2.4} />New circle</button>
       </div>
-      <section className="cpc" aria-label="Circles">
-        <header className="cpc-head">
-          <div>
-            <h3>Circles</h3>
-            <p>{plural(circles.length + 1, 'view')}</p>
-          </div>
-          <button type="button" className="cpc-edit" onClick={() => setManage(true)} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={15} /></button>
-        </header>
-        {circles.length > 6 && (
-          <input className="cpc-search" type="search" value={circQ} onChange={(e) => setCircQ(e.target.value)} placeholder="Find a circle" aria-label="Find a circle" />
-        )}
-        <div className="cpc-body" role="tablist" aria-label="Circles">
-          {(() => {
-            const me = !circQ.trim() ? (pplList.find((c) => c.builtin) || pplList[0] || null) : null; /* Ashish sits beside "All" */
-            return (
-              <>
-                {!circQ.trim() && (
-                  <div className="cpc-grid cpc-all cpc-toprow">
-                    <button type="button" role="tab" aria-selected={circleId === 'all'} className={`cpc-tile all ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => setCircleId('all')} title="Everything">
-                      <span className="cpc-ico all"><Icon name="grid" size={18} strokeWidth={2.1} /><b className="cpc-n">{totalAll}</b></span>
-                      <span className="cpc-allt"><strong>All</strong></span>
-                    </button>
-                    {me && (
-                      <button type="button" role="tab" aria-selected={circleId === me.id} className={`cpc-tile all ${circleId === me.id ? 'on' : ''}`} style={circleVars(me)} onClick={() => setCircleId(me.id)} title={`${me.name} · ${plural(countOf(me), 'post')}`}>
-                        <span className={`cpc-ico ${me.icon ? 'has-img' : ''}`}>
-                          {me.icon ? <img src={me.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{me.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
-                          <b className="cpc-n">{countOf(me)}</b>
-                        </span>
-                        <span className="cpc-allt"><strong>{me.name}</strong></span>
-                      </button>
-                    )}
-                  </div>
-                )}
-                {[['People', 'person', me ? pplList.filter((c) => c.id !== me.id) : pplList], ['Other', 'other', othList]].map(([label, kind, list]) => (list.length > 0 || !circQ.trim()) && (
-                  <section key={kind} className={`cpc-sec ${grpOpen[kind] || circQ.trim() ? 'open' : 'shut'}`} aria-label={label}>
-                    <h4 className="cpc-grp">
-                      <button type="button" className="cpc-grp-t" aria-expanded={!!(grpOpen[kind] || circQ.trim())} onClick={() => toggleGrp(kind)} title={grpOpen[kind] ? `Hide ${label}` : `Show ${label}`}>
-                        <Icon name="right" size={12} strokeWidth={2.8} className="cpc-chev" /><span>{label}</span><em>{list.length}</em>
-                      </button>
-                      <button type="button" className="cpc-grp-add" onClick={() => startNew(kind)} aria-label={`New ${kind === 'person' ? 'person' : 'other'} circle`} title={`New circle in ${label}`}><Icon name="plus" size={13} strokeWidth={2.8} /></button>
-                    </h4>
-                    {list.length === 0
-                      ? (grpOpen[kind] || circQ.trim()) && <p className="cpc-empty">{kind === 'person' ? 'Add someone with +' : 'Nothing here yet'}</p>
-                      : (grpOpen[kind] || circQ.trim())
-                        ? (
-                          <div className="cpc-grid in">
-                            {list.map((c) => (
-                              <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`cpc-tile ${circleId === c.id ? 'on' : ''}`} style={circleVars(c)} onClick={() => setCircleId(c.id)} title={`${c.name} · ${plural(countOf(c), 'post')}`}>
-                                <span className={`cpc-ico ${c.icon ? 'has-img' : ''}`}>
-                                  {c.icon ? <img src={c.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{c.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
-                                  <b className="cpc-n">{countOf(c)}</b>
-                                </span>
-                                <span className="cpc-nm">{c.name}</span>
-                              </button>
-                            ))}
-                          </div>
-                        )
-                        : (
-                          <div className="cpc-mini" role="group" aria-label={`${label} (hidden)`}>
-                            {list.map((c) => (
-                              <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`cpc-mi ${circleId === c.id ? 'on' : ''}`} style={circleVars(c)} onClick={() => setCircleId(c.id)} title={`${c.name} · ${plural(countOf(c), 'post')}`} aria-label={c.name}>
-                                <span className={`cpc-ico ${c.icon ? 'has-img' : ''}`}>
-                                  {c.icon ? <img src={c.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{c.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                  </section>
-                ))}
-              </>
-            );
-          })()}
-          {circQ.trim() && pplList.length + othList.length === 0 && <p className="cpc-none">No circle called “{circQ.trim()}”.</p>}
-        </div>
-        <button type="button" className="cpc-new" onClick={() => startNew()}><Icon name="plus" size={16} strokeWidth={2.5} />New circle</button>
-      </section>
       </div>
       <div className="tl-main">
       {manage && <ManageCircles circles={circles} countOf={countOf}
@@ -487,6 +496,78 @@ export default function TimelinePage() {
         }}
         onSaved={(id) => setCircleId(id)} />}
 
+      {wide && popOpen && (
+        <CirclesPopup btnRef={popBtn} views={circles.length + 1} onEdit={() => { setPopOpen(false); setManage(true); }} onClose={() => setPopOpen(false)}>
+        {circles.length > 6 && (
+          <input className="cpc-search" type="search" value={circQ} onChange={(e) => setCircQ(e.target.value)} placeholder="Find a circle" aria-label="Find a circle" />
+        )}
+        <div className="cpc-body" role="tablist" aria-label="Circles">
+          {(() => {
+            const me = !circQ.trim() ? (pplList.find((c) => c.builtin) || pplList[0] || null) : null; /* Ashish sits beside "All" */
+            return (
+              <>
+                {!circQ.trim() && (
+                  <div className="cpc-grid cpc-all cpc-toprow">
+                    <button type="button" role="tab" aria-selected={circleId === 'all'} className={`cpc-tile all ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => pick('all')} title="Everything">
+                      <span className="cpc-ico all"><Icon name="grid" size={18} strokeWidth={2.1} /><b className="cpc-n">{totalAll}</b></span>
+                      <span className="cpc-allt"><strong>All</strong></span>
+                    </button>
+                    {me && (
+                      <button type="button" role="tab" aria-selected={circleId === me.id} className={`cpc-tile all ${circleId === me.id ? 'on' : ''}`} style={circleVars(me)} onClick={() => pick(me.id)} title={`${me.name} · ${plural(countOf(me), 'post')}`}>
+                        <span className={`cpc-ico ${me.icon ? 'has-img' : ''}`}>
+                          {me.icon ? <img src={me.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{me.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
+                          <b className="cpc-n">{countOf(me)}</b>
+                        </span>
+                        <span className="cpc-allt"><strong>{me.name}</strong></span>
+                      </button>
+                    )}
+                  </div>
+                )}
+                {[['People', 'person', me ? pplList.filter((c) => c.id !== me.id) : pplList], ['Other', 'other', othList]].map(([label, kind, list]) => (list.length > 0 || !circQ.trim()) && (
+                  <section key={kind} className={`cpc-sec ${grpOpen[kind] || circQ.trim() ? 'open' : 'shut'}`} aria-label={label}>
+                    <h4 className="cpc-grp">
+                      <button type="button" className="cpc-grp-t" aria-expanded={!!(grpOpen[kind] || circQ.trim())} onClick={() => toggleGrp(kind)} title={grpOpen[kind] ? `Hide ${label}` : `Show ${label}`}>
+                        <Icon name="right" size={12} strokeWidth={2.8} className="cpc-chev" /><span>{label}</span><em>{list.length}</em>
+                      </button>
+                      <button type="button" className="cpc-grp-add" onClick={() => { setPopOpen(false); startNew(kind); }} aria-label={`New ${kind === 'person' ? 'person' : 'other'} circle`} title={`New circle in ${label}`}><Icon name="plus" size={13} strokeWidth={2.8} /></button>
+                    </h4>
+                    {list.length === 0
+                      ? (grpOpen[kind] || circQ.trim()) && <p className="cpc-empty">{kind === 'person' ? 'Add someone with +' : 'Nothing here yet'}</p>
+                      : (grpOpen[kind] || circQ.trim())
+                        ? (
+                          <div className="cpc-grid in">
+                            {list.map((c) => (
+                              <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`cpc-tile ${circleId === c.id ? 'on' : ''}`} style={circleVars(c)} onClick={() => pick(c.id)} title={`${c.name} · ${plural(countOf(c), 'post')}`}>
+                                <span className={`cpc-ico ${c.icon ? 'has-img' : ''}`}>
+                                  {c.icon ? <img src={c.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{c.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
+                                  <b className="cpc-n">{countOf(c)}</b>
+                                </span>
+                                <span className="cpc-nm">{c.name}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )
+                        : (
+                          <div className="cpc-mini" role="group" aria-label={`${label} (hidden)`}>
+                            {list.map((c) => (
+                              <button key={c.id} type="button" role="tab" aria-selected={circleId === c.id} className={`cpc-mi ${circleId === c.id ? 'on' : ''}`} style={circleVars(c)} onClick={() => pick(c.id)} title={`${c.name} · ${plural(countOf(c), 'post')}`} aria-label={c.name}>
+                                <span className={`cpc-ico ${c.icon ? 'has-img' : ''}`}>
+                                  {c.icon ? <img src={c.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{c.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                  </section>
+                ))}
+              </>
+            );
+          })()}
+          {circQ.trim() && pplList.length + othList.length === 0 && <p className="cpc-none">No circle called “{circQ.trim()}”.</p>}
+        </div>
+        <button type="button" className="cpc-new" onClick={() => { setPopOpen(false); startNew(); }}><Icon name="plus" size={16} strokeWidth={2.5} />New circle</button>
+        </CirclesPopup>
+      )}
       <nav className="year-rail" aria-label="Years">{links}</nav>
       {years.length === 0 && <p className="year-empty">{circle ? 'Nothing in this circle yet — edit it to add events or days.' : 'Nothing archived yet.'}</p>}
       {years.map((y, yi) => <YearSection key={y.year} data={y} base={years.slice(0, yi).reduce((n, v) => n + v.events.length + v.dayAlbums.length, 0)} narrow={narrow} authorFor={authorFor} onlyFor={onlyFor} />)}
