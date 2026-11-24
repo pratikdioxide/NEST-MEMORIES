@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
 import GuestUploadDialog from '../../components/GuestUploadDialog';
 import { USERS } from '../../core/users';
@@ -18,29 +18,40 @@ const NATIVE_HEADING = -28; // the bird in /nest-icon.svg faces up-right (degree
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 
-/* Builds the flight: a take-off, one loop-the-loop, then soaring off the top-right of the screen. */
-function planFlight(x0, y0, W, H, size, dir) {
-  const x1 = dir > 0 ? W + size * 1.6 : -size * 1.6;
-  const y1 = -size * 1.6;
-  const R = Math.min(W, H) * 0.14;
-  const N = 140;
+const CUT = 0.52; // where the cut runs through the word, as a fraction of its height (same value as --cut in the CSS)
+const SEG = { A: 0.3, B: 0.74 }; // flight time split: hop + swoop (0 to A), the horizontal pass over the word (A to B), then away (B to 1)
+const bez = (p0, p1, p2, p3, t) => { const u = 1 - t; return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3; };
+
+/* Builds the flight: the bird hops out of its letter, swoops down to the near end of the word, flies straight along the cut line
+   to the far end (the cut follows it), then climbs away off the screen. `word` is the word's box. */
+function planFlight(x0, y0, W, H, size, dir, word) {
+  const yMid = word.top + word.height * CUT;
+  const xs = dir > 0 ? word.left : word.right;   // where the pass starts
+  const xe = dir > 0 ? word.right : word.left;   // where it ends
+  const xo = dir > 0 ? W + size * 1.6 : -size * 1.6;
+  const yo = -size * 1.6;
+  const N = 160;
   const raw = [];
   for (let i = 0; i <= N; i++) {
     const t = i / N;
-    const p = Math.pow(t, 1.45);                         // slow take-off, then speeds up
-    let x = lerp(x0, x1, p);
-    let y = lerp(y0, y1, p) + Math.sin(p * Math.PI) * H * 0.08; // gentle arc
-    const u = Math.min(1, Math.max(0, (t - 0.14) / 0.36)); // loop window
-    if (u > 0 && u < 1) {
-      const a = u * Math.PI * 2;
-      x += dir * R * Math.sin(a);
-      y -= R * (1 - Math.cos(a));
-    } else if (u >= 1) {
-      /* offset returns to zero at the end of the loop */
+    let x, y;
+    if (t <= SEG.A) {            // hop up out of the letter, then swoop in level with the cut line
+      const u = easeOut(t / SEG.A) * 0.2 + (t / SEG.A) * 0.8;
+      x = bez(x0, x0 - dir * size * 0.5, xs - dir * H * 0.28, xs, u);
+      y = bez(y0, y0 - H * 0.3, yMid - H * 0.02, yMid, u);
+    } else if (t <= SEG.B) {     // the pass: straight and level, at an even speed
+      const u = (t - SEG.A) / (SEG.B - SEG.A);
+      x = lerp(xs, xe, u);
+      y = yMid + Math.sin(u * Math.PI * 3) * 3;
+    } else {                     // climb away
+      const u = (t - SEG.B) / (1 - SEG.B);
+      const e = u * u;
+      x = lerp(xe, xo, e);
+      y = lerp(yMid, yo, e) - Math.sin(u * Math.PI) * H * 0.05;
     }
     raw.push({ t, x, y });
   }
-  // heading from neighbouring points, unwrapped so it never spins backwards, then lightly smoothed
+  // heading from neighbouring points, unwrapped so it never spins backwards, then smoothed
   const ang = [];
   let prev = 0;
   for (let i = 0; i <= N; i++) {
@@ -52,25 +63,25 @@ function planFlight(x0, y0, W, H, size, dir) {
   }
   const sm = ang.map((_, i) => {
     let s = 0, c = 0;
-    for (let k = -3; k <= 3; k++) { const j = i + k; if (j >= 0 && j <= N) { s += ang[j]; c++; } }
+    for (let k = -5; k <= 5; k++) { const j = i + k; if (j >= 0 && j <= N) { s += ang[j]; c++; } }
     return s / c;
   });
   return raw.map((pt, i) => {
     const t = pt.t;
-    const scale = t < 0.2 ? lerp(0.3, 1.1, easeOut(t / 0.2)) : lerp(1.1, 0.55, (t - 0.2) / 0.8);
+    const scale = t < 0.2 ? lerp(0.3, 1.1, easeOut(t / 0.2)) : lerp(1.1, 0.7, (t - 0.2) / 0.8);
     const opacity = t < 0.05 ? t / 0.05 : t > 0.93 ? Math.max(0, (1 - t) / 0.07) : 1;
     return { ...pt, rot: sm[i] - NATIVE_HEADING, scale, opacity };
   });
 }
 
-function fly(layer, origin, dir) {
+function fly(layer, origin, dir, word) {
   const W = window.innerWidth;
   const H = window.innerHeight;
   const size = Math.max(70, Math.min(170, origin.width * 1.05));
   const x0 = origin.left + origin.width / 2;
   const y0 = origin.top + origin.height / 2;
-  const DUR = 3400;
-  const pts = planFlight(x0, y0, W, H, size, dir);
+  const DUR = 3000;
+  const pts = planFlight(x0, y0, W, H, size, dir, word);
 
   // ripple where the letter lets go of the bird
   const ring = document.createElement('span');
@@ -141,45 +152,29 @@ export default function LoginPage() {
   const [cut, setCut] = useState(false);         // the thin cut runs down the middle of the word
   const [split, setSplit] = useState(false);     // the two halves of the word have parted
   const [name, setName] = useState('');          // the name shown in the gap (kept while the gap closes again)
-  const [gapPx, setGapPx] = useState(0);         // width of the gap, measured from the name
-  const [fit, setFit] = useState(1);             // shrink the whole word a little if word + gap would not fit the screen
+  const [fromRight, setFromRight] = useState(false); // the cut runs right to left (bird from T)
   const [uploadFor, setUploadFor] = useState(null); // 'pratik' | 'ashish' while the secret upload window is open
 
   const layer = useRef(null);
   const wordRef = useRef(null);
-  const nameRef = useRef(null);
   const panelRef = useRef(null);
-  const letterEls = useRef([]);
+  const letterEls = useRef([]);   // top half of each letter
+  const letterEls2 = useRef([]);  // bottom half of each letter
   const clicks = useRef({ letter: '', n: 0, t: 0 });
   const timers = useRef([]);
   const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.current.push(id); };
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
-  // Width of the gap = the name plus some air; and how much the word must shrink so that word + gap always fits the screen.
-  useLayoutEffect(() => {
-    if (!name) return undefined;
-    const measure = () => {
-      const w = wordRef.current, n = nameRef.current;
-      if (!w || !n) return;
-      const font = parseFloat(getComputedStyle(w).fontSize) || 100;
-      const gap = Math.ceil(n.offsetWidth + font * 0.5);                       // offsetWidth ignores transforms, so this is right even mid-animation
-      const halves = [...w.querySelectorAll('.lg-half')].reduce((t, h) => t + h.offsetWidth, 0);
-      setGapPx(gap);
-      setFit(Math.min(1, (window.innerWidth - 32) / Math.max(1, halves + gap)));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [name]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const tap = (i) => {
     const letter = WORD[i];
     const el = letterEls.current[i];
     if (user || uploadFor) return;
-    el?.animate(
-      [{ transform: 'none' }, { transform: 'translateY(4px) scale(1.04, 0.95)', offset: 0.3 }, { transform: 'translateY(-6px) scale(0.98, 1.04)', offset: 0.65 }, { transform: 'none' }],
-      { duration: 340, easing: 'cubic-bezier(.3,.7,.3,1)' }
-    );
+    for (const e of [el, letterEls2.current[i]]) {
+      e?.animate(
+        [{ transform: 'none' }, { transform: 'translateY(4px) scale(1.04, 0.95)', offset: 0.3 }, { transform: 'translateY(-6px) scale(0.98, 1.04)', offset: 0.65 }, { transform: 'none' }],
+        { duration: 340, easing: 'cubic-bezier(.3,.7,.3,1)' }
+      );
+    }
     const c = clicks.current;
     const now = Date.now();
     if (c.letter === letter && now - c.t < 1800) c.n += 1; else { c.letter = letter; c.n = 1; }
@@ -196,10 +191,14 @@ export default function LoginPage() {
     setAway(i);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced || !layer.current || !el) { setSplit(true); setPanel(true); setAway(-1); return; }
-    const dur = fly(layer.current, el.getBoundingClientRect(), DIR[letter] || 1);
-    later(() => setCut(true), 750);     // the bird is away: a thin cut runs down the middle of the word
-    later(() => setSplit(true), 1150);  // the halves part slowly and the name shows in the gap
-    later(() => setPanel(true), 2500);  // then the password field
+    const dir = DIR[letter] || 1;
+    setFromRight(dir < 0);
+    const word = wordRef.current.getBoundingClientRect();
+    const dur = fly(layer.current, el.getBoundingClientRect(), dir, word);
+    const pass0 = dur * SEG.A, pass1 = dur * SEG.B;
+    later(() => setCut(true), pass0);                 // the bird reaches the word: the cut line follows it across
+    later(() => setSplit(true), pass1);               // the bird has crossed the whole word: top and bottom halves slowly part
+    later(() => setPanel(true), pass1 + 1500);        // then the password field
     later(() => setAway(-1), Math.min(dur, 2600));
   };
 
@@ -245,26 +244,17 @@ export default function LoginPage() {
 
       <h1 className="sr-only">Nest</h1>
       <div className="lg-stage">
-        <div className={`lg-word ${cut ? 'cut' : ''} ${split ? 'split' : ''}`} ref={wordRef} aria-hidden="true" style={{ '--gapw': `${gapPx}px`, '--fit': fit }}>
-          {[WORD.slice(0, 2), WORD.slice(2)].map((half, h) => (
-            <span key={h} className="lg-half-wrap" style={{ display: 'contents' }}>
-              {h === 1 && (
-                <span className="lg-gap">
-                  {name && <span className="lg-name" ref={nameRef}>{name}</span>}
-                </span>
-              )}
-              <span className="lg-half">
-                {half.map((ch, k) => {
-                  const i = h * 2 + k;
-                  return (
-                    <button key={ch} type="button" tabIndex={-1} className={`lg-letter ${away === i ? 'gone' : ''}`} style={{ '--i': i }}
-                      ref={(el) => { letterEls.current[i] = el; }} onClick={() => tap(i)}>{ch}</button>
-                  );
-                })}
-              </span>
+        <div className={`lg-word ${cut ? 'cut' : ''} ${split ? 'split' : ''} ${fromRight ? 'from-right' : ''}`} ref={wordRef} aria-hidden="true">
+          {['top', 'bot'].map((part) => (
+            <span key={part} className={`lg-layer lg-${part}`}>
+              {WORD.map((ch, i) => (
+                <button key={ch} type="button" tabIndex={-1} className={`lg-letter ${away === i ? 'gone' : ''}`} style={{ '--i': i }}
+                  ref={(el) => { (part === 'top' ? letterEls : letterEls2).current[i] = el; }} onClick={() => tap(i)}>{ch}</button>
+              ))}
             </span>
           ))}
           <span className="lg-cut" />
+          {name && <span className="lg-name">{name}</span>}
         </div>
 
         {panel && user && (
