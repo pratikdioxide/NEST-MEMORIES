@@ -14,13 +14,15 @@ export default function HomePage() {
 
   const slides = useMemo(() => {
     const out = [];
-    for (const ev of events.slice(0, 6)) {
+    // Every event with a cover photo is in the slideshow (the cover is shown as chosen);
+    // events without a cover fill up to the 6 most recent, using a landscape photo.
+    events.forEach((ev, i) => {
       const list = byAlbum.get(ev.id) || [];
-      if (!list.length) continue;
+      if (!list.length) return;
       const cover = list.find((p) => p.id === ev.cover);
-      const photo = cover && cover.w >= cover.h ? cover : list.find((p) => p.w >= p.h) || list[0];
-      out.push({ album: ev, photo, list });
-    }
+      if (cover) { out.push({ album: ev, photo: cover, list }); return; }
+      if (i < 6) out.push({ album: ev, photo: list.find((p) => p.w >= p.h) || list[0], list });
+    });
     return out;
   }, [events, byAlbum]);
 
