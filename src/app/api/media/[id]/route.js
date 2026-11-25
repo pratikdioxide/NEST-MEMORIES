@@ -14,6 +14,7 @@ export async function GET(req, { params }) {
   const me = await readSession(req.cookies.get(COOKIE)?.value);
   if (!me) return json({ error: 'Not signed in.' }, 401);
 
+  if (req.signal?.aborted) return new Response(null, { status: 499 });
   const row = await photoAccess(me, params.id).catch(() => null);
   if (!row) return json({ error: 'Not found.' }, 404);
   if (row === 'denied') return json({ error: 'Not allowed.' }, 403);
@@ -24,6 +25,7 @@ export async function GET(req, { params }) {
   const msgId = Number(thumb ? row.thumb_msg_id : row.tg_msg_id);
   if (!msgId) return json({ error: 'Not found.' }, 404);
 
+  if (req.signal?.aborted) return new Response(null, { status: 499 });
   let info;
   try { info = await getDocInfo(msgId); } catch (e) { console.error('media info failed:', e.message); return json({ error: 'Storage is unavailable right now.' }, 502); }
   if (!info) return json({ error: 'File not found in Telegram.' }, 404);

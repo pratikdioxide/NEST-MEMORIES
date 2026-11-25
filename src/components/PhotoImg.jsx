@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import { fmtDur, hash } from '../core/utils';
 
@@ -13,6 +13,11 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
   const isVideo = photo.kind === 'video';
   const src = full && !(isVideo && still) ? photo.src : photo.thumb || photo.src;
   useEffect(() => setFailed(false), [src]);
+  // When a tile goes away (scrolled far off, or you left the page) an image that has not finished downloading is cancelled,
+  // so it stops taking a slot in the browser's queue and the next page is not stuck behind it.
+  const imgEl = useRef(null);
+  const holdImg = (el) => { if (el) imgEl.current = el; };
+  useEffect(() => () => { const el = imgEl.current; if (el && !el.complete) el.removeAttribute('src'); }, []);
   const tag = isVideo && !full && badge !== 'none'
     ? <span className={`vid-badge ${badge === 'sm' ? 'sm' : ''}`} aria-label={fmtDur(photo.duration) ? `Video, ${fmtDur(photo.duration)}` : 'Video'}><Icon name="play" size={badge === 'sm' ? 8 : 12} />{fmtDur(photo.duration)}</span>
     : null;
@@ -57,7 +62,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={alt ?? (photo.caption || 'Photo')} className={className} style={style}
+      <img ref={holdImg} src={src} alt={alt ?? (photo.caption || 'Photo')} className={className} style={style}
         loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false" onError={() => setFailed(true)} />
       {tag}
     </>

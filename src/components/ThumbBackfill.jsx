@@ -6,6 +6,7 @@ import { isAdmin, ownerOf } from '../core/users';
 import { grabPoster, readDuration, uploadThumb } from '../core/media';
 
 const KEY = 'nest-thumb-failed';
+const IDLE_MS = 8000; // wait for this long without scrolling, tapping or typing before doing any background work
 const readFailed = () => { try { return new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch (e) { return new Set(); } };
 const saveFailed = (set) => { try { localStorage.setItem(KEY, JSON.stringify([...set].slice(-500))); } catch (e) { /* storage may be blocked */ } };
 
@@ -18,9 +19,23 @@ export default function ThumbBackfill() {
   const busy = useRef(false);
   const tried = useRef(null);
   const [tick, setTick] = useState(0);
+  const lastMove = useRef(Date.now());
+
+  // note every sign of the person using the site
+  useEffect(() => {
+    const note = () => { lastMove.current = Date.now(); };
+    const evs = ['scroll', 'wheel', 'pointerdown', 'pointermove', 'keydown', 'touchstart'];
+    evs.forEach((e) => window.addEventListener(e, note, { passive: true, capture: true }));
+    return () => evs.forEach((e) => window.removeEventListener(e, note, { capture: true }));
+  }, []);
 
   useEffect(() => {
-    if (!ready || !me || busy.current) return;
+    if (!ready || !me || busy.current) return undefined;
+    const quiet = Date.now() - lastMove.current;
+    if (quiet < IDLE_MS) { // still browsing: come back once it has been quiet for a while
+      const t = setTimeout(() => setTick((x) => x + 1), IDLE_MS - quiet + 100);
+      return () => clearTimeout(t);
+    }
     if (!tried.current) tried.current = readFailed();
     const admin = isAdmin(me);
     const mine = (p) => admin || ownerOf(p) === me.id;
@@ -28,7 +43,7 @@ export default function ThumbBackfill() {
     if (!next) {
       // Every video preview shows its length: an older video that has none gets it read once (from its metadata) and saved.
       const nod = photos.find((p) => p.kind === 'video' && !(p.duration > 0) && !tried.current.has('d' + p.id) && mine(p));
-      if (!nod) return;
+      if (!nod) return undefined;
       busy.current = true;
       tried.current.add('d' + nod.id);
       (async () => {
@@ -41,7 +56,7 @@ export default function ThumbBackfill() {
         busy.current = false;
         setTick((t) => t + 1);
       })();
-      return;
+      return undefined;
     }
     busy.current = true;
     tried.current.add(next.id);

@@ -23,12 +23,12 @@ async function loadImage(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-/* Photo: a resized copy (max 2560px) as the stored file, plus a 520px preview. GIFs are kept as they are. */
+/* Photo: a resized copy (max 2560px) as the stored file, plus a 320px preview. GIFs are kept as they are. */
 export async function prepareImage(file) {
   try {
     const img = await loadImage(file);
     const W = img.naturalWidth, H = img.naturalHeight;
-    const thumb = await toBlob(drawScaled(img, W, H, 520).canvas, 'image/jpeg', 0.74);
+    const thumb = await toBlob(drawScaled(img, W, H, 320).canvas, 'image/jpeg', 0.72);
     if (file.type === 'image/gif') return { main: file, mime: 'image/gif', name: file.name, w: W, h: H, thumb };
     const { canvas, w, h } = drawScaled(img, W, H, 2560);
     const main = await toBlob(canvas, 'image/jpeg', 0.86);
@@ -54,7 +54,7 @@ export function grabPoster(src, timeout = 15000) {
       try {
         const W = v.videoWidth, H = v.videoHeight;
         if (!W || !H) return finish(null);
-        const thumb = await toBlob(drawScaled(v, W, H, 960).canvas, 'image/jpeg', 0.8);
+        const thumb = await toBlob(drawScaled(v, W, H, 640).canvas, 'image/jpeg', 0.74);
         finish(thumb ? { w: W, h: H, duration: Number.isFinite(v.duration) ? v.duration : null, thumb } : null);
       } catch (e) { finish(null); }
     };
