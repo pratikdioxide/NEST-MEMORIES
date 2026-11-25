@@ -60,16 +60,16 @@ video.lb-img { background: #000; }
   /* sliding curve: a translucent bump that rises from the bottom edge of the bar, always inside it.
      It slides to the slot of the open page and hides on pages that are not in the bar. */
   .pill {
-    --curve: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 101C7 101 9 92 9 70L9 46A41 38 0 0 1 91 46L91 70C91 92 93 101 100 101Z'/%3E%3C/svg%3E");
+    --curve: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 101C12 101 17 92 17 70L17 46A33 38 0 0 1 83 46L83 70C83 92 88 101 100 101Z'/%3E%3C/svg%3E");
     /* light theme: black curve (slightly translucent) with white text on it */
     --curve-bg: linear-gradient(to top, rgba(0, 0, 0, 0.86), rgba(0, 0, 0, 0.94));
     --curve-fg: #fff;
   }
   .pill::before {
-    content: ''; position: absolute; z-index: 0; top: 0; bottom: 1px; left: 6px; width: var(--slot);
+    content: ''; position: absolute; z-index: 0; top: 0; bottom: 1px; left: 1px; width: calc(var(--slot) + 10px); /* 5px wider each side so the foot of the curve is wider */
     pointer-events: none; background: var(--curve-bg);
     -webkit-mask: var(--curve) center / 100% 100% no-repeat; mask: var(--curve) center / 100% 100% no-repeat;
-    transform: translateX(calc(var(--i) * 100%)); opacity: var(--on);
+    transform: translateX(calc(var(--i) * (100% - 10px))); opacity: var(--on);
     transition: transform 0.42s var(--ease), opacity 0.2s;
   }
   .pill:has(.pill-item:nth-child(1).is-active) { --i: 0; --on: 1; }
@@ -115,7 +115,7 @@ video.lb-img { background: #000; }
 }
 @media (max-width: 380px) {
   .pill { width: calc(100% - 16px); padding: 5px; --slot: calc((100% - 10px) / 5); }
-  .pill::before { left: 5px; }
+  .pill::before { left: 0; }
   .pill-item { font-size: 9.5px; min-height: 50px; }
   .pill-add-dot { width: 46px; height: 46px; margin-top: -12px; }
 }
