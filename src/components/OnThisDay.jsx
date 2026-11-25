@@ -1,11 +1,9 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Link from 'next/link';
 import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
-import { MONTHS } from '../core/utils';
 
 const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAY_MAX = 10; // slides in the "On this day" box
@@ -14,7 +12,6 @@ const SLIDE_MS = 3800;
 
 const monthOf = (p) => Number(String(p.takenAt).slice(5, 7));
 const dayOf = (p) => Number(String(p.takenAt).slice(8, 10));
-const yearOf = (p) => Number(String(p.takenAt).slice(0, 4));
 const doy = (m, d) => Math.round((Date.UTC(2001, m - 1, d) - Date.UTC(2001, 0, 1)) / 864e5); // non-leap year, so Feb 29 never breaks the sums
 const gapOf = (a, b) => { const g = Math.abs(a - b); return Math.min(g, 365 - g); };
 
@@ -23,7 +20,7 @@ function rng(seed) { let a = seed | 0; return () => { a = (a + 0x6d2b79f5) | 0; 
 function shuffle(list, rand) { const a = list.slice(); for (let i = a.length - 1; i > 0; i -= 1) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
 /* Slideshow: cross-fades, auto-plays, pauses on hover/touch, arrows + dots, click opens the viewer. */
-function Slideshow({ photos, labelOf, onOpen, hero = false, name }) {
+function Slideshow({ photos, onOpen, title, name }) {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const n = photos.length;
@@ -38,19 +35,20 @@ function Slideshow({ photos, labelOf, onOpen, hero = false, name }) {
   if (!n) return null;
   const cur = Math.min(i, n - 1);
   return (
-    <div className={`otd-show ${hero ? 'is-hero' : ''}`} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onTouchStart={() => setPaused(true)} onTouchEnd={() => setPaused(false)}>
+    <div className="otd-show" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onTouchStart={() => setPaused(true)} onTouchEnd={() => setPaused(false)}>
       <ul className="otd-slides">
         {photos.map((p, k) => (
           <li key={p.id} className={k === cur ? 'on' : ''} aria-hidden={k !== cur}>
             {Math.abs(k - cur) <= 1 || (cur === 0 && k === n - 1) || (cur === n - 1 && k === 0) ? (
-              <button type="button" className="otd-slide" tabIndex={k === cur ? 0 : -1} onClick={() => onOpen(k)} aria-label={`Open ${name} photo, ${labelOf(p)}`}>
+              <button type="button" className="otd-slide" tabIndex={k === cur ? 0 : -1} onClick={() => onOpen(k)} aria-label={`Open ${name} photo`}>
                 <PhotoImg photo={p} badge="sm" />
-                <span className="otd-cap">{labelOf(p)}</span>
               </button>
             ) : null}
           </li>
         ))}
       </ul>
+      <div className="otd-shade" />
+      <h2 className="otd-title">{title}</h2>
       {n > 1 && (
         <>
           <button type="button" className="otd-nav prev" onClick={() => go(-1)} aria-label="Previous photo"><Icon name="left" size={16} /></button>
@@ -100,7 +98,7 @@ export default function OnThisDay() {
     /* ----- box 1: this day ----- */
     const ranked = photos.map((p) => ({ p, diff: gapOf(doy(monthOf(p), dayOf(p)), today) })).sort((a, b) => a.diff - b.diff || b.p.takenAt.localeCompare(a.p.takenAt));
     const exact = ranked.filter((x) => x.diff === 0).map((x) => x.p);
-    let dayPool = exact, near = false, span = '';
+    let dayPool = exact, near = false;
     if (!exact.length && ranked.length) { // nothing on this very day: the photos closest to it
       near = true;
       dayPool = ranked.slice(0, DAY_MAX * 3).map((x) => x.p);
@@ -111,11 +109,6 @@ export default function OnThisDay() {
     for (const p of [...dayFavs, ...dayPool]) { if (day.length >= DAY_MAX) break; if (!dayIds.has(p.id)) { dayIds.add(p.id); day.push(p); } }
     /* inside the box: oldest year last, so "this year" shows first; keep favourites at the very front */
     day.sort((a, b) => (favPhotoIds.has(b.id) - favPhotoIds.has(a.id)) || b.takenAt.localeCompare(a.takenAt));
-    if (near && day.length) {
-      const labels = [...new Set(day.map((p) => `${dayOf(p)} ${MONTHS[monthOf(p) - 1]}`))];
-      span = labels.length > 3 ? `${labels.length} nearby dates` : labels.join(', ');
-    }
-    const years = new Set(exact.map(yearOf)).size;
 
     /* ----- box 2: this month, every year ----- */
     const monthAll = photos.filter((p) => monthOf(p) === M);
@@ -125,46 +118,25 @@ export default function OnThisDay() {
     const rest = shuffle(monthAll.filter((p) => !pinnedIds.has(p.id) && !dayIds.has(p.id)), rand);
     const filler = rest.length ? rest : shuffle(monthAll.filter((p) => !pinnedIds.has(p.id)), rand);
     const month = shuffle([...pinned, ...filler.slice(0, Math.max(0, MONTH_MAX - pinned.length))], rand);
-    return { Y, M, D, day, near, span, years, exactCount: exact.length, month, monthTotal: monthAll.length };
+    return { M, day, month };
   }, [photos, albums, favPhotoIds, favAlbumIds, seed]);
 
-  const { Y, M, D, day, near, span, years, exactCount, month, monthTotal } = data;
-  const dayLabel = (p) => { const k = Y - yearOf(p); const star = favPhotoIds.has(p.id) ? '★ ' : ''; return near ? `${star}${dayOf(p)} ${MONTHS[monthOf(p) - 1]} ${yearOf(p)}` : `${star}${k <= 0 ? yearOf(p) : k === 1 ? '1 year ago' : `${k} years ago`}`; };
-  const monthLabel = (p) => `${favPhotoIds.has(p.id) ? '★ ' : ''}${dayOf(p)} ${MONTHS[monthOf(p) - 1]} ${yearOf(p)}`;
+  const { M, day, month } = data;
   const dayIds = useMemo(() => day.map((p) => p.id), [day]);
   const monthIds = useMemo(() => month.map((p) => p.id), [month]);
 
   return (
     <>
-      {/* ---------- upper box: on this day ---------- */}
-      <section className="recent otd otd-top card-a" aria-label="On this day">
-        <div className="card-head">
-          <div>
-            <h2>On this day</h2>
-            <small className="otd-sub">
-              {D} {MONTHS[M - 1]}
-              {day.length ? ` · ${near ? 'closest dates' : `${exactCount} ${exactCount === 1 ? 'memory' : 'memories'} from ${years} ${years === 1 ? 'year' : 'years'}`}` : ''}
-            </small>
-          </div>
-          <Link prefetch={false} href="/photos" className="link-quiet">All</Link>
-        </div>
-        {near && day.length > 0 && <p className="otd-note">Nothing on exactly this day. Closest: {span}</p>}
+      <section className="otd otd-top card-a" aria-label="On this day">
         {day.length > 0
-          ? <Slideshow photos={day} labelOf={dayLabel} name="on this day" hero onOpen={(k) => openViewer(dayIds, k, { title: 'On this day' })} />
-          : <div className="otd-empty"><Icon name="history" size={26} strokeWidth={1.8} /><p>Photos from this day will show up here.</p></div>}
+          ? <Slideshow photos={day} title="On this day" name="on this day" onOpen={(k) => openViewer(dayIds, k, { title: 'On this day' })} />
+          : <div className="otd-empty"><h2 className="otd-title">On this day</h2><Icon name="history" size={26} strokeWidth={1.8} /></div>}
       </section>
 
-      {/* ---------- lower box: this month across the years ---------- */}
-      <section className="recent otd otd-bottom card-a" aria-label={`${LONG[M - 1]} highlights`}>
-        <div className="card-head">
-          <div>
-            <h2>{LONG[M - 1]} highlights</h2>
-            <small className="otd-sub">across the years{monthTotal ? ` · ${monthTotal} ${monthTotal === 1 ? 'photo' : 'photos'}` : ''}</small>
-          </div>
-        </div>
+      <section className="otd otd-bottom card-a" aria-label={`${LONG[M - 1]} highlights`}>
         {month.length > 0
-          ? <Slideshow photos={month} labelOf={monthLabel} name={`${LONG[M - 1]} highlights`} onOpen={(k) => openViewer(monthIds, k, { title: `${LONG[M - 1]} highlights` })} />
-          : <div className="otd-empty"><Icon name="history" size={26} strokeWidth={1.8} /><p>{LONG[M - 1]} memories from other years will show up here.</p></div>}
+          ? <Slideshow photos={month} title={`${LONG[M - 1]} highlights`} name={`${LONG[M - 1]} highlights`} onOpen={(k) => openViewer(monthIds, k, { title: `${LONG[M - 1]} highlights` })} />
+          : <div className="otd-empty"><h2 className="otd-title">{LONG[M - 1]} highlights</h2><Icon name="history" size={26} strokeWidth={1.8} /></div>}
       </section>
     </>
   );
