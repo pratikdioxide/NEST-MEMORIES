@@ -106,17 +106,20 @@ export default function Lightbox() {
               </div>
               <input className="field" key={photo.id} defaultValue={photo.caption} placeholder={canEdit ? 'Add a caption' : ''} aria-label="Caption" readOnly={!canEdit}
                 onBlur={(e) => e.target.value !== photo.caption && actions.updatePhoto(photo.id, { caption: e.target.value.trim() })} />
-              <CommentBox targetType="photo" targetId={photo.id} placeholder="Comment on this photo" />
-              <div className="lb-actions">
+              <div className="lb-actions" role="toolbar" aria-label="Photo actions">
+                <FavHeart id={photo.id} on={favPhotoIds.has(photo.id)} toggle={actions.toggleFavPhoto} label className="lb-act" size={19} />
+                <DownloadButton photos={[photo]} className="lb-act" />
+                <CopyButton photo={photo} className="lb-act" />
                 {canEdit && album && album.cover !== photo.id && (
-                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.updateAlbum(album.id, { cover: photo.id })}><Icon name="star" size={16} />Make cover</button>
+                  <button type="button" className="lb-act" onClick={() => actions.updateAlbum(album.id, { cover: photo.id })}><Icon name="star" size={19} /><span>Cover</span></button>
                 )}
-                <FavHeart id={photo.id} on={favPhotoIds.has(photo.id)} toggle={actions.toggleFavPhoto} label className="btn btn-ghost btn-sm" size={16} />
-                <DownloadButton photos={[photo]} />
-                <CopyButton photo={photo} />
-                {canEdit && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}><Icon name="calendar" size={16} />Date &amp; circles</button>}
-                {canEdit && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMoving(true)}><Icon name="folder" size={16} />Move</button>}
-                {canEdit && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('Delete this photo?')) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={16} />Delete</button>}
+                {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)}><Icon name="calendar" size={19} /><span>Date</span></button>}
+                {canEdit && <button type="button" className="lb-act" onClick={() => setMoving(true)}><Icon name="folder" size={19} /><span>Move</span></button>}
+                {canEdit && <button type="button" className="lb-act danger" onClick={() => { if (window.confirm('Delete this photo?')) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={19} /><span>Delete</span></button>}
+              </div>
+              <div className="lb-comments">
+                <h3 className="lb-h">Comments</h3>
+                <CommentBox targetType="photo" targetId={photo.id} placeholder="Comment on this photo" />
               </div>
             </div>
           ) : (

@@ -32,7 +32,7 @@ export function ShareButtons({ photos, to = 'ashish', onDone }) {
 export function DownloadButton({ photos, className = 'btn btn-ghost btn-sm', label = 'Download' }) {
   return (
     <button type="button" className={className} disabled={!photos.length} onClick={() => downloadPhotos(photos)}>
-      <Icon name="download" size={15} />{label}
+      <Icon name="download" size={className.includes('lb-act') ? 19 : 15} />{className.includes('lb-act') ? <span>{label}</span> : label}
     </button>
   );
 }
@@ -66,8 +66,8 @@ export function CopyButton({ photo, className = 'btn btn-ghost btn-sm' }) {
   };
   return (
     <button type="button" className={className} disabled={!photo} onClick={go} aria-live="polite">
-      <Icon name={state && state !== 'failed' ? 'check' : 'copy'} size={15} />
-      {state === 'image' ? 'Copied' : state === 'link' ? 'Link copied' : state === 'failed' ? 'Could not copy' : 'Copy'}
+      <Icon name={state && state !== 'failed' ? 'check' : 'copy'} size={className.includes('lb-act') ? 19 : 15} />
+      {(() => { const txt = state === 'image' ? 'Copied' : state === 'link' ? 'Link copied' : state === 'failed' ? 'Failed' : 'Copy'; return className.includes('lb-act') ? <span>{txt}</span> : txt; })()}
     </button>
   );
 }
