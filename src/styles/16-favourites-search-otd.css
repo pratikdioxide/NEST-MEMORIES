@@ -349,7 +349,7 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
   /* the two boxes in one row, then the Lobby box full width */
   .home-side { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .home-side .otd, .home-side .otd-bottom { height: clamp(104px, 18dvh, 150px); } /* the 2 small slideshows: taller */
-  .otd-title { top: 20px; font-size: 0.9rem; }
+  .otd-title { top: 20px; font-size: 0.6rem; }
   .otd-dots { top: 9px; }
   .home-side .lobbybox { order: 3; grid-column: 1 / -1; padding: 8px 14px; gap: 10px; }
   .lobbybox-fan { width: 70px; height: 46px; margin-right: 0; }
