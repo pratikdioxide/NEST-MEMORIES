@@ -48,3 +48,17 @@
 }
 .cf-grab { align-self: center; flex: none; width: 40px; height: 4px; margin: 4px 0 8px; border-radius: 999px; background: var(--line-strong); }
 @media (prefers-reduced-motion: reduce) { .cf-panel, .cf-scrim { animation: none !important; } }
+
+/* PC dropdown: a compact panel (the phone bottom sheet keeps its roomy size) */
+.cf-panel:not(.is-sheet) { width: min(264px, calc(100vw - 24px)); max-height: min(60vh, 420px); gap: 3px; padding: 8px; border-radius: 16px; }
+.cf-panel:not(.is-sheet) .cf-chip { gap: 7px; padding: 5px 8px 5px 7px; border-radius: 10px; font-size: 12.5px; }
+.cf-panel:not(.is-sheet) .cf-all { padding-left: 10px; }
+.cf-panel:not(.is-sheet) .cf-chip b { min-width: 22px; height: 18px; padding: 0 6px; font-size: 10.5px; }
+.cf-panel:not(.is-sheet) .cf-av { width: 22px; height: 22px; padding: 1.5px; }
+.cf-panel:not(.is-sheet) .cf-dot { width: 9px; height: 9px; }
+.cf-panel:not(.is-sheet) .cf-sec { margin-top: 2px; }
+.cf-panel:not(.is-sheet) .cf-grp { gap: 6px; margin: 2px 3px 5px; font-size: 9.5px; }
+.cf-panel:not(.is-sheet) .cf-grp em { min-width: 15px; height: 15px; font-size: 9.5px; }
+.cf-panel:not(.is-sheet) .cf-grid { gap: 5px; }
+.cf-panel:not(.is-sheet) .cf-foot { margin-top: 2px; }
+.cf-panel:not(.is-sheet) .cf-edit { width: 28px; height: 28px; }
