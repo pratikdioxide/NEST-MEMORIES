@@ -351,3 +351,4 @@ button.collage-cell:hover img { transform: scale(1.05); }
 .lobby-tile:hover .lobby-add, .lobby-add:focus-visible { opacity: 1; transform: scale(1); }
 .lobby-add:hover { background: var(--terra); color: #fff; }
 @media (hover: none) { .lobby-add { opacity: 1; transform: none; } }
+

@@ -152,7 +152,7 @@ function HomeContent() {
               </div>
               <div className="stage-chips">
                 <span className="chip chip-white"><Icon name="calendar" size={13} />{fmtRange(s.album.date, s.album.endDate)}</span>
-                <Link prefetch={false} href={`/albums/${s.album.id}`} className="chip chip-sun">Open event <Icon name="arrow" size={13} strokeWidth={2.4} /></Link>
+                <Link href={`/albums/${s.album.id}`} className="chip chip-sun">Open event <Icon name="arrow" size={13} strokeWidth={2.4} /></Link>
               </div>
               <div className="stage-ctrl">
                 <button type="button" className="ctrl" onClick={() => go(-1)} aria-label="Previous slide"><Icon name="left" size={18} strokeWidth={2.4} /></button>
@@ -225,7 +225,7 @@ function HomeContent() {
       <aside className="home-side">
         <OnThisDay />
 
-        <Link prefetch={false} href="/lobby" className="lobbybox card-a" aria-label="Open the lobby">
+        <Link href="/lobby" className="lobbybox card-a" aria-label="Open the lobby">
           <span className="lobbybox-fan" aria-hidden="true">
             {fan.map((p, i) => <span key={p.id} className={`fan f${i}`}><PhotoImg photo={p} badge="none" /></span>)}
             {fan.length === 0 && <Icon name="lobby" size={30} />}

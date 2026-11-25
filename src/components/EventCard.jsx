@@ -15,7 +15,6 @@ export default function EventCard({ album, photos = [], count = 0 }) {
   return (
     <>
       <Link
-        prefetch={false}
         href={`/albums/${album.id}`}
         className="ecard"
         onClick={(e) => {

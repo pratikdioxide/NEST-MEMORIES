@@ -74,7 +74,7 @@ export default function AlbumPage() {
         <NestIllustration className="empty-art" />
         <h1>We couldn’t find that album</h1>
         <p>It may have been removed from Events.</p>
-        <Link prefetch={false} href="/events" className="btn btn-primary">Go to events</Link>
+        <Link href="/events" className="btn btn-primary">Go to events</Link>
       </div>
     ) : <AlbumSkeleton />;
   }
@@ -90,7 +90,7 @@ export default function AlbumPage() {
   return (
     <div className="album">
       <div className="album-top">
-        <Link prefetch={false} href={isEvent ? '/events' : '/photos'} className="back"><Icon name="left" size={16} strokeWidth={2.4} />{isEvent ? 'Events' : 'All photos'}</Link>
+        <Link href={isEvent ? '/events' : '/photos'} className="back"><Icon name="left" size={16} strokeWidth={2.4} />{isEvent ? 'Events' : 'All photos'}</Link>
         <span className={`album-kind ${isEvent ? 'ev' : 'dy'}`}><Icon name={isEvent ? 'sparkle' : 'calendar'} size={13} />{isEvent ? 'Event' : 'Random day'}</span>
       </div>
 
@@ -177,8 +177,8 @@ export default function AlbumPage() {
       {editing && <EventEditModal album={album} count={photos.length} showKind onClose={() => setEditing(false)} onDeleted={() => router.push('/events')} />}
 
       <nav className="album-pager" aria-label="Neighbouring albums">
-        {newer ? <Link prefetch={false} href={`/albums/${newer.id}`} className="pager-link"><Icon name="left" size={17} strokeWidth={2.4} /><span><small>Newer</small>{newer.title}</span></Link> : <span />}
-        {older ? <Link prefetch={false} href={`/albums/${older.id}`} className="pager-link right"><span><small>Older</small>{older.title}</span><Icon name="right" size={17} strokeWidth={2.4} /></Link> : <span />}
+        {newer ? <Link href={`/albums/${newer.id}`} className="pager-link"><Icon name="left" size={17} strokeWidth={2.4} /><span><small>Newer</small>{newer.title}</span></Link> : <span />}
+        {older ? <Link href={`/albums/${older.id}`} className="pager-link right"><span><small>Older</small>{older.title}</span><Icon name="right" size={17} strokeWidth={2.4} /></Link> : <span />}
       </nav>
     </div>
   );

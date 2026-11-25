@@ -69,7 +69,7 @@ function Post({ album, side, index, authorFor, only, narrow }) {
         </span>
       </header>
 
-      <Link prefetch={false} href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>
+      <Link href={`/albums/${album.id}`} className="tl-title">{album.title}</Link>
       {album.description && <p className="tl-desc">{album.description}</p>}
 
       <div className="tl-media">
@@ -79,10 +79,10 @@ function Post({ album, side, index, authorFor, only, narrow }) {
       </div>
 
       <footer className="tl-actions">
-        <Link prefetch={false} href={`/albums/${album.id}#comments`} className="tl-pill" title={comments ? plural(comments, 'comment') : 'Add a comment'} aria-label={comments ? plural(comments, 'comment') : 'Add a comment'}><Icon name="chat" size={15} />{comments}</Link>
+        <Link href={`/albums/${album.id}#comments`} className="tl-pill" title={comments ? plural(comments, 'comment') : 'Add a comment'} aria-label={comments ? plural(comments, 'comment') : 'Add a comment'}><Icon name="chat" size={15} />{comments}</Link>
         {images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={15} />{images}</span>}
         {videos > 0 && <span className="tl-pill tl-count tl-vid" title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="video" size={16} />{videos}</span>}
-        <Link prefetch={false} href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
+        <Link href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
       </footer>
     </article>
   );
@@ -316,7 +316,7 @@ function TimelineContent() {
             />
           )}
           {circle && <button type="button" className="btn btn-ghost btn-sm" onClick={() => zipCircle(circle)} title={`Download everything in ${circle.name} as a zip`}><Icon name="zip" size={15} />Download circle</button>}
-          <Link prefetch={false} href="/events" className="btn btn-primary btn-sm">Events<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
+          <Link href="/events" className="btn btn-primary btn-sm">Events<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
         </div>
       </header>
 

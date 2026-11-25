@@ -80,7 +80,7 @@ function FavouritesContent() {
           </div>
         </div>
         <div className="row-wrap" style={{ gap: 8 }}>
-          <Link prefetch={false} href="/photos" className="btn btn-ghost btn-sm ap-sq"><Icon name="grid" size={15} />All photos</Link>
+          <Link href="/photos" className="btn btn-ghost btn-sm ap-sq"><Icon name="grid" size={15} />All photos</Link>
           <button type="button" className="btn btn-primary btn-sm ap-sq" disabled={!photos.length} onClick={zipAll}><Icon name="zip" size={15} />Download zip</button>
         </div>
       </header>
