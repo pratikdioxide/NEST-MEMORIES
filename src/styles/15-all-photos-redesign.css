@@ -143,3 +143,23 @@
 /* ---------- year rail: solid background ---------- */
 .ap-rail { background: #f0f0f0; }
 [data-theme='dark'] .ap-rail { background: #1a1a1a; }
+
+/* ---------- round 5: year and month headings no longer look alike ----------
+   YEAR  = big serif number, heavy rule underneath, plain muted meta text on the right (no chip)
+   MONTH = small bold label with an accent bar and a hairline (no chip, no big type)                    */
+.ap-year-banner { display: flex; align-items: flex-end; gap: 16px; margin: 0 0 6px; padding: 44px 0 12px; border-bottom: 2px solid var(--text); }
+.ap-year-banner h2 { margin: 0; font-size: clamp(2.8rem, 6vw, 4.4rem); line-height: 0.85; letter-spacing: -0.03em; }
+.ap-year-banner i { display: none; }
+.ap-year-banner .ap-year-n { margin-left: auto; padding: 0 0 4px; border-radius: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+
+.ap-month { padding: 22px 0 4px; }
+.ap-month-head { position: relative; display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 0 0 9px 14px; border-bottom: 1px solid var(--line); }
+.ap-month-head::before { content: ''; position: absolute; left: 0; top: 2px; width: 4px; height: 20px; border-radius: 2px; background: var(--text); }
+.ap-month-head h3 { margin: 0; font-family: inherit; font-size: 15px; font-weight: 800; letter-spacing: 0.02em; }
+.ap-month-head span { padding: 0; border-radius: 0; background: none; color: var(--muted); font-size: 13px; font-weight: 600; }
+.ap-month-head .ap-sel-btn { margin-left: auto; }
+
+@media (max-width: 700px) {
+  .ap-year-banner { padding-top: 32px; gap: 10px; }
+  .ap-year-banner .ap-year-n { font-size: 10.5px; letter-spacing: 0.06em; }
+}

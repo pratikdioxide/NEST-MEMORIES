@@ -163,8 +163,7 @@ function PhotosContent() {
           <section key={g.year} className="ap-year-section" id={`y${g.year}`}>
             <div className="ap-year-banner">
               <h2>{g.year}</h2>
-              <span className="ap-year-n">{plural(g.count, 'photo')}</span>
-              <i aria-hidden="true" />
+              <span className="ap-year-n">{plural(g.count, 'photo')} · {plural(g.months.length, 'month')}</span>
             </div>
             {g.months.map(({ month, list }) => (
               <div key={month} className="ap-month">
