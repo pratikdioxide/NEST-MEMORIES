@@ -174,7 +174,7 @@
   .home-main .stage { height: min(52vh, 380px); }
   .home-side { gap: 10px; }
   .home-side .otd { height: 170px; }
-  .otd-title { top: 20px; left: 12px; right: 12px; font-size: 0.9rem; }
+  .otd-title { top: 20px; left: 12px; right: 12px; font-size: 0.6rem; }
   .otd-count { display: none; }
 }
 

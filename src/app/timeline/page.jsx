@@ -141,11 +141,10 @@ function YearSection({ data, base = 0, narrow, authorFor, onlyFor }) {
   const svgRef = useRef(null);
   const pathRef = useRef(null);
 
-  /* PC: one winding line that passes through every card's dot, in time order (mobile keeps the plain dashed line). */
+  /* One winding line that passes through every card's dot, in time order (PC: big curves, phone: a gentle wiggle). */
   useEffect(() => {
     const sec = secRef.current, svg = svgRef.current, path = pathRef.current;
     if (!sec || !svg || !path) return undefined;
-    if (narrow) { path.setAttribute('d', ''); return undefined; }
     const draw = () => {
       const ctm = svg.getScreenCTM();
       if (!ctm) return;
@@ -155,11 +154,15 @@ function YearSection({ data, base = 0, narrow, authorFor, onlyFor }) {
       const [w, h] = to(box.right, box.bottom);
       const dots = [...sec.querySelectorAll('.tl-dot')].map((d) => { const r = d.getBoundingClientRect(); return to(r.left + r.width / 2, r.top + r.height / 2); }).sort((a, b) => a[1] - b[1]);
       if (!dots.length) { path.setAttribute('d', ''); return; }
-      const pts = [[w / 2, 70], ...dots, [w / 2, h - 6]];
+      const lx = narrow ? dots[0][0] : w / 2; // phone: the line runs through the dots' own column
+      const pts = [[lx, 70], ...dots, [lx, h - 6]];
       let d = `M${pts[0][0]} ${pts[0][1]}`;
       for (let i = 1; i < pts.length; i += 1) {
         const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], m = (y2 - y1) / 2;
-        d += ` C${x1} ${y1 + m} ${x2} ${y2 - m} ${x2} ${y2}`;
+        if (narrow) { // phone: a gentle S-wiggle between two dots, alternating sides, always passing through each dot
+          const a = (i % 2 ? 1 : -1) * Math.min(9, Math.abs(y2 - y1) / 6);
+          d += ` C${x1 + a} ${y1 + m} ${x2 - a} ${y2 - m} ${x2} ${y2}`;
+        } else d += ` C${x1} ${y1 + m} ${x2} ${y2 - m} ${x2} ${y2}`;
       }
       path.setAttribute('d', d);
     };
