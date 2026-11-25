@@ -245,7 +245,7 @@ function TimelineContent() {
   const session = useSession();
   const { get } = useProfiles();
   const [active, setActive] = useState(null);
-  const [narrow, setNarrow] = useState(false);
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches); // read at once, so a phone never paints the wide layout first
   const [circleId, setCircleId] = useState('all');
   const [dialog, setDialog] = useState(null); // events step: null | { circle? | draft?, back: 'manage' | 'look' | 'create', from }
   const [manage, setManage] = useState(false);
