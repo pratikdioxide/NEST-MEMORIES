@@ -25,7 +25,7 @@
 }
 /* the word is drawn twice on top of each other: the top copy shows only the part above the cut, the bottom copy only the part below it */
 .lg-layer { grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; gap: var(--lgap); transition: transform 1.7s cubic-bezier(.4, 0, .2, 1); }
-.lg-top { clip-path: inset(-20% -10% calc(100% - var(--cut)) -10%); }
+.lg-top { clip-path: inset(-20% -10% calc(100% - var(--cut) - 1px) -10%); } /* 1px overlap with the bottom half so no hairline shows at the cut before it opens */
 .lg-bot { clip-path: inset(var(--cut) -10% -20% -10%); }
 .lg-word.split .lg-top { transform: translateY(calc(var(--shift) * -1)); }
 .lg-word.split .lg-bot { transform: translateY(var(--shift)); }
