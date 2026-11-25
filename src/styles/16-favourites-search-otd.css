@@ -215,13 +215,6 @@
 .tl-card.show-star .fav-star.on-tl, .tl-card:focus-within .fav-star.on-tl, .fav-star.on-tl.on { opacity: 1; transform: scale(1); pointer-events: auto; }
 .tl-card .fav-star.on-tl:hover { transform: scale(1.1); }
 
-/* starred: white star on a yellow, slightly raised (3D) badge with a small glow; the card border stays normal */
-.fav-star.on-tl.on, [data-theme='dark'] .fav-star.on-tl.on {
-  color: #ffffff;
-  background: radial-gradient(circle at 32% 24%, #ffe786 0%, #f7bd22 46%, #dd8f00 100%);
-  box-shadow: inset 0 1.5px 1.5px rgba(255, 255, 255, 0.6), inset 0 -3px 4px rgba(150, 88, 0, 0.45), 0 3px 5px rgba(120, 72, 0, 0.35), 0 0 9px rgba(247, 189, 34, 0.5);
-}
-.fav-star.on-tl.on .icon { filter: drop-shadow(0 1px 1px rgba(130, 78, 0, 0.55)); }
 /* phone: the Event / Random tag only steps aside when the star is showing */
 .tl-sec.narrow .tl-kind { right: 12px; transition: right 0.2s var(--ease); }
 .tl-sec.narrow .tl-card.show-star .tl-kind, .tl-sec.narrow .tl-card.is-starred .tl-kind { right: 50px; }
@@ -299,3 +292,20 @@ html:not([data-theme='dark']) .tl-card {
   .dd-opt small { font-size: 11px; }
   .ap-toolbar .dd-opt .apc-ico { transform: scale(0.88); }
 }
+
+/* ---------- the "on" look, one for every page: white icon on a raised (3D) coloured badge with a small glow ----------
+   star = yellow (timeline, events, event cover, favourites...), heart = red (photo tiles, lobby, viewer). Text buttons keep their plain look. */
+:root .fav-star.on:not(.btn), [data-theme='dark'] .fav-star.on:not(.btn) {
+  color: #ffffff;
+  background: radial-gradient(circle at 32% 24%, #ffe786 0%, #f7bd22 46%, #dd8f00 100%);
+  box-shadow: inset 0 1.5px 1.5px rgba(255, 255, 255, 0.6), inset 0 -3px 4px rgba(150, 88, 0, 0.45), 0 3px 5px rgba(120, 72, 0, 0.35), 0 0 9px rgba(247, 189, 34, 0.5);
+  backdrop-filter: none;
+}
+:root .fav-heart.on:not(.btn), [data-theme='dark'] .fav-heart.on:not(.btn) {
+  color: #ffffff;
+  background: radial-gradient(circle at 32% 24%, #ff9aa9 0%, #f0445d 46%, #c2122e 100%);
+  box-shadow: inset 0 1.5px 1.5px rgba(255, 255, 255, 0.55), inset 0 -3px 4px rgba(120, 8, 28, 0.45), 0 3px 5px rgba(130, 10, 30, 0.35), 0 0 9px rgba(240, 68, 93, 0.5);
+  backdrop-filter: none;
+}
+.fav-star.on:not(.btn) .icon { filter: drop-shadow(0 1px 1px rgba(130, 78, 0, 0.55)); }
+.fav-heart.on:not(.btn) .icon { filter: drop-shadow(0 1px 1px rgba(110, 8, 26, 0.55)); }
