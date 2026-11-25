@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 
 /* A small, themed dropdown (replaces rows of pills). options: [{ value, label, hint? }] */
-export default function Dropdown({ value, onChange, options, label, icon, align = 'left' }) {
+export default function Dropdown({ value, onChange, options, label, icon, align = 'left', className = '' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -19,7 +19,7 @@ export default function Dropdown({ value, onChange, options, label, icon, align 
   const cur = options.find((o) => o.value === value) || options[0];
 
   return (
-    <div className="dd" ref={ref}>
+    <div className={`dd ${className}`} ref={ref}>
       <button type="button" className={`dd-btn ${open ? 'open' : ''}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)}>
         {cur?.leading ? cur.leading : icon && <Icon name={icon} size={16} />}
         <strong>{cur?.label}</strong>
@@ -32,7 +32,7 @@ export default function Dropdown({ value, onChange, options, label, icon, align 
               <button type="button" role="option" aria-selected={o.value === value} className={`dd-opt ${o.leading ? 'has-lead' : ''} ${o.value === value ? 'on' : ''}`}
                 onClick={() => { onChange(o.value); setOpen(false); }}>
                 {o.leading}
-                <span>{o.label}</span>
+                <span className="dd-lbl">{o.label}</span>
                 {o.hint != null && <small>{o.hint}</small>}
                 {o.value === value && <Icon name="check" size={15} strokeWidth={2.6} />}
               </button>

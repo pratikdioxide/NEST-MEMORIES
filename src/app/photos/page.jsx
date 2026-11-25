@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
 import PhotosSkeleton from '../../components/skeletons/PhotosSkeleton';
@@ -91,11 +91,21 @@ function PhotosContent() {
     }));
   }, [filtered]);
 
-  const circleCount = useMemo(() => {
-    const m = new Map();
-    for (const p of all) for (const id of photoCircles.get(p.id) || []) m.set(id, (m.get(id) || 0) + 1);
-    return m;
-  }, [all, photoCircles]);
+  const [activeYear, setActiveYear] = useState(null);
+  useEffect(() => {
+    const els = [...document.querySelectorAll('.ap-year-section')];
+    if (!els.length || typeof IntersectionObserver === 'undefined') return undefined;
+    const seen = new Map();
+    const io = new IntersectionObserver((entries) => {
+      for (const e of entries) seen.set(e.target.id, e.isIntersecting);
+      const top = els.find((el) => seen.get(el.id));
+      if (top) setActiveYear(Number(top.id.slice(1)));
+    }, { rootMargin: '-90px 0px -60% 0px' });
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [groups]);
+  const railYear = groups.some((g) => g.year === activeYear) ? activeYear : groups[0]?.year;
+  const jump = (e, y) => { e.preventDefault(); document.getElementById(`y${y}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setActiveYear(y); };
   const dirty = year !== 'all' || source !== 'all' || circleId !== 'all';
   const reset = () => { setYear('all'); setSource('all'); setCircleId('all'); };
   const videos = useMemo(() => filtered.filter((p) => p.kind === 'video').length, [filtered]);
@@ -114,7 +124,6 @@ function PhotosContent() {
         <div>
           <p className="eyebrow">The whole roll</p>
           <h1>All photos</h1>
-          <p>{plural(filtered.length, 'photo')}{year !== 'all' ? ` in ${year}` : ` across ${plural(years.length, 'year')}`}, newest first.</p>
           <div className="ap-stats" aria-label="Summary">
             <span><b>{filtered.length}</b> photos</span>
             {videos > 0 && <span><b>{videos}</b> videos</span>}
@@ -130,15 +139,16 @@ function PhotosContent() {
 
       <div className="ap-toolbar">
         <Dropdown
+          className="ap-dd-year"
           label="Year"
           icon="calendar"
           value={year}
           onChange={setYear}
           options={[{ value: 'all', label: 'All years', hint: all.length }, ...years.map((y) => ({ value: y, label: String(y), hint: all.filter((p) => yearOf(p.takenAt) === y).length }))]}
         />
-        <Dropdown label="Source" icon="layers" value={source} onChange={setSource} options={filters} />
-        <Dropdown label="Circle" icon="layers" value={circleId} onChange={setCircleId}
-          options={[{ value: 'all', label: 'All', hint: all.length, leading: <CircleDot all /> }, ...circles.map((c) => ({ value: c.id, label: c.name, hint: circleCount.get(c.id) || 0, leading: <CircleDot c={c} /> }))]} />
+        <Dropdown className="ap-dd-src" label="Source" icon="layers" value={source} onChange={setSource} options={filters} />
+        <Dropdown className="ap-dd-circ" label="Circle" icon="layers" value={circleId} onChange={setCircleId}
+          options={[{ value: 'all', label: 'All', leading: <CircleDot all /> }, ...circles.map((c) => ({ value: c.id, label: c.name, leading: <CircleDot c={c} /> }))]} />
         <button type="button" className={`btn btn-sm ap-select ${selecting ? 'is-on' : ''}`} onClick={() => (selecting ? stop() : setSelecting(true))}>
           <Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
         </button>
@@ -146,16 +156,13 @@ function PhotosContent() {
         <span className="ap-count">{plural(filtered.length, 'photo')}</span>
       </div>
 
-      {groups.length > 1 && (
-        <nav className="ap-rail" aria-label="Jump to year">
-          {groups.map((g) => <a key={g.year} href={`#y${g.year}`} title={`${g.year} · ${plural(g.count, 'photo')}`}>{g.year}</a>)}
-        </nav>
-      )}
 
       {groups.length === 0 ? (
         <div className="empty-page"><NestIllustration className="empty-art" /><h1>No photos here yet</h1><p>Try a different year or filter.</p></div>
       ) : (
-        groups.map((g) => (
+        <div className="ap-body">
+        <div className="ap-main">
+        {groups.map((g) => (
           <section key={g.year} className="ap-year-section" id={`y${g.year}`}>
             <div className="ap-year-banner">
               <h2>{g.year}</h2>
@@ -201,7 +208,14 @@ function PhotosContent() {
               </div>
             ))}
           </section>
-        ))
+        ))}
+        </div>
+        {groups.length > 1 && (
+          <nav className="ap-rail" aria-label="Jump to year">
+            {groups.map((g) => <a key={g.year} href={`#y${g.year}`} className={g.year === railYear ? 'on' : ''} aria-current={g.year === railYear ? 'true' : undefined} onClick={(e) => jump(e, g.year)} title={`${g.year} · ${plural(g.count, 'photo')}`}>{g.year}</a>)}
+          </nav>
+        )}
+        </div>
       )}
 
       {selecting && (

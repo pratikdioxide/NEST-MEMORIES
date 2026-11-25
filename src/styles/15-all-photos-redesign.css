@@ -9,9 +9,9 @@
 .ap-hero { align-items: flex-end; padding: 30px 0 20px; }
 .ap-hero h1 { margin: 2px 0 0; }
 .ap-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.ap-stats span { display: inline-flex; align-items: baseline; gap: 6px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.ap-stats span { display: inline-flex; align-items: baseline; gap: 6px; padding: 7px 12px; border-radius: 12px; background: var(--surface-2); color: var(--muted); font-size: 12.5px; font-weight: 600; }
 .ap-stats b { color: var(--text); font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
-[data-theme='dark'] .ap-stats span { background: rgba(255, 255, 255, 0.04); }
+[data-theme='dark'] .ap-stats span { background: rgba(255, 255, 255, 0.07); }
 
 /* header buttons: rounded rectangles, not pills */
 .ap-sq, .ap-toolbar .btn { border-radius: 12px; }
@@ -34,21 +34,23 @@
 .ap-clear:hover { color: var(--text); border-color: var(--text); background: var(--surface-2); }
 
 /* ---------- circle avatar (dropdown button + options) ---------- */
-.apc-ico { position: relative; box-sizing: border-box; display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 8px; background: var(--g, var(--c)); color: var(--on, #fff); font-size: 12px; font-weight: 800; line-height: 1; overflow: hidden; transition: border-radius 0.2s var(--ease), box-shadow 0.2s; }
+/* .dd-opt span { flex: 1 } used to stretch these into ovals, so they are pinned to a fixed square here. */
+.apc-ico, .dd-opt .apc-ico, .dd-opt .apc-ico span { flex: none; }
+.apc-ico { position: relative; box-sizing: border-box; display: grid; place-items: center; width: 28px; height: 28px; min-width: 28px; border-radius: 50%; background: var(--g, var(--c)); color: var(--on, #fff); font-size: 13px; font-weight: 800; line-height: 1; overflow: hidden; }
 .apc-ico.has-img { padding: 2px; } /* the circle's colour / gradient is the ring around its picture */
-.apc-ico img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 6px; transition: border-radius 0.2s var(--ease); }
-.apc-ico.all { background: var(--surface-3); color: var(--text); }
-.dd-opt.has-lead { gap: 10px; }
-.dd-opt.has-lead small { margin-left: auto; }
-.dd-opt.has-lead:hover .apc-ico, .dd-opt.has-lead.on .apc-ico, .dd-opt.has-lead:hover .apc-ico img, .dd-opt.has-lead.on .apc-ico img { border-radius: 50%; }
-.dd-opt.has-lead.on .apc-ico { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--c, var(--text)); overflow: visible; }
-.dd-opt.has-lead.on .apc-ico.all { box-shadow: none; background: var(--text); color: var(--bg); }
-.dd-btn .apc-ico { width: 22px; height: 22px; border-radius: 50%; margin-left: -4px; }
-.dd-btn .apc-ico img { border-radius: 50%; }
-[data-theme='dark'] .dd-opt.has-lead.on .apc-ico { box-shadow: 0 0 0 2px #0b0b0b, 0 0 0 3.5px var(--c, #fff); }
-[data-theme='dark'] .apc-ico.all { background: #232323; color: #f2f2f2; }
-[data-theme='dark'] .dd-opt.has-lead.on .apc-ico.all { background: #fff; color: #000; }
-.ap-toolbar .dd-menu { max-height: 360px; }
+.apc-ico img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.apc-ltr { font-size: 13px; font-weight: 800; }
+/* "All": black disc in light theme, white disc in dark theme */
+.apc-ico.all { background: #111111; color: #ffffff; }
+[data-theme='dark'] .apc-ico.all { background: #ffffff; color: #000000; }
+.dd-opt.has-lead { gap: 12px; padding: 8px 12px 8px 8px; }
+.dd-opt.has-lead .dd-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dd-opt.has-lead.on .dd-lbl { font-weight: 800; }
+.dd-opt.has-lead.on { background: var(--surface-2); }
+[data-theme='dark'] .dd-opt.has-lead:hover { background: rgba(255, 255, 255, 0.08); }
+[data-theme='dark'] .dd-opt.has-lead.on { background: rgba(255, 255, 255, 0.12); }
+.dd-btn .apc-ico { width: 22px; height: 22px; min-width: 22px; margin-left: -3px; font-size: 11px; }
+.ap-toolbar .dd-menu { max-height: 360px; min-width: 210px; }
 
 /* ---------- year / month / day headings ---------- */
 .ap-year-banner { align-items: center; gap: 14px; padding: 30px 0 10px; border-bottom: 0; margin-bottom: 0; }
@@ -74,19 +76,46 @@
 @media (hover: none) { .ap-cell-time { display: none; } }
 [data-theme='dark'] .ap-cell { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07) inset; }
 
-/* ---------- year jump rail (wide screens) ---------- */
-.ap-rail { display: none; }
-@media (min-width: 1280px) {
-  .ap-rail { position: fixed; z-index: 15; right: 14px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-sm); }
-  .ap-rail a { padding: 5px 9px; border-radius: 8px; color: var(--muted); font-size: 12px; font-weight: 700; text-align: center; text-decoration: none; transition: background-color 0.15s, color 0.15s; }
-  .ap-rail a:hover { background: var(--text); color: var(--bg); }
-  [data-theme='dark'] .ap-rail { background: #0b0b0b; }
-}
+/* ---------- year rail: sits beside the photos (not over them) and follows the year you are on ---------- */
+.ap-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: start; }
+.ap-rail { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 3px; padding: 6px; border-radius: 14px; background: var(--surface-2); }
+.ap-rail a { padding: 7px 12px; border-radius: 9px; color: var(--muted); font-size: 12.5px; font-weight: 700; text-align: center; text-decoration: none; transition: background-color 0.15s, color 0.15s; }
+.ap-rail a:hover { background: var(--surface-3); color: var(--text); }
+.ap-rail a.on { background: #111111; color: #ffffff; }
+[data-theme='dark'] .ap-rail { background: rgba(255, 255, 255, 0.07); }
+[data-theme='dark'] .ap-rail a:hover { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+[data-theme='dark'] .ap-rail a.on { background: #ffffff; color: #000000; }
+
+/* the year picker is for phones only (PC has the rail) */
+@media (min-width: 701px) { .ap-dd-year { display: none; } }
 
 @media (max-width: 700px) {
   .ap-hero { padding-top: 18px; }
-  .ap-stats span { padding: 6px 10px; }
+  .ap-stats { gap: 6px; flex-wrap: nowrap; }
+  .ap-stats span { padding: 6px 9px; font-size: 11.5px; white-space: nowrap; }
+  .ap-stats b { font-size: 13.5px; }
+  .ap-body { grid-template-columns: minmax(0, 1fr); }
+  .ap-rail { display: none; }
   .ap-month-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
-  .ap-toolbar { border-radius: 14px; }
   .ap-cell { border-radius: 10px; }
+
+  /* filters: four equal boxes in a 2 x 2 grid, same look as the "All years" box */
+  .ap-toolbar { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 2px 0 16px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  [data-theme='dark'] .ap-toolbar { background: none; }
+  .ap-toolbar .dd { min-width: 0; }
+  .ap-toolbar .dd-btn { width: 100%; min-height: 46px; padding: 8px 12px; justify-content: flex-start; border-radius: 12px; }
+  .ap-toolbar .dd-btn strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .ap-toolbar .dd-btn .dd-chev { margin-left: auto; flex: none; }
+  .ap-toolbar .ap-select { width: 100%; min-height: 46px; border-radius: 12px; }
+  .ap-toolbar .ap-dd-src .dd-menu, .ap-toolbar .ap-dd-year + .ap-dd-src .dd-menu { left: auto; right: 0; transform-origin: top right; }
+  .ap-toolbar .ap-dd-year .dd-menu, .ap-toolbar .ap-dd-circ .dd-menu { left: 0; right: auto; }
+  .ap-clear { grid-column: 1 / -1; justify-content: center; min-height: 40px; }
+  .ap-count { display: none; }
 }
+
+/* ---------- Events page: square-ish cards (the big curves are gone) ---------- */
+.ecard { border-radius: 10px; }
+.ecard-media { border-radius: 6px; }
+.ecard-date { border-radius: 6px; }
+.ecard-edit { border-radius: 8px; }
+@media (max-width: 520px) { .ecard { border-radius: 10px; } }
