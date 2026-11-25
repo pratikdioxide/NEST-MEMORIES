@@ -76,6 +76,66 @@ function planFlight(x0, y0, W, H, size, dir, word) {
   });
 }
 
+
+/* After the cut the bird slows right down and wanders around the page. It keeps going until sign-in (then it carries on over the site) or, if nobody signs in, fades away. */
+let stopRoam = null;
+function roam(layer, bird, flap, size, dir, from, v0) {
+  const st = { x: from.x, y: from.y, th: dir > 0 ? 0 : Math.PI, v: v0, tx: 0, ty: 0, nextPick: 0, rot: from.rot, flip: dir, dirT: dir, lf: 0 };
+  const born = performance.now();
+  let last = born, raf = 0, dead = false;
+  const feather = (x, y) => {
+    const f = document.createElement('span');
+    f.className = 'fly-feather';
+    const dx = (Math.random() - 0.5) * 70, dy = 50 + Math.random() * 80, r0 = Math.random() * 360;
+    f.style.cssText = `left:${x}px;top:${y}px`;
+    layer.appendChild(f);
+    f.animate(
+      [{ transform: `translate(-50%,-50%) rotate(${r0}deg) scale(${0.7 + Math.random() * 0.6})`, opacity: 0.6 },
+       { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) rotate(${r0 + (Math.random() - 0.5) * 220}deg) scale(0.8)`, opacity: 0 }],
+      { duration: 1500 + Math.random() * 700, easing: 'cubic-bezier(.3,.6,.4,1)' }
+    ).onfinish = () => f.remove();
+  };
+  const pick = (now) => {
+    const W = window.innerWidth, H = window.innerHeight;
+    st.tx = 70 + Math.random() * Math.max(10, W - 140);
+    st.ty = 70 + Math.random() * Math.max(10, H - 140);
+    st.nextPick = now + 4000 + Math.random() * 5000;
+  };
+  // first target: back into the screen, away from the edge it just reached
+  st.tx = window.innerWidth * (dir > 0 ? 0.55 : 0.45); st.ty = window.innerHeight * 0.35; st.nextPick = born + 3500;
+  const stop = (fade) => {
+    if (dead) return; dead = true; cancelAnimationFrame(raf); stopRoam = null;
+    if (fade) bird.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1200, fill: 'forwards' }).onfinish = () => bird.remove(); else bird.remove();
+  };
+  stopRoam = stop;
+  const tick = (now) => {
+    if (dead) return;
+    raf = requestAnimationFrame(tick);
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const want = Math.atan2(st.ty - st.y, st.tx - st.x);
+    let d = want - st.th;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    const m = (now - born < 1800 ? 3.2 : 2.2) * dt;
+    st.th += Math.max(-m, Math.min(m, d));
+    if (Math.hypot(st.tx - st.x, st.ty - st.y) < 90 || now > st.nextPick) pick(now);
+    st.v = lerp(st.v, 120 + Math.sin(now / 1400) * 12, Math.min(1, dt * 3.2)); // brake hard after the pass, then cruise slowly
+    st.x += Math.cos(st.th) * st.v * dt; st.y += Math.sin(st.th) * st.v * dt;
+    const vx = Math.cos(st.th), vy = Math.sin(st.th);
+    if (Math.abs(vx) > 0.2) st.dirT = vx >= 0 ? 1 : -1;
+    st.flip += Math.max(-dt * 7, Math.min(dt * 7, st.dirT - st.flip));
+    let deg = (Math.atan2(vy, st.dirT * vx) * 180) / Math.PI - NATIVE_HEADING;
+    while (deg - st.rot > 180) deg -= 360;
+    while (deg - st.rot < -180) deg += 360;
+    st.rot += (deg - st.rot) * Math.min(1, dt * 8);
+    const sc = lerp(0.93, 0.7, Math.min(1, (now - born) / 1500));
+    bird.style.transform = `translate(${st.x - size / 2}px, ${st.y - size / 2 + Math.sin(now / 350) * 3}px) scale(${st.flip}, 1) rotate(${st.rot}deg) scale(${sc})`;
+    if (now - st.lf > 650) { st.lf = now; feather(st.x, st.y); }
+    if (now - born > 60000) stop(true); // nobody signed in: it drifts away
+  };
+  raf = requestAnimationFrame(tick);
+}
+
 function fly(layer, origin, dir, word) {
   const W = window.innerWidth;
   const H = window.innerHeight;
@@ -101,27 +161,40 @@ function fly(layer, origin, dir, word) {
   bird.appendChild(flap);
   layer.appendChild(bird);
 
+  // Phase 1 (hop out + the fast pass over the word) is a timed animation. Phase 2 (after the cut) is a slow, free roam that keeps going until sign-in.
+  const DP = DUR * SEG.B;
+  const passPts = pts.filter((p) => p.t <= SEG.B);
+  const last = passPts[passPts.length - 1];
+  const passSpeed = (Math.abs(word.right - word.left) / ((DUR * (SEG.B - SEG.A)) / 1000)) * 0.9;
   bird.animate(
-    pts.map((p) => ({ offset: p.t, opacity: p.opacity, transform: `translate(${p.x - size / 2}px, ${p.y - size / 2}px) scale(${dir}, 1) rotate(${p.rot}deg) scale(${p.scale})` })),
-    { duration: DUR, easing: 'linear', fill: 'forwards' }
-  ).onfinish = () => bird.remove();
+    passPts.map((p) => ({ offset: p.t / SEG.B, opacity: p.opacity, transform: `translate(${p.x - size / 2}px, ${p.y - size / 2}px) scale(${dir}, 1) rotate(${p.rot}deg) scale(${p.scale})` })),
+    { duration: DP, easing: 'linear', fill: 'forwards' }
+  ).onfinish = () => {
+    bird.getAnimations().forEach((an) => an.cancel());
+    roam(layer, bird, flap, size, dir, last, passSpeed);
+  };
 
   // wing beat: fast flapping while taking off and looping, easing into a glide
   const fk = [];
   let phase = 0;
-  const M = 220;
+  const M = 160;
   for (let i = 0; i <= M; i++) {
-    const t = i / M;
-    const hz = t < 0.45 ? lerp(8, 6, t / 0.45) : lerp(6, 1.4, Math.min(1, (t - 0.45) / 0.4));
-    phase += (hz * (DUR / 1000) * Math.PI * 2) / M;
-    const depth = t < 0.6 ? 0.5 : lerp(0.5, 0.12, Math.min(1, (t - 0.6) / 0.3));
-    const s = 1 - depth * Math.abs(Math.sin(phase));
-    fk.push({ offset: t, transform: `rotate(45deg) scaleX(${s.toFixed(3)}) rotate(-45deg) translateY(${(Math.sin(phase) * -2).toFixed(2)}%)` });
+    const t = (i / M) * SEG.B;
+    const hz = t < 0.3 ? lerp(8, 6, t / 0.3) : 6;
+    phase += (hz * (DP / 1000) * Math.PI * 2) / M;
+    const s = 1 - 0.5 * Math.abs(Math.sin(phase));
+    fk.push({ offset: i / M, transform: `rotate(45deg) scaleX(${s.toFixed(3)}) rotate(-45deg) translateY(${(Math.sin(phase) * -2).toFixed(2)}%)` });
   }
-  flap.animate(fk, { duration: DUR, easing: 'linear', fill: 'forwards' });
+  flap.animate(fk, { duration: DP, easing: 'linear', fill: 'forwards' }).onfinish = () => {
+    flap.getAnimations().forEach((an) => an.cancel());
+    flap.animate(
+      [{ transform: 'rotate(45deg) scaleX(1) rotate(-45deg)' }, { transform: 'rotate(45deg) scaleX(0.55) rotate(-45deg) translateY(-2%)' }],
+      { duration: 320, direction: 'alternate', iterations: Infinity, easing: 'ease-in-out' }
+    );
+  };
 
   // a few feathers drift off along the way
-  for (let k = 0; k < 12; k++) {
+  for (let k = 0; k < 8; k++) {
     const t = 0.06 + k * 0.05;
     const pt = pts[Math.min(pts.length - 1, Math.round(t * (pts.length - 1)))];
     setTimeout(() => {
@@ -139,7 +212,7 @@ function fly(layer, origin, dir, word) {
       ).onfinish = () => f.remove();
     }, t * DUR);
   }
-  return DUR;
+  return DP;
 }
 
 export default function LoginPage() {
@@ -162,8 +235,9 @@ export default function LoginPage() {
   const letterEls2 = useRef([]);  // bottom half of each letter
   const clicks = useRef({ letter: '', n: 0, t: 0 });
   const timers = useRef([]);
+  const flew = useRef(false);  // the bird is out: it follows the person onto the site after sign-in
   const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.current.push(id); };
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(() => () => { timers.current.forEach(clearTimeout); if (stopRoam) stopRoam(false); }, []);
 
   const tap = (i) => {
     const letter = WORD[i];
@@ -193,11 +267,13 @@ export default function LoginPage() {
     if (reduced || !layer.current || !el) { setSplit(true); setPanel(true); setAway(-1); return; }
     const dir = DIR[letter] || 1;
     const word = wordRef.current.getBoundingClientRect();
+    flew.current = true;
     const dur = fly(layer.current, el.getBoundingClientRect(), dir, word);
     const pass1 = dur * SEG.B;
     later(() => setSplit(true), pass1);               // the bird has crossed the whole word: top and bottom halves part
     later(() => setPanel(true), pass1 + 1300);        // then the password field
     later(() => setAway(-1), Math.min(dur, 2600));
+    // (the bird stays out, slowly roaming the page)
   };
 
   const reset = () => {
@@ -226,6 +302,7 @@ export default function LoginPage() {
       const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, password }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error || 'Could not sign in. Try again.'); setShake((s) => s + 1); setBusy(false); return; }
+      try { if (flew.current) sessionStorage.setItem('nest-bird-intro', '1'); } catch (e2) { /* private mode */ }
       const next = new URLSearchParams(window.location.search).get('next');
       window.location.assign(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
     } catch (err) {

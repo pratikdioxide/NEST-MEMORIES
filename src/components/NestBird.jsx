@@ -6,6 +6,8 @@ import { useEffect, useRef } from 'react';
 const S = 64;               // bird size while flying (px)
 const NATIVE = -28;         // /nest-icon.svg faces up-right (degrees, CSS y-down)
 const KEY = 'nest-bird';
+const INTRO = 'nest-bird-intro'; // set by the login page: the bird follows you in, roams for a while, then is gone
+const STAY = 25000;
 const lerp = (a, b, t) => a + (b - a) * t;
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -67,7 +69,7 @@ export default function NestBird() {
     let raf = 0, bird = null, last = 0;
     const timers = [];
     const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.push(id); };
-    const s = { mode: 'idle', x: 0, y: 0, th: 0, v: 0, tx: 0, ty: 0, born: 0, from: 1, takeoff: false, scale: 1, lf: 0, nextPick: 0, nextLoop: 0, loopLeft: 0, loopDir: -1, dirT: 1, flip: 1, rot: null };
+    const s = { mode: 'idle', x: 0, y: 0, th: 0, v: 0, tx: 0, ty: 0, born: 0, from: 1, takeoff: false, scale: 1, lf: 0, nextPick: 0, nextLoop: 0, until: 0, loopLeft: 0, loopDir: -1, dirT: 1, flip: 1, rot: null };
     const mark = (v) => { if (v) document.documentElement.dataset.bird = 'out'; else delete document.documentElement.dataset.bird; };
     const store = (v) => { try { if (v) sessionStorage.setItem(KEY, '1'); else sessionStorage.removeItem(KEY); } catch (e) { /* private mode */ } };
 
@@ -145,13 +147,22 @@ export default function NestBird() {
       while (deg - s.rot > 180) deg -= 360;
       while (deg - s.rot < -180) deg += 360;
       s.rot += (deg - s.rot) * Math.min(1, dt * 12);
+      if (s.until && now > s.until) { lose(); return; }
       s.scale = s.takeoff ? lerp(s.from, 1, easeOut(Math.min(1, (now - s.born) / 900))) : 1;
       const bob = Math.sin(now / 350) * 3;
       bird.style.transform = `translate(${s.x - S / 2}px, ${s.y - S / 2 + bob}px) scale(${s.flip}, 1) rotate(${s.rot}deg) scale(${s.scale})`;
       if (now - s.lf > 650) { s.lf = now; feather(s.x, s.y); }
     };
 
-    const start = (cx, cy, logoPx, takeoff) => {
+    const lose = () => { // the bird has had its fun: it fades out and is gone (the logo comes back)
+      cancelAnimationFrame(raf);
+      s.mode = 'gone';
+      const b = bird;
+      mark(false); store(false);
+      b.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1400, fill: 'forwards' }).onfinish = () => { b.remove(); if (bird === b) bird = null; s.mode = 'idle'; };
+    };
+
+    const start = (cx, cy, logoPx, takeoff, limited) => {
       bird = makeBird();
       const now = performance.now();
       s.mode = 'roam'; s.x = cx; s.y = cy; s.v = 70; s.born = now; s.takeoff = takeoff; s.from = Math.max(0.3, logoPx / S);
@@ -159,7 +170,8 @@ export default function NestBird() {
       s.lf = now; s.nextLoop = now + 5000; s.loopLeft = 0; s.rot = null; s.dirT = Math.cos(s.th) >= 0 ? 1 : -1; s.flip = s.dirT;
       pick(now);
       last = now;
-      mark(true); store(true);
+      s.until = limited ? now + STAY : 0;
+      mark(true); if (!limited) store(true);
       if (takeoff) { ring(cx, cy, logoPx * 1.6); for (let k = 0; k < 6; k++) later(() => feather(cx, cy), k * 90); }
       raf = requestAnimationFrame(tick);
     };
@@ -204,7 +216,12 @@ export default function NestBird() {
     // the bird was out before a reload: it flies back in from the screen edge
     let wasOut = false;
     try { wasOut = sessionStorage.getItem(KEY) === '1'; } catch (e) { /* ignore */ }
-    if (wasOut && !reduced()) start(-40, 80 + Math.random() * Math.max(10, window.innerHeight - 160), 36, false);
+    let intro = false;
+    try { intro = sessionStorage.getItem(INTRO) === '1'; sessionStorage.removeItem(INTRO); } catch (e) { /* ignore */ }
+    if (!reduced()) {
+      if (intro) start(-40, 80 + Math.random() * Math.max(10, window.innerHeight - 160), 36, false, true);
+      else if (wasOut) start(-40, 80 + Math.random() * Math.max(10, window.innerHeight - 160), 36, false);
+    }
 
     return () => {
       window.removeEventListener('nest-bird:out', onOut);
