@@ -9,9 +9,8 @@ import { isAdmin, USER_LIST } from '../../core/users';
 import { initialOf, resizeImage, useProfiles } from '../../core/profiles';
 import { useUI } from '../../core/ui';
 import { useLibrary } from '../../core/store';
-import { notify } from '../../core/toast';
 
-/* Name, email and photo. Everyone edits their own; the admin can also edit Ashish. Saved in the database. */
+/* Name and photo. Everyone edits their own; the admin can also edit Ashish. Saved in the database. */
 function AccountCard() {
   const me = useSession();
   const { get, update } = useProfiles();
@@ -30,9 +29,8 @@ function AccountCard() {
     return () => clearTimeout(t);
   }, [saved]);
 
-  const emailOk = !draft.email || /^\S+@\S+\.\S+$/.test(draft.email.trim());
-  const valid = draft.name.trim().length > 0 && emailOk;
-  const dirty = draft.name.trim() !== target.name || draft.email.trim() !== (target.email || '') || draft.image !== (target.image || '');
+  const valid = draft.name.trim().length > 0;
+  const dirty = draft.name.trim() !== target.name || draft.image !== (target.image || '');
   const editingOther = targetId !== me.id;
 
   const pickPhoto = async (e) => {
@@ -50,7 +48,7 @@ function AccountCard() {
   const save = (e) => {
     e.preventDefault();
     if (!valid || !dirty) return;
-    update(targetId, { name: draft.name.trim(), email: draft.email.trim(), image: draft.image });
+    update(targetId, { name: draft.name.trim(), email: target.email || '', image: draft.image });
     setSaved(true);
   };
 
@@ -78,8 +76,6 @@ function AccountCard() {
           <div className="m-profile-fields m-profile-fields2">
             <label className="lbl"><span className="row-wrap" style={{ gap: 5 }}><Icon name="user" size={13} />Name</span>
               <input className="field" value={draft.name} maxLength={30} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Name" autoComplete="off" /></label>
-            <label className="lbl"><span className="row-wrap" style={{ gap: 5 }}><Icon name="mail" size={13} />Email</span>
-              <input className="field" type="email" value={draft.email} onChange={(e) => setDraft({ ...draft, email: e.target.value })} placeholder="name@example.com" autoComplete="off" /></label>
           </div>
 
           <div className="lbl" style={{ marginTop: 14 }}>
@@ -95,102 +91,9 @@ function AccountCard() {
           <div className="m-profile-actions">
             <button type="submit" className="btn btn-primary btn-sm" disabled={!valid || !dirty}>Save profile</button>
             {saved && <span className="m-profile-saved"><Icon name="check" size={14} strokeWidth={2.6} /> Saved</span>}
-            {!emailOk && <span className="hint" style={{ margin: 0 }}>That email doesn’t look right yet.</span>}
             <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={signOut}><Icon name="logout" size={16} />Sign out</button>
           </div>
           <p className="hint" style={{ marginTop: 10 }}>Saved to your nest, so it shows on every device.</p>
-        </div>
-      </form>
-    </section>
-  );
-}
-
-/* Change a password. Everyone changes their own (current password needed); the admin can also set Ashish's. */
-function PasswordCard() {
-  const me = useSession();
-  const { get } = useProfiles();
-  const admin = isAdmin(me);
-  const [targetId, setTargetId] = useState(me.id);
-  const [enabled, setEnabled] = useState(null); // null = still checking
-  const [f, setF] = useState({ current: '', next: '', again: '' });
-  const [show, setShow] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState(null); // { ok, text }
-  const own = targetId === me.id;
-  const target = get(targetId);
-
-  useEffect(() => {
-    let live = true;
-    fetch('/api/password').then((r) => r.json()).then((d) => { if (live) setEnabled(Boolean(d.enabled)); }).catch(() => { if (live) setEnabled(false); });
-    return () => { live = false; };
-  }, []);
-  useEffect(() => { setF({ current: '', next: '', again: '' }); setMsg(null); }, [targetId]);
-  useEffect(() => {
-    if (msg) notify({ key: 'password', type: msg.ok ? 'success' : 'error', title: msg.ok ? 'Password updated' : 'Couldn’t update password', text: msg.text });
-  }, [msg]);
-
-  const tooShort = f.next.length > 0 && f.next.length < 8;
-  const mismatch = f.again.length > 0 && f.next !== f.again;
-  const ready = enabled && f.next.length >= 8 && f.next === f.again && (!own || f.current.length > 0) && !busy;
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!ready) return;
-    setBusy(true);
-    setMsg(null);
-    try {
-      const res = await fetch('/api/password', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ userId: targetId, currentPassword: own ? f.current : undefined, newPassword: f.next }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setF({ current: '', next: '', again: '' });
-        setMsg({ ok: true, text: own ? 'Password updated. Use it next time you sign in.' : `${target.name}’s password was updated. They use it next time they sign in.` });
-      } else {
-        setMsg({ ok: false, text: data.error || 'Could not update the password.' });
-      }
-    } catch (err) {
-      setMsg({ ok: false, text: 'No connection. Try again.' });
-    }
-    setBusy(false);
-  };
-
-  const field = (key, label, auto) => (
-    <label className="lbl"><span className="row-wrap" style={{ gap: 5 }}><Icon name="lock" size={13} />{label}</span>
-      <input className="field" type={show ? 'text' : 'password'} value={f[key]} onChange={(e) => setF({ ...f, [key]: e.target.value })} autoComplete={auto} /></label>
-  );
-
-  return (
-    <section className="card-a m-pw">
-      <div className="m-account2-top">
-        <div>
-          <h2>Password</h2>
-          <p className="card-sub" style={{ marginBottom: 0 }}>{own ? 'Change the password you sign in with.' : `Set a new password for ${target.name}. You don’t need their current one.`}</p>
-        </div>
-        {admin && (
-          <div className="seg" role="group" aria-label="Whose password">
-            {USER_LIST.map((u) => (
-              <button key={u.id} type="button" className={targetId === u.id ? 'on' : ''} aria-pressed={targetId === u.id} onClick={() => setTargetId(u.id)}>
-                <UserCircle user={u.id} size="xs" />{get(u.id).name}{u.id === me.id ? ' (you)' : ''}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <form onSubmit={submit}>
-        <div className={`m-pw-fields ${own ? 'own' : ''}`}>
-          {own && field('current', 'Current password', 'current-password')}
-          {field('next', 'New password', 'new-password')}
-          {field('again', 'Repeat new password', 'new-password')}
-        </div>
-        <div className="m-profile-actions">
-          <button type="submit" className="btn btn-primary btn-sm" disabled={!ready}>{busy ? 'Saving…' : 'Update password'}</button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShow((v) => !v)} aria-pressed={show}><Icon name={show ? 'eyeoff' : 'eye'} size={15} />{show ? 'Hide' : 'Show'}</button>
-          {tooShort && <span className="hint" style={{ margin: 0 }}>Use at least 8 characters.</span>}
-          {mismatch && <span className="hint" style={{ margin: 0 }}>The two new passwords don’t match.</span>}
         </div>
       </form>
     </section>
@@ -213,14 +116,13 @@ function SettingsContent() {
         <div>
           <p className="eyebrow">Your nest</p>
           <h1>Settings</h1>
-          <p>Your profile, your password and the theme.</p>
+          <p>Your profile and the theme.</p>
         </div>
         <button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload({})}><Icon name="plus" size={16} strokeWidth={2.3} />Add photos</button>
       </header>
 
       <div className="manage-grid">
         <AccountCard />
-        <PasswordCard />
 
         <section className="card-a m-appearance">
           <h2>Appearance</h2>
