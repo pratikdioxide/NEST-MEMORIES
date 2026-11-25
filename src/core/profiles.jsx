@@ -17,18 +17,20 @@ function build(over) {
 }
 
 const fallback = build(null);
-const Ctx = createContext({ get: (id) => fallback[id] || null, update() {} });
+const Ctx = createContext({ get: (id) => fallback[id] || null, update() {}, loaded: true });
 export const useProfiles = () => useContext(Ctx);
 
 export function ProfilesProvider({ children }) {
   const [over, setOver] = useState({});
+  const [loaded, setLoaded] = useState(false); // false until the saved names / photos arrive: avatars and names show as skeletons meanwhile
 
   useEffect(() => {
     let live = true;
     fetch('/api/profile', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : {}))
       .then((d) => { if (live && d && typeof d === 'object') setOver(d); })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (live) setLoaded(true); });
     return () => { live = false; };
   }, []);
 
@@ -42,7 +44,7 @@ export function ProfilesProvider({ children }) {
       return { ...o, [id]: next };
     });
   }, []);
-  const value = useMemo(() => ({ get, update }), [get, update]);
+  const value = useMemo(() => ({ get, update, loaded }), [get, update, loaded]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

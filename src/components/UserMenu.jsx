@@ -6,12 +6,14 @@ import Icon from './Icon';
 import UserCircle from './UserCircle';
 import { useLibrary } from '../core/store';
 import { useSession, signOut } from '../core/session';
+import { useProfiles } from '../core/profiles';
 import { useTheme } from '../core/theme';
 
 /* Mobile top-right menu: Lobby, Settings, theme and sign out live here. */
 export default function UserMenu() {
   const user = useSession();
   const { lobby } = useLibrary();
+  const { loaded } = useProfiles();
   const { theme, toggle } = useTheme();
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -40,7 +42,7 @@ export default function UserMenu() {
         <div className="umenu-pop" role="menu" aria-label="Account">
           <div className="umenu-head">
             <UserCircle user={user} size="lg" />
-            <span><strong>{user.name}</strong><small>{user.role === 'admin' ? 'Admin' : 'Member'}</small></span>
+            <span><strong>{loaded ? user.name : <span className="sk-bar sk-uname" aria-hidden="true" />}</strong><small>{user.role === 'admin' ? 'Admin' : 'Member'}</small></span>
           </div>
           <Link href="/lobby" role="menuitem" className={`umenu-item ${path.startsWith('/lobby') ? 'on' : ''}`}>
             <Icon name="lobby" size={19} /><span>Lobby</span>{lobby.length > 0 && <b>{lobby.length}</b>}

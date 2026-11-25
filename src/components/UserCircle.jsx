@@ -7,9 +7,10 @@ import { ownerOf } from '../core/users';
 const face = (u) => (u.image ? <img src={u.image} alt="" draggable={false} /> : u.initial);
 
 export default function UserCircle({ user, size = 'md', className = '' }) {
-  const { get } = useProfiles();
+  const { get, loaded } = useProfiles();
   const u = get(typeof user === 'string' ? user : user?.id);
   if (!u) return null;
+  if (!loaded) return <span className={`ucircle sk sk-user ${size} ${className}`} aria-hidden="true" />; // saved name / photo not here yet
   return <span className={`ucircle u-${u.id} ${u.image ? 'has-image' : ''} ${size} ${className}`} role="img" aria-label={u.name} title={u.name}>{face(u)}</span>;
 }
 

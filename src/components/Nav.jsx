@@ -6,6 +6,7 @@ import UserCircle from './UserCircle';
 import UserMenu from './UserMenu';
 import { useLibrary } from '../core/store';
 import { useSession, signOut } from '../core/session';
+import { useProfiles } from '../core/profiles';
 import { useTheme } from '../core/theme';
 import { useUI } from '../core/ui';
 import NestBird, { releaseBird, callBirdHome } from './NestBird';
@@ -30,6 +31,7 @@ export default function Nav() {
   const { openUpload } = useUI();
   const { lobby } = useLibrary();
   const user = useSession();
+  const { loaded } = useProfiles();
   const isActive = (href) => (href === '/' ? path === '/' : path.startsWith(href));
   const eventsActive = isActive('/events') || path.startsWith('/albums');
 
@@ -46,7 +48,7 @@ export default function Nav() {
           <div className="sb-userrow">
             <Link href="/settings" className="sb-me" title="Account settings">
               <UserCircle user={user} size="sm" />
-              <span className="sb-name">{user.name}</span>
+              <span className="sb-name">{loaded ? user.name : <span className="sk-bar sk-uname" aria-hidden="true" />}</span>
             </Link>
             <button type="button" className="sb-out" onClick={() => { try { sessionStorage.removeItem('nest-bird'); } catch (e) { /* ignore */ } signOut(); }} aria-label="Sign out" title="Sign out"><Icon name="logout" size={20} strokeWidth={1.9} /></button>
           </div>
