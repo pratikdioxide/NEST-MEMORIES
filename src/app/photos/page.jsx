@@ -179,7 +179,7 @@ function PhotosContent() {
                       {selecting && dayList.some(editable) && <button type="button" className="btn btn-quiet btn-sm ap-sel-btn" onClick={() => toggleGroup(dayList)}>{allOn(dayList) ? 'Clear day' : 'Select day'}</button>}
                     </div>
                     {chunk(dayList, 60).map((part, ci) => (
-                    <Windowed key={ci} estimate={Math.ceil(part.length / 7) * 120}>
+                    <Windowed key={ci} estimate={Math.ceil(part.length / 9) * 110}>
                     <div className="ap-month-grid">
                       {part.map((p) => {
                         const i = indexOf.get(p.id);
