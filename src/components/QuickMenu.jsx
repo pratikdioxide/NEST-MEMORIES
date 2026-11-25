@@ -69,7 +69,13 @@ export function useQuickMenu() {
       setTimeout(() => { fired.current = false; }, 400);
     },
     onTouchCancel: cancel,
-    onContextMenu: (e) => { if (!disabled) e.preventDefault(); }, // no browser "save image" sheet on a hold
+    onContextMenu: (e) => { // right-click on a PC opens the same menu as a hold on a phone
+      if (disabled) return;
+      e.preventDefault();
+      if (fired.current) return; // a phone hold already opened it
+      cancel();
+      setMenu({ photo, rect: e.currentTarget.getBoundingClientRect(), x: e.clientX, y: e.clientY, hot: null });
+    },
     onClickCapture: (e) => { if (fired.current) { e.preventDefault(); e.stopPropagation(); fired.current = false; } }, // the lift of the finger must not open the photo
   }), []);
   useEffect(() => cancel, []);
@@ -142,12 +148,15 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit }) 
       setTimeout(() => document.removeEventListener('click', swallow, true), 450);
     };
     const gone = () => onClose();
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('touchstart', onDown, true);
     document.addEventListener('mousedown', onDown, true);
+    window.addEventListener('keydown', onKey);
     window.addEventListener('resize', gone);
     return () => {
       document.removeEventListener('touchstart', onDown, true);
       document.removeEventListener('mousedown', onDown, true);
+      window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', gone);
     };
   }, [onClose]);
@@ -156,7 +165,7 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit }) 
   const r = menu.rect;
   const hot = items.find((it) => it.key === menu.hot);
   return (
-    <div ref={ref} className="qm-layer" role="menu" aria-label="Photo actions">
+    <div ref={ref} className="qm-layer" role="menu" aria-label="Photo actions" onContextMenu={(e) => e.preventDefault()}>
       <div className="qm-dim" />
       <div className="qm-photo" style={{ left: r.left, top: r.top, width: r.width, height: r.height }}>
         <PhotoImg photo={p} badge="none" />

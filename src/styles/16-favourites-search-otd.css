@@ -259,8 +259,8 @@ html:not([data-theme='dark']) .tl-card {
 /* ---------- phone: hold a photo -> icon-only quick menu ---------- */
 @media (hover: none) {
   .tile, .ap-cell, .lobby-hit, .tile img, .ap-cell img, .lobby-hit img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-  .tile.is-held, .ap-cell.is-held, .lobby-hit.is-held { opacity: 0; }
 }
+.tile.is-held, .ap-cell.is-held, .lobby-hit.is-held { opacity: 0; }
 /* Pinterest-style hold menu: dimmed screen, the photo lifted, round buttons fanned around the finger */
 html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscroll-behavior: none; }
 .qm-layer { position: fixed; inset: 0; z-index: 400; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
