@@ -114,3 +114,44 @@
 .sk-tl .cpc-edit.sk { border-color: transparent; background: var(--surface-3); }
 .sk-tl .cpc-new.sk { height: 38px; border-style: solid; border-color: transparent; background: var(--surface-3); }
 .sk-tl .cpc-body { min-height: 0; }
+
+/* ---------- all photos ---------- */
+.sk-photos .sk-ap-sub { width: min(250px, 70vw); height: 14px; margin-top: 10px; }
+.sk-photos .sk-ap-dd { width: 124px; height: 40px; }
+.sk-photos .sk-ap-sel { width: 88px; height: 36px; }
+.sk-photos .sk-ap-count { width: 64px; height: 12px; }
+.sk-photos .sk-ap-y { width: 110px; height: 32px; border-radius: 10px; align-self: center; }
+.sk-photos .sk-ap-m { width: 96px; height: 15px; }
+.sk-photos .sk-ap-d { width: 120px; height: 13px; }
+.sk-photos .sk-ap-n { width: 34px; height: 11px; }
+.sk-photos .ap-cell { cursor: default; pointer-events: none; }
+.sk-photos .ap-day-head { display: flex; align-items: center; gap: 10px; margin: 6px 0 8px; }
+
+/* ---------- lobby ---------- */
+.sk-lobby .sk-lb-l1 { width: min(480px, 92%); height: 14px; margin-top: 12px; }
+.sk-lobby .sk-lb-l2 { width: min(300px, 62%); height: 14px; margin-top: 9px; }
+.sk-lobby .sk-lb-btn { height: 44px; }
+.sk-lobby .sk-lb-btn.a { width: 146px; }
+.sk-lobby .sk-lb-btn.b { width: 104px; }
+.sk-lobby .sk-lb-btn.c { width: 148px; }
+.sk-lobby .sk-lb-h2 { width: 190px; height: 18px; border-radius: 8px; }
+.sk-lobby .sk-lb-day { width: 130px; height: 16px; border-radius: 8px; }
+.sk-lobby .sk-lb-cnt { width: 26px; height: 20px; }
+.sk-lobby .lobby-tile { cursor: default; pointer-events: none; }
+.sk-lobby .lobby-tile:hover { box-shadow: none; }
+
+/* ---------- settings ---------- */
+.sk-settings .sk-st-add { width: 124px; height: 36px; }
+.sk-settings .sk-st-h2 { width: 150px; height: 22px; border-radius: 8px; margin-bottom: 8px; }
+.sk-settings .sk-st-sub { width: 220px; max-width: 100%; height: 12px; }
+.sk-settings .sk-st-sub.w2 { width: 250px; }
+.sk-settings .sk-st-sub.w3 { width: 210px; margin-bottom: 14px; }
+.sk-settings .sk-st-seg { width: 200px; max-width: 100%; height: 38px; }
+.sk-settings .sk-st-lbl { width: 72px; height: 11px; }
+.sk-settings .sk-field { display: block; width: 100%; height: 44px; border-radius: 12px; }
+.sk-settings .sk-st-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sk-settings .sk-st-hint { width: 170px; height: 11px; }
+.sk-settings .sk-st-show { width: 84px; height: 36px; }
+.sk-settings .m-appearance .sk-st-h2 { margin-bottom: 8px; }
+.sk-settings .ucircle.xl.sk { display: block; border-radius: 50%; }
+.sk-settings .m-pw-fields .lbl { display: grid; }

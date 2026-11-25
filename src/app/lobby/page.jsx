@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
+import LobbySkeleton from '../../components/skeletons/LobbySkeleton';
 import PhotoImg from '../../components/PhotoImg';
 import MoveDialog from '../../components/MoveDialog';
 import Windowed, { chunk } from '../../components/Windowed';
@@ -16,7 +17,13 @@ import { ownerOf } from '../../core/users';
 import { notify } from '../../core/toast';
 import { fmtDate, fmtDay, groupByDay, plural } from '../../core/utils';
 
+/* Skeleton until the library has loaded, then the real page (kept apart so the page's own hooks only run once there is data). */
 export default function LobbyPage() {
+  const { ready } = useLibrary();
+  return ready ? <LobbyContent /> : <LobbySkeleton />;
+}
+
+function LobbyContent() {
   const { lobby, actions, ready, refresh } = useLibrary();
   const me = useSession();
   const { get } = useProfiles();

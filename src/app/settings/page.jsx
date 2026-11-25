@@ -1,12 +1,14 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
+import SettingsSkeleton from '../../components/skeletons/SettingsSkeleton';
 import UserCircle from '../../components/UserCircle';
 import { useTheme } from '../../core/theme';
 import { useSession, signOut } from '../../core/session';
 import { isAdmin, USER_LIST } from '../../core/users';
 import { initialOf, resizeImage, useProfiles } from '../../core/profiles';
 import { useUI } from '../../core/ui';
+import { useLibrary } from '../../core/store';
 import { notify } from '../../core/toast';
 
 /* Name, email and photo. Everyone edits their own; the admin can also edit Ashish. Saved in the database. */
@@ -195,7 +197,13 @@ function PasswordCard() {
   );
 }
 
+/* Skeleton until the library has loaded, then the real page (kept apart so the page's own hooks only run once there is data). */
 export default function SettingsPage() {
+  const { ready } = useLibrary();
+  return ready ? <SettingsContent /> : <SettingsSkeleton />;
+}
+
+function SettingsContent() {
   const { theme, setTheme } = useTheme();
   const { openUpload } = useUI();
 

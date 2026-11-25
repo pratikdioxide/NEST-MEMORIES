@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
+import PhotosSkeleton from '../../components/skeletons/PhotosSkeleton';
 import PhotoImg from '../../components/PhotoImg';
 import Dropdown from '../../components/Dropdown';
 import Windowed, { chunk } from '../../components/Windowed';
@@ -18,7 +19,13 @@ import { fmtDate, fmtDay, groupByDay, plural, yearOf } from '../../core/utils';
 
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+/* Skeleton until the library has loaded, then the real page (kept apart so the page's own hooks only run once there is data). */
 export default function PhotosPage() {
+  const { ready } = useLibrary();
+  return ready ? <PhotosContent /> : <PhotosSkeleton />;
+}
+
+function PhotosContent() {
   const { photos, albumMap, circles, photoCircles, actions } = useLibrary();
   const me = useSession();
   const editable = (p) => me?.role === 'admin' || ownerOf(p) === me?.id; // shared-with-you items are view-only
