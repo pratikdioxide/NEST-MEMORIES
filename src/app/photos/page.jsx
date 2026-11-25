@@ -44,6 +44,15 @@ function PhotosContent() {
   const [source, setSource] = useState('all');
   const [circleSel, setCircleId] = useState('all');
   const circleId = circleSel === 'all' || circles.some((c) => c.id === circleSel) ? circleSel : 'all'; // a deleted circle falls back to All
+  /* The search card shrinks to an icon once you scroll down or start selecting; tap the icon to bring it back. */
+  const [scrolled, setScrolled] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  useEffect(() => {
+    const on = () => setScrolled((was) => (was ? window.scrollY > 60 : window.scrollY > 160)); // two thresholds, so it never flickers at the edge
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
   const [manage, setManage] = useState(false); // "Edit circles" (the pencil in the circles panel)
   const [q, setQ] = useState('');
   const [favOnly, setFavOnly] = useState(false);
@@ -51,6 +60,14 @@ function PhotosContent() {
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState(() => new Set());
   const [editor, setEditor] = useState(null);
+  const searchCollapsed = (scrolled || selecting) && !searchOpen;
+  useEffect(() => { if (!scrolled && !selecting) setSearchOpen(false); }, [scrolled, selecting]);
+  useEffect(() => {
+    if (!searchOpen) return undefined;
+    const onDown = (e) => { if (!e.target.closest?.('.ap-searchcard')) setSearchOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [searchOpen]);
   const [mover, setMover] = useState(null);
   const qm = useQuickMenu();
   const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
@@ -177,7 +194,13 @@ function PhotosContent() {
         </button>
         {dirty && <button type="button" className="ap-clear" onClick={reset}><Icon name="close" size={13} strokeWidth={2.6} />Clear filters</button>}
       </div>
-      <div className="ap-searchcard"><SearchBox className="ap-search" value={q} onChange={setQ} /></div>
+      <div className={`ap-searchcard ${searchCollapsed ? 'is-collapsed' : ''} ${scrolled ? 'is-float' : ''}`}>
+        <div className="ap-sc-in">
+          {searchCollapsed
+            ? <button type="button" className="ap-search-ico" onClick={() => setSearchOpen(true)} aria-label="Search photos" title="Search"><Icon name="search" size={19} strokeWidth={2.3} />{q.trim() && <i aria-hidden="true" />}</button>
+            : <SearchBox className="ap-search" value={q} onChange={setQ} autoFocus={searchOpen} onEscape={() => setSearchOpen(false)} />}
+        </div>
+      </div>
       </div>
 
       <div className={`ap-body ${groups.length > 1 ? 'has-rail' : ''}`}>
