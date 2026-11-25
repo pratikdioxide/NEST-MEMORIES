@@ -86,8 +86,15 @@ video.lb-img { background: #000; }
   .pill-item .icon { transition: transform 0.3s var(--ease), color 0.2s; }
   .pill-item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; transition: color 0.2s, font-weight 0.2s; }
   .pill-item.is-active { color: var(--curve-fg, var(--text)); }
-  .pill-item.is-active .icon { color: #fff; transform: translateY(-1px) scale(1.12); } /* light theme: white icon on the black curve */
-  [data-theme='dark'] .pill-item.is-active .icon { color: var(--terra); }
+  .pill-item.is-active .icon { transform: translateY(-1px) scale(1.12); }
+  /* light theme: the icon on the black curve is always white (forced, so no other rule can recolour it) */
+  .pill-item.is-active .icon, .pill-item.is-active .icon svg { color: #fff !important; }
+  .pill-item.is-active .icon [stroke]:not([stroke='none']) { stroke: #fff !important; }
+  .pill-item.is-active .icon [fill]:not([fill='none']) { fill: #fff !important; }
+  /* dark theme keeps the terracotta icon */
+  [data-theme='dark'] .pill-item.is-active .icon, [data-theme='dark'] .pill-item.is-active .icon svg { color: var(--terra) !important; }
+  [data-theme='dark'] .pill-item.is-active .icon [stroke]:not([stroke='none']) { stroke: var(--terra) !important; }
+  [data-theme='dark'] .pill-item.is-active .icon [fill]:not([fill='none']) { fill: var(--terra) !important; }
   .pill-item.is-active span { font-weight: 800; }
   .pill-item:not(.pill-add):active { transform: scale(0.93); }
   .pill-item:focus-visible { outline: 2px solid var(--terra); outline-offset: -2px; }
@@ -113,8 +120,6 @@ video.lb-img { background: #000; }
   .pill-item:not(.pill-add):not(.is-active):hover { color: var(--text); }
   .pill-item:not(.pill-add):hover .icon { transform: translateY(-2px); color: var(--terra); }
   .pill-add:hover .pill-add-dot { transform: translateY(-2px) scale(1.06); }
-  .pill-item.is-active:hover .icon { color: #fff; }
-  [data-theme='dark'] .pill-item.is-active:hover .icon { color: var(--terra); }
 }
 @media (max-width: 380px) {
   .pill { width: calc(100% - 16px); padding: 5px; --slot: calc((100% - 10px) / 5); }
