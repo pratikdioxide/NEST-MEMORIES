@@ -5,6 +5,8 @@ import Icon from '../../components/Icon';
 import PhotosSkeleton from '../../components/skeletons/PhotosSkeleton';
 import PhotoImg from '../../components/PhotoImg';
 import Dropdown from '../../components/Dropdown';
+import CirclesFilter from '../../components/CirclesFilter';
+import CircleManager from '../../components/CircleManager';
 import Windowed, { chunk } from '../../components/Windowed';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
 import MoveDialog from '../../components/MoveDialog';
@@ -22,20 +24,9 @@ import { useProfiles } from '../../core/profiles';
 import { useRangeSelect } from '../../core/useRangeSelect';
 import { matchesAll, photoSearchText, searchTerms } from '../../core/search';
 import { ownerOf } from '../../core/users';
-import { circleVars } from '../../core/circleColors';
 import { fmtDate, fmtDay, groupByDay, plural, yearOf } from '../../core/utils';
 
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
-/* A circle's look, same as on the timeline: its picture (or first letter) filled with its colour / gradient. */
-function CircleDot({ c, all = false }) {
-  if (all) return <span className="apc-ico all" aria-hidden="true"><Icon name="grid" size={13} strokeWidth={2.3} /></span>;
-  return (
-    <span className={`apc-ico ${c.icon ? 'has-img' : ''}`} style={circleVars(c)} aria-hidden="true">
-      {c.icon ? <img src={c.icon} alt="" draggable={false} /> : <span className="apc-ltr">{c.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
-    </span>
-  );
-}
 
 /* Skeleton until the library has loaded, then the real page (kept apart so the page's own hooks only run once there is data). */
 export default function PhotosPage() {
@@ -53,6 +44,7 @@ function PhotosContent() {
   const [source, setSource] = useState('all');
   const [circleSel, setCircleId] = useState('all');
   const circleId = circleSel === 'all' || circles.some((c) => c.id === circleSel) ? circleSel : 'all'; // a deleted circle falls back to All
+  const [manage, setManage] = useState(false); // "Edit circles" (the pencil in the circles panel)
   const [q, setQ] = useState('');
   const [favOnly, setFavOnly] = useState(false);
   const dq = useDeferredValue(q);
@@ -72,6 +64,11 @@ function PhotosContent() {
   const allOn = (list) => { const mine = list.filter(editable); return mine.length > 0 && mine.every((p) => sel.has(p.id)); };
 
   const all = useMemo(() => [...photos].sort((a, b) => b.takenAt.localeCompare(a.takenAt)), [photos]);
+  const circleCounts = useMemo(() => {
+    const m = new Map();
+    for (const p of all) for (const id of photoCircles.get(p.id) || []) m.set(id, (m.get(id) || 0) + 1);
+    return m;
+  }, [all, photoCircles]);
   const years = useMemo(() => [...new Set(all.map((p) => yearOf(p.takenAt)))].sort((a, b) => b - a), [all]);
 
   /* What each photo can be found by: its event, circles, who added it, caption, file name and date. */
@@ -174,8 +171,7 @@ function PhotosContent() {
           options={[{ value: 'all', label: 'All years', hint: all.length }, ...years.map((y) => ({ value: y, label: String(y), hint: all.filter((p) => yearOf(p.takenAt) === y).length }))]}
         />
         <Dropdown className="ap-dd-src" label="Source" icon="layers" value={source} onChange={setSource} options={filters} />
-        <Dropdown className="ap-dd-circ" label="Circle" icon="layers" value={circleId} onChange={setCircleId}
-          options={[{ value: 'all', label: 'All', leading: <CircleDot all /> }, ...circles.map((c) => ({ value: c.id, label: c.name, leading: <CircleDot c={c} /> }))]} />
+        <CirclesFilter className="ap-dd-circ" circles={circles} value={circleId} onChange={setCircleId} countOf={(c) => circleCounts.get(c.id) || 0} total={all.length} onEdit={() => setManage(true)} />
         <button type="button" className={`btn btn-sm ap-select ${selecting ? 'is-on' : ''}`} onClick={() => (selecting ? stop() : setSelecting(true))}>
           <Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
         </button>
@@ -264,6 +260,7 @@ function PhotosContent() {
           </>}
         />
       )}
+      {manage && <CircleManager open onClose={() => setManage(false)} countOf={(c) => circleCounts.get(c.id) || 0} unit="photo" onPick={setCircleId} />}
       {qm.menu && <QuickMenu menu={qm.menu} onClose={qm.close} canEdit={editable} onSelect={(ph) => { setSelecting(true); setSel(new Set([ph.id])); }} onEdit={(ph) => setEditor([ph.id])} onMove={(ph) => setMover([ph.id])} />}
       {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={stop} />}
       {mover && <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={stop} />}

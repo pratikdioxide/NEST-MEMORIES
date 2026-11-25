@@ -13,6 +13,7 @@ import '../styles/12-circles-header-slideshow-pc.css';
 import '../styles/14-event-card-photos-polish.css';
 import '../styles/15-all-photos-redesign.css';
 import '../styles/16-favourites-search-otd.css';
+import '../styles/17-circles-filter.css';
 import '../components/skeletons/skeleton.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';
