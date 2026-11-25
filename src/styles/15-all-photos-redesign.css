@@ -68,7 +68,7 @@
 .ap-day-head span { font-size: 11px; }
 
 /* ---------- photo grid ---------- */
-.ap-month-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ap-month-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
 .ap-cell { border-radius: 12px; box-shadow: 0 0 0 1px var(--line) inset; transition: transform 0.25s var(--ease), box-shadow 0.25s; }
 .ap-cell:hover { transform: translateY(-2px); box-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.55); z-index: 1; }
 .ap-cell-time { padding: 26px 10px 8px; font-size: 11px; line-height: 1.25; opacity: 0; transform: translateY(4px); transition: opacity 0.2s, transform 0.2s; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; background: linear-gradient(transparent, rgba(0, 0, 0, 0.72)); }
@@ -96,7 +96,7 @@
   .ap-stats b { font-size: 13.5px; }
   .ap-body { grid-template-columns: minmax(0, 1fr); }
   .ap-rail { display: none; }
-  .ap-month-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+  .ap-month-grid { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; }
   .ap-cell { border-radius: 10px; }
 
   /* filters: four equal boxes in a 2 x 2 grid, same look as the "All years" box */
@@ -140,30 +140,6 @@
   .ap-stats b { font-size: 20px; }
 }
 
-/* ---------- round 3: PC layout = photos | filters (stacked) | year rail, both side columns fixed in place ---------- */
+/* ---------- year rail: solid background ---------- */
 .ap-rail { background: #f0f0f0; }
 [data-theme='dark'] .ap-rail { background: #1a1a1a; }
-
-@media (min-width: 701px) {
-  .ap-body { grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; }
-  .ap-body.has-rail { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .ap-body > .ap-main { grid-column: 1; grid-row: 1; }
-  .ap-body > .ap-toolbar { grid-column: 2; grid-row: 1; }
-  .ap-body > .ap-rail { grid-column: 3; grid-row: 1; }
-
-  /* the filter column: same sticky spot as the year rail, boxes one under the other */
-  .ap-body > .ap-toolbar, [data-theme='dark'] .ap-body > .ap-toolbar {
-    position: sticky; top: 84px; z-index: 20; align-self: start;
-    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px;
-    width: 176px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
-    -webkit-backdrop-filter: none; backdrop-filter: none;
-  }
-  .ap-body > .ap-rail { top: 84px; }
-  .ap-body > .ap-toolbar .dd { width: 100%; }
-  .ap-body > .ap-toolbar .dd-btn { width: 100%; min-height: 42px; justify-content: flex-start; }
-  .ap-body > .ap-toolbar .dd-btn strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-  .ap-body > .ap-toolbar .dd-btn .dd-chev { margin-left: auto; flex: none; }
-  .ap-body > .ap-toolbar .ap-select { width: 100%; min-height: 42px; justify-content: center; }
-  .ap-body > .ap-toolbar .ap-clear { width: 100%; justify-content: center; }
-  .ap-body > .ap-toolbar .dd-menu { left: auto; right: 0; transform-origin: top right; }
-}

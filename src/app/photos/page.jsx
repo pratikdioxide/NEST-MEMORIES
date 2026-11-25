@@ -137,24 +137,25 @@ function PhotosContent() {
         </div>
       </header>
 
+      <div className="ap-toolbar">
+        <Dropdown
+          className="ap-dd-year"
+          label="Year"
+          icon="calendar"
+          value={year}
+          onChange={setYear}
+          options={[{ value: 'all', label: 'All years', hint: all.length }, ...years.map((y) => ({ value: y, label: String(y), hint: all.filter((p) => yearOf(p.takenAt) === y).length }))]}
+        />
+        <Dropdown className="ap-dd-src" label="Source" icon="layers" value={source} onChange={setSource} options={filters} />
+        <Dropdown className="ap-dd-circ" label="Circle" icon="layers" value={circleId} onChange={setCircleId}
+          options={[{ value: 'all', label: 'All', leading: <CircleDot all /> }, ...circles.map((c) => ({ value: c.id, label: c.name, leading: <CircleDot c={c} /> }))]} />
+        <button type="button" className={`btn btn-sm ap-select ${selecting ? 'is-on' : ''}`} onClick={() => (selecting ? stop() : setSelecting(true))}>
+          <Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
+        </button>
+        {dirty && <button type="button" className="ap-clear" onClick={reset}><Icon name="close" size={13} strokeWidth={2.6} />Clear filters</button>}
+      </div>
+
       <div className={`ap-body ${groups.length > 1 ? 'has-rail' : ''}`}>
-        <div className="ap-toolbar">
-          <Dropdown
-            className="ap-dd-year"
-            label="Year"
-            icon="calendar"
-            value={year}
-            onChange={setYear}
-            options={[{ value: 'all', label: 'All years', hint: all.length }, ...years.map((y) => ({ value: y, label: String(y), hint: all.filter((p) => yearOf(p.takenAt) === y).length }))]}
-          />
-          <Dropdown className="ap-dd-src" label="Source" icon="layers" value={source} onChange={setSource} options={filters} />
-          <Dropdown className="ap-dd-circ" label="Circle" icon="layers" value={circleId} onChange={setCircleId}
-            options={[{ value: 'all', label: 'All', leading: <CircleDot all /> }, ...circles.map((c) => ({ value: c.id, label: c.name, leading: <CircleDot c={c} /> }))]} />
-          <button type="button" className={`btn btn-sm ap-select ${selecting ? 'is-on' : ''}`} onClick={() => (selecting ? stop() : setSelecting(true))}>
-            <Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
-          </button>
-          {dirty && <button type="button" className="ap-clear" onClick={reset}><Icon name="close" size={13} strokeWidth={2.6} />Clear filters</button>}
-        </div>
         <div className="ap-main">
         {groups.length === 0 ? (
           <div className="empty-page"><NestIllustration className="empty-art" /><h1>No photos here yet</h1><p>Try a different year or filter.</p></div>
@@ -179,7 +180,7 @@ function PhotosContent() {
                       {selecting && dayList.some(editable) && <button type="button" className="btn btn-quiet btn-sm ap-sel-btn" onClick={() => toggleGroup(dayList)}>{allOn(dayList) ? 'Clear day' : 'Select day'}</button>}
                     </div>
                     {chunk(dayList, 60).map((part, ci) => (
-                    <Windowed key={ci} estimate={Math.ceil(part.length / 5) * 160}>
+                    <Windowed key={ci} estimate={Math.ceil(part.length / 7) * 120}>
                     <div className="ap-month-grid">
                       {part.map((p) => {
                         const i = indexOf.get(p.id);
