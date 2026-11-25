@@ -2,7 +2,7 @@
    Login / logout transition: a flock of birds + a dark curtain sweeping across the whole screen (see src/core/transition.js)
    ===================================================================== */
 /* while a transition is waiting for the new page to load, the first paint is held behind the curtain colour */
-html[data-tx]::after { content: ''; position: fixed; inset: 0; z-index: 2147483000; background: #0b0b0b; pointer-events: all; }
+html[data-tx]::after { content: ''; position: fixed; inset: 0; z-index: 2147483000; background: #000; pointer-events: all; }
 
 .tx-root, .tx-birds { position: fixed; inset: 0; overflow: hidden; }
 .tx-root { z-index: 2147483000; pointer-events: all; touch-action: none; }

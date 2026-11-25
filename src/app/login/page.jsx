@@ -240,6 +240,9 @@ export default function LoginPage() {
   const [name, setName] = useState('');          // the name shown in the gap (kept while the gap closes again)
   const [uploadFor, setUploadFor] = useState(null); // 'pratik' | 'ashish' while the secret upload window is open
   const [birdGone, setBirdGone] = useState(false); // the bird has flown out of the window: no birds left
+  const [joined, setJoined] = useState(true);     // the two halves of the word are together and at rest
+  const [closing, setClosing] = useState(false);   // the password box is sliding away
+  const closingRef = useRef(false);
 
   const layer = useRef(null);
   const wordRef = useRef(null);
@@ -291,11 +294,21 @@ export default function LoginPage() {
     // (the bird stays out, slowly roaming the page)
   };
 
+  // the halves count as 'joined' again only after they have finished closing (the layer transition is 1.7 s)
+  useEffect(() => {
+    if (split) { setJoined(false); return undefined; }
+    const id = setTimeout(() => setJoined(true), 1800);
+    return () => clearTimeout(id);
+  }, [split]);
+
+  /* Closing, in order: the password box slides away, then the two halves of the word glide back together while the name fades, then the name is removed. */
   const reset = () => {
-    if (busy) return;
-    setPanel(false); setSplit(false); setPassword(''); setError(''); setShow(false); setAway(-1);
+    if (busy || closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
     clicks.current = { letter: '', n: 0, t: 0 };
-    later(() => { setUser(null); setName(''); }, 1200); // the gap closes first, then the name goes
+    later(() => { setPanel(false); setClosing(false); setPassword(''); setError(''); setShow(false); setAway(-1); setSplit(false); }, 460);
+    later(() => { setUser(null); setName(''); closingRef.current = false; }, 460 + 1850);
   };
 
   // no birds left: the login closes by itself (never while a password is typed or being checked; it closes as soon as the box is empty)
@@ -342,7 +355,7 @@ export default function LoginPage() {
 
       <h1 className="sr-only">Nest</h1>
       <div className="lg-stage">
-        <div className={`lg-word ${split ? 'split' : ''}`} ref={wordRef} aria-hidden="true">
+        <div className={`lg-word ${split ? 'split' : ''} ${joined ? 'joined' : ''}`} ref={wordRef} aria-hidden="true">
           {['top', 'bot'].map((part) => (
             <span key={part} className={`lg-layer lg-${part}`}>
               {WORD.map((ch, i) => (
@@ -355,7 +368,7 @@ export default function LoginPage() {
         </div>
 
         {panel && user && (
-          <form className="lg-panel" ref={panelRef} onSubmit={submit} noValidate>
+          <form className={`lg-panel ${closing ? 'out' : ''}`} ref={panelRef} onSubmit={submit} noValidate>
             <input className="sr-only" type="text" name="username" value={user} readOnly autoComplete="username" tabIndex={-1} aria-hidden="true" />
             <div className={`lg-field ${shake ? 'shake' : ''}`} key={shake}>
               <input type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }}

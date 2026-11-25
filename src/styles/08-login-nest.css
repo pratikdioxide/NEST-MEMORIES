@@ -27,15 +27,15 @@
 .lg-layer { grid-area: 1 / 1; display: flex; align-items: center; justify-content: center; gap: var(--lgap); transition: transform 1.7s cubic-bezier(.4, 0, .2, 1); }
 .lg-top { clip-path: inset(-20% -10% calc(100% - var(--cut) - 1px) -10%); } /* 1px overlap with the bottom half so no hairline shows at the cut before it opens */
 .lg-bot { clip-path: inset(var(--cut) -10% -20% -10%); }
-/* before the split: one whole, unclipped copy of the word, so the semi-transparent letters never double up in the overlap (that was the visible seam) */
-.lg-word:not(.split) .lg-top { clip-path: none; }
-.lg-word:not(.split) .lg-bot { visibility: hidden; }
+/* while the halves are together (and not in the middle of opening or closing): one whole, unclipped copy of the word, so the semi-transparent letters never double up in the overlap (that was a visible seam). `joined` is switched off the moment the word splits and back on only after the halves have closed again. */
+.lg-word.joined .lg-top { clip-path: none; }
+.lg-word.joined .lg-bot { visibility: hidden; }
 .lg-word.split .lg-top { transform: translateY(calc(var(--shift) * -1)); }
 .lg-word.split .lg-bot { transform: translateY(var(--shift)); }
 /* the user's name sits in the gap, in gray */
 .lg-name {
   position: absolute; left: 50%; top: var(--cut); white-space: nowrap; font-size: 0.17em; font-weight: 700; letter-spacing: 0.32em; padding-left: 0.32em; line-height: 1;
-  text-transform: uppercase; color: var(--muted); opacity: 0; transform: translate(-50%, -50%) scale(0.9); pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+  text-transform: uppercase; color: var(--muted); opacity: 0; transform: translate(-50%, -50%) scale(0.9); pointer-events: none; transition: opacity 0.45s ease, transform 0.45s ease;
 }
 .lg-word.split .lg-name { opacity: 1; transform: translate(-50%, -50%) scale(1); transition: opacity 0.8s ease 0.4s, transform 0.9s cubic-bezier(.2, .7, .2, 1) 0.4s; }
 .lg-letter {
@@ -54,6 +54,9 @@
   animation: lg-panel 0.6s var(--ease) both;
 }
 @keyframes lg-panel { from { opacity: 0; transform: translate(-50%, 14px); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* closing: the password box slides down and fades before the halves of the word close */
+.lg-panel.out { animation: lg-panel-out 0.45s var(--ease) both; pointer-events: none; }
+@keyframes lg-panel-out { from { opacity: 1; transform: translate(-50%, 0) scale(1); } to { opacity: 0; transform: translate(-50%, 16px) scale(0.96); } }
 .lg-field {
   position: relative; display: flex; align-items: center; width: 100%; padding: 5px 5px 5px 20px;
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--shadow);
