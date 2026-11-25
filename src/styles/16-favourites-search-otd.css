@@ -253,3 +253,12 @@ html:not([data-theme='dark']) .tl-card {
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 4px 8px rgba(0, 0, 0, 0.1), 0 20px 32px -12px rgba(0, 0, 0, 0.34);
   }
 }
+
+/* left panel: give the user's name room so it isn't cut to "PRATI…" at normal zoom */
+@media (min-width: 901px) {
+  .sb-top .sb-userrow { gap: 0; padding: 5px 6px 5px 4px; }
+  .sb-top .sb-me { flex: 1 1 auto; min-width: 0; padding: 3px 4px; gap: 7px; }
+  .sb-top .sb-me .uc, .sb-top .sb-me .sb-avatar { flex: none; }
+  .sb-top .sb-name { flex: 1 1 auto; font-size: 12.5px; letter-spacing: 0.03em; word-spacing: 0; }
+  .sb-userrow .sb-theme, .sb-userrow .sb-out { width: 28px; height: 28px; }
+}
