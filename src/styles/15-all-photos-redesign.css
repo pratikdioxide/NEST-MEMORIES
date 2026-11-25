@@ -119,3 +119,23 @@
 .ecard-date { border-radius: 6px; }
 .ecard-edit { border-radius: 8px; }
 @media (max-width: 520px) { .ecard { border-radius: 10px; } }
+
+/* ---------- round 2: solid boxes, content-width toolbar, no count on the right ---------- */
+.ap-count { display: none; }
+
+/* solid (non-transparent) backgrounds so the doodle pattern never shows through the boxes */
+.ap-stats span, .ap-toolbar .dd-btn { background: #f0f0f0; }
+.ap-toolbar .dd-btn:hover, .ap-toolbar .dd-btn.open { background: #e2e2e2; }
+[data-theme='dark'] .ap-stats span, [data-theme='dark'] .ap-toolbar .dd-btn { background: #1a1a1a; }
+[data-theme='dark'] .ap-toolbar .dd-btn:hover, [data-theme='dark'] .ap-toolbar .dd-btn.open { background: #282828; }
+
+/* PC: the filter bar is only as wide as its boxes */
+@media (min-width: 701px) { .ap-toolbar { width: fit-content; max-width: 100%; } }
+
+/* phone: photos + videos as two equal boxes on one line under the title */
+@media (max-width: 700px) {
+  .ap-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+  .ap-stats .ap-stat-x { display: none; }
+  .ap-stats span { justify-content: center; padding: 12px 10px; border-radius: 12px; font-size: 12.5px; }
+  .ap-stats b { font-size: 20px; }
+}

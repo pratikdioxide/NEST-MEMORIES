@@ -127,8 +127,8 @@ function PhotosContent() {
           <div className="ap-stats" aria-label="Summary">
             <span><b>{filtered.length}</b> photos</span>
             {videos > 0 && <span><b>{videos}</b> videos</span>}
-            <span><b>{groups.length}</b> {groups.length === 1 ? 'year' : 'years'}</span>
-            <span><b>{circles.length}</b> circles</span>
+            <span className="ap-stat-x"><b>{groups.length}</b> {groups.length === 1 ? 'year' : 'years'}</span>
+            <span className="ap-stat-x"><b>{circles.length}</b> circles</span>
           </div>
         </div>
         <div className="row-wrap" style={{ gap: 8 }}>
@@ -153,7 +153,6 @@ function PhotosContent() {
           <Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
         </button>
         {dirty && <button type="button" className="ap-clear" onClick={reset}><Icon name="close" size={13} strokeWidth={2.6} />Clear filters</button>}
-        <span className="ap-count">{plural(filtered.length, 'photo')}</span>
       </div>
 
 
