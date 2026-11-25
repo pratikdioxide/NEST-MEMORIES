@@ -60,16 +60,16 @@ video.lb-img { background: #000; }
   /* sliding curve: a translucent bump that rises from the bottom edge of the bar, always inside it.
      It slides to the slot of the open page and hides on pages that are not in the bar. */
   .pill {
-    --curve: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 101C12 101 17 92 17 70L17 46A33 38 0 0 1 83 46L83 70C83 92 88 101 100 101Z'/%3E%3C/svg%3E");
+    --curve: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 101C16 101 21 94 22 72L22 48A28 36 0 0 1 78 48L78 72C79 94 84 101 100 101Z'/%3E%3C/svg%3E");
     /* light theme: black curve (slightly translucent) with white text on it */
     --curve-bg: linear-gradient(to top, rgba(0, 0, 0, 0.86), rgba(0, 0, 0, 0.94));
     --curve-fg: #fff;
   }
   .pill::before {
-    content: ''; position: absolute; z-index: 0; top: 0; bottom: 1px; left: 1px; width: calc(var(--slot) + 10px); /* 5px wider each side so the foot of the curve is wider */
+    content: ''; position: absolute; z-index: 0; top: 0; bottom: 1px; left: -1px; width: calc(var(--slot) + 14px); /* 7px wider each side so the foot of the curve is wider */
     pointer-events: none; background: var(--curve-bg);
     -webkit-mask: var(--curve) center / 100% 100% no-repeat; mask: var(--curve) center / 100% 100% no-repeat;
-    transform: translateX(calc(var(--i) * (100% - 10px))); opacity: var(--on);
+    transform: translateX(calc(var(--i) * (100% - 14px))); opacity: var(--on);
     transition: transform 0.42s var(--ease), opacity 0.2s;
   }
   .pill:has(.pill-item:nth-child(1).is-active) { --i: 0; --on: 1; }
@@ -86,7 +86,8 @@ video.lb-img { background: #000; }
   .pill-item .icon { transition: transform 0.3s var(--ease), color 0.2s; }
   .pill-item span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; transition: color 0.2s, font-weight 0.2s; }
   .pill-item.is-active { color: var(--curve-fg, var(--text)); }
-  .pill-item.is-active .icon { color: var(--terra); transform: translateY(-1px) scale(1.12); }
+  .pill-item.is-active .icon { color: #fff; transform: translateY(-1px) scale(1.12); } /* light theme: white icon on the black curve */
+  [data-theme='dark'] .pill-item.is-active .icon { color: var(--terra); }
   .pill-item.is-active span { font-weight: 800; }
   .pill-item:not(.pill-add):active { transform: scale(0.93); }
   .pill-item:focus-visible { outline: 2px solid var(--terra); outline-offset: -2px; }
@@ -112,10 +113,12 @@ video.lb-img { background: #000; }
   .pill-item:not(.pill-add):not(.is-active):hover { color: var(--text); }
   .pill-item:not(.pill-add):hover .icon { transform: translateY(-2px); color: var(--terra); }
   .pill-add:hover .pill-add-dot { transform: translateY(-2px) scale(1.06); }
+  .pill-item.is-active:hover .icon { color: #fff; }
+  [data-theme='dark'] .pill-item.is-active:hover .icon { color: var(--terra); }
 }
 @media (max-width: 380px) {
   .pill { width: calc(100% - 16px); padding: 5px; --slot: calc((100% - 10px) / 5); }
-  .pill::before { left: 0; }
+  .pill::before { left: -2px; }
   .pill-item { font-size: 9.5px; min-height: 50px; }
   .pill-add-dot { width: 46px; height: 46px; margin-top: -12px; }
 }
