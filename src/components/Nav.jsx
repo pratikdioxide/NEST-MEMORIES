@@ -17,11 +17,15 @@ function LogoBadge() {
   return <span className="logo" aria-hidden="true" onClick={releaseBird} />;
 }
 
-function ThemeSwitch() {
+/* One icon button (left of Sign out): shows only the theme you would switch TO; on tap the icons spin / fade into each other. */
+function ThemeButton() {
   const { theme, toggle } = useTheme();
+  const dark = theme === 'dark';
+  const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
   return (
-    <button type="button" className="theme-toggle" onClick={toggle} role="switch" aria-checked={theme === 'dark'} aria-label="Dark theme">
-      <span className="theme-knob"><Icon name={theme === 'dark' ? 'moon' : 'sun'} size={13} strokeWidth={2.2} /></span>
+    <button type="button" className={`sb-theme ${dark ? 'is-dark' : ''}`} onClick={toggle} aria-label={label} title={label}>
+      <span className="sb-theme-ico sb-theme-moon" aria-hidden="true"><Icon name="moon" size={19} strokeWidth={1.9} /></span>
+      <span className="sb-theme-ico sb-theme-sun" aria-hidden="true"><Icon name="sun" size={19} strokeWidth={1.9} /></span>
     </button>
   );
 }
@@ -50,6 +54,7 @@ export default function Nav() {
               <UserCircle user={user} size="sm" />
               <span className="sb-name">{loaded ? user.name : <span className="sk-bar sk-uname" aria-hidden="true" />}</span>
             </Link>
+            <ThemeButton />
             <button type="button" className="sb-out" onClick={() => { try { sessionStorage.removeItem('nest-bird'); } catch (e) { /* ignore */ } signOut(); }} aria-label="Sign out" title="Sign out"><Icon name="logout" size={20} strokeWidth={1.9} /></button>
           </div>
         </div>
@@ -77,19 +82,15 @@ export default function Nav() {
             <Icon name="lobby" size={21} /><span>Lobby</span>
             {lobby.length > 0 && <b className="sb-badge">{lobby.length}</b>}
           </Link>
-          <Link href="/settings" className={`sb-item ${isActive('/settings') ? 'is-active' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>
-            <Icon name="settings" size={21} /><span>Settings</span>
-          </Link>
         </nav>
 
         <div className="sb-card sb-profile">
           <button type="button" className="sb-item sb-add" onClick={() => openUpload({})}>
             <Icon name="plus" size={21} strokeWidth={2.4} /><span>Add memories</span>
           </button>
-          <div className="sb-themerow">
-            <span>Dark theme</span>
-            <ThemeSwitch />
-          </div>
+          <Link href="/settings" className={`sb-item ${isActive('/settings') ? 'is-active' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>
+            <Icon name="settings" size={21} /><span>Settings</span>
+          </Link>
         </div>
       </aside>
 

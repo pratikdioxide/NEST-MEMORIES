@@ -157,8 +157,8 @@ function PhotosContent() {
         </div>
       </header>
 
+      <div className="ap-bar">
       <div className="ap-toolbar">
-        <SearchBox className="ap-search" value={q} onChange={setQ} />
         <button type="button" className={`btn btn-sm ap-fav ${favOnly ? 'is-on' : ''}`} aria-pressed={favOnly} onClick={() => setFavOnly((o) => !o)} title="Show only your favourites">
           <Icon name="heart" size={15} className={favOnly ? 'is-filled' : ''} />Favourites{favPhotoIds.size > 0 && <b>{favPhotoIds.size}</b>}
         </button>
@@ -177,6 +177,8 @@ function PhotosContent() {
           <Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
         </button>
         {dirty && <button type="button" className="ap-clear" onClick={reset}><Icon name="close" size={13} strokeWidth={2.6} />Clear filters</button>}
+      </div>
+      <div className="ap-searchcard"><SearchBox className="ap-search" value={q} onChange={setQ} /></div>
       </div>
 
       <div className={`ap-body ${groups.length > 1 ? 'has-rail' : ''}`}>

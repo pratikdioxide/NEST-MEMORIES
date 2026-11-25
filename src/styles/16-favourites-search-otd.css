@@ -60,11 +60,10 @@
 .fav-star.btn.on span { color: var(--text); }
 .album-actions .fav-star.btn, .album-actions .fav-heart.btn { min-height: 46px; }
 
-/* Events page card: top-left of the picture (the date tab moves beside it) */
-.fav-star.on-ecard { position: absolute; z-index: 3; top: 9px; left: 9px; width: 32px; height: 32px; border-radius: 50%; opacity: 0; transform: scale(0.9); }
+/* Events page card: the date tab owns the top-left corner; the star sits in the empty bottom-left corner of the picture */
+.fav-star.on-ecard { position: absolute; z-index: 3; bottom: 9px; left: 9px; width: 32px; height: 32px; border-radius: 50%; opacity: 0; transform: scale(0.9); }
 .ecard:hover .fav-star.on-ecard, .fav-star.on-ecard:focus-visible, .fav-star.on-ecard.on { opacity: 1; transform: scale(1); }
 .fav-star.on-ecard:hover { transform: scale(1.1); }
-.ecard-media .ecard-date { left: 48px; }
 @media (hover: none) { .fav-star.on-ecard { opacity: 1; transform: scale(1); } .fav-star.on-ecard:not(.on) { background: rgba(255, 255, 255, 0.78); } }
 
 /* Event page: top-left of the cover card */
@@ -184,3 +183,63 @@
 
 /* zip button inside the circle list */
 .cm-btn .icon { pointer-events: none; }
+
+
+/* =====================================================================
+   Round 3: photos bar, owner dot, timeline star, left panel theme button
+   ===================================================================== */
+
+/* ---------- All photos: filters on the left, search in its own box on the right (same line) ---------- */
+.ap-bar { position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 20px; }
+.ap-bar > .ap-toolbar { position: static; margin: 0; }
+.ap-searchcard {
+  margin-left: auto; flex: 0 1 340px; min-width: 240px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--surface); box-shadow: 0 6px 16px -12px rgba(0, 0, 0, 0.3), var(--shadow-sm);
+}
+[data-theme='dark'] .ap-searchcard { background: #0b0b0b; box-shadow: none; }
+.ap-searchcard .searchbox { width: 100%; min-width: 0; max-width: none; flex: none; }
+@media (max-width: 700px) {
+  .ap-bar { position: static; flex-direction: column; align-items: stretch; gap: 8px; margin: 2px 0 16px; }
+  .ap-searchcard { order: -1; flex: none; min-width: 0; margin-left: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  [data-theme='dark'] .ap-searchcard { background: none; }
+  .ap-searchcard .searchbox { min-height: 46px; }
+}
+
+/* the other person's circle: bottom-right of the photo (the heart keeps the top-right) */
+.ap-owner { left: auto; top: auto; right: 6px; bottom: 6px; }
+.ap-cell-time { padding-right: 32px; }
+
+/* ---------- Timeline: star shows on hover (PC) / tap (phone); a starred card keeps it ---------- */
+.fav-star.on-tl { opacity: 0; transform: scale(0.8); pointer-events: none; }
+@media (hover: hover) { .tl-card:hover .fav-star.on-tl { opacity: 1; transform: scale(1); pointer-events: auto; } }
+.tl-card.show-star .fav-star.on-tl, .tl-card:focus-within .fav-star.on-tl, .fav-star.on-tl.on { opacity: 1; transform: scale(1); pointer-events: auto; }
+.tl-card .fav-star.on-tl:hover { transform: scale(1.1); }
+
+/* starred: gold badge with a soft glow, plus a gold edge on the card */
+.fav-star.on-tl.on, [data-theme='dark'] .fav-star.on-tl.on {
+  color: #ffffff; background: linear-gradient(145deg, #ffd45e, #e7a100);
+  box-shadow: 0 0 0 3px rgba(231, 161, 0, 0.22), 0 6px 14px -4px rgba(231, 161, 0, 0.7);
+}
+.fav-star.on-tl.on .icon { filter: drop-shadow(0 1px 1px rgba(140, 90, 0, 0.45)); }
+.tl-card.is-starred { border-color: color-mix(in srgb, #e7a100 60%, var(--line)); }
+[data-theme='dark'] .tl-card.is-starred { border-color: rgba(231, 161, 0, 0.55); }
+/* phone: the Event / Random tag only steps aside when the star is showing */
+.tl-sec.narrow .tl-kind { right: 12px; transition: right 0.2s var(--ease); }
+.tl-sec.narrow .tl-card.show-star .tl-kind, .tl-sec.narrow .tl-card.is-starred .tl-kind { right: 50px; }
+
+/* ---------- Left panel: one theme icon beside Sign out ---------- */
+@media (min-width: 901px) {
+  .sb-userrow .sb-theme {
+    position: relative; display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0; overflow: hidden;
+    border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--muted); cursor: pointer;
+    transition: color 0.16s, background-color 0.16s, transform 0.16s var(--ease);
+  }
+  .sb-userrow .sb-theme:hover { color: var(--text); background: var(--surface-2); }
+  .sb-userrow .sb-theme:active { transform: scale(0.88); }
+  .sb-theme-ico { position: absolute; inset: 0; display: grid; place-items: center; transition: transform 0.5s var(--ease), opacity 0.3s; }
+  .sb-theme-moon { opacity: 1; transform: rotate(0) scale(1); }
+  .sb-theme-sun { opacity: 0; transform: rotate(-140deg) scale(0.3); }
+  .sb-theme.is-dark .sb-theme-moon { opacity: 0; transform: rotate(140deg) scale(0.3); }
+  .sb-theme.is-dark .sb-theme-sun { opacity: 1; transform: rotate(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .sb-theme-ico { transition: none; } }

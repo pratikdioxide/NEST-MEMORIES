@@ -37,11 +37,27 @@ function Post({ album, side, index, authorFor, only, narrow }) {
   const comments = commentCount.get('album:' + album.id) || 0;
   const videos = list.filter((p) => p.kind === 'video').length;
   const images = list.length - videos;
+  const starred = favAlbumIds.has(album.id);
+
+  /* The star stays hidden until you hover the card (PC) or tap it (phone); a starred card always shows it. */
+  const [showStar, setShowStar] = useState(false);
+  const cardRef = useRef(null);
+  useEffect(() => {
+    if (!showStar) return undefined;
+    const away = (e) => { if (!cardRef.current?.contains(e.target)) setShowStar(false); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [showStar]);
+  const onCardClick = (e) => {
+    if (typeof window === 'undefined' || !window.matchMedia('(hover: none)').matches) return; // PC uses hover
+    if (e.target.closest('a, button, [role="button"]')) { setShowStar(true); return; }
+    setShowStar((s) => !s);
+  };
 
   return (
-    <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 6) }}>
+    <article ref={cardRef} onClick={onCardClick} className={`tl-card ${side} ${showStar ? 'show-star' : ''} ${starred ? 'is-starred' : ''}`} style={{ '--i': Math.min(index, 6) }}>
       <span className="tl-dot" aria-hidden="true" />
-      <FavStar id={album.id} on={favAlbumIds.has(album.id)} toggle={actions.toggleFavAlbum} className="on-tl" size={17} />
+      <FavStar id={album.id} on={starred} toggle={actions.toggleFavAlbum} className="on-tl" size={17} />
       {narrow && kindTag}
       {!narrow && <time className="tl-vdate" dateTime={album.date}>{when}</time>}
       {!narrow && isEvent && <span className="tl-vkind">Event</span>}
