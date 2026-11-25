@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { uid, yearOf } from './utils';
 import { makeTaken } from './photoDate';
 import { useSession } from './session';
+import { useProfiles } from './profiles';
 import { USERS, isAdmin, ownerOf } from './users';
 import { notify, dismissToast } from './toast';
 
@@ -437,7 +438,14 @@ export function StoreProvider({ children }) {
   }, []);
 
   /* The built-in Ashish circle is only for the admin; Ashish (and anyone else) never sees it. */
-  const shownCircles = useMemo(() => (admin ? state.circles : state.circles.filter((c) => c.id !== ASHISH_ID)), [admin, state.circles]);
+  /* Its icon is Ashish's own profile photo, so when he changes it the admin sees the new one. */
+  const { get: profileOf } = useProfiles();
+  const ashish = profileOf('ashish');
+  const ashishImage = ashish?.image || '';
+  const ashishName = ashish?.name || 'Ashish';
+  const shownCircles = useMemo(() => (admin
+    ? state.circles.map((c) => (c.id === ASHISH_ID ? { ...c, name: ashishName, icon: ashishImage || c.icon } : c))
+    : state.circles.filter((c) => c.id !== ASHISH_ID)), [admin, state.circles, ashishImage, ashishName]);
   const value = useMemo(() => ({ ...state, circles: shownCircles, albums: visible.albums, photos: visible.photos, comments: visible.comments, ...derived, ...favs, actions, refresh: () => load(true) }), [state, shownCircles, visible, derived, favs, actions, load]);
   return (
     <Ctx.Provider value={value}>

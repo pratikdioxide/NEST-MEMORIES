@@ -26,12 +26,18 @@ export function ProfilesProvider({ children }) {
 
   useEffect(() => {
     let live = true;
-    fetch('/api/profile', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : {}))
-      .then((d) => { if (live && d && typeof d === 'object') setOver(d); })
+    const pull = (first) => fetch('/api/profile', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (live && d && typeof d === 'object') setOver((o) => (JSON.stringify(o) === JSON.stringify(d) ? o : d)); })
       .catch(() => {})
-      .finally(() => { if (live) setLoaded(true); });
-    return () => { live = false; };
+      .finally(() => { if (live && first) setLoaded(true); });
+    pull(true);
+    /* the other person may change their photo while this one is open: pick it up when the tab is shown again, and now and then */
+    const again = () => { if (document.visibilityState === 'visible') pull(false); };
+    const t = setInterval(again, 45000);
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('focus', again);
+    return () => { live = false; clearInterval(t); document.removeEventListener('visibilitychange', again); window.removeEventListener('focus', again); };
   }, []);
 
   const users = useMemo(() => build(over), [over]);
