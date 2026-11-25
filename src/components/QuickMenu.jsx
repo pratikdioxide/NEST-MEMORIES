@@ -76,9 +76,9 @@ export function useQuickMenu() {
   return { menu, close, bind };
 }
 
-const R = 86; // distance of the buttons from the finger
-const STEP = 40; // degrees between neighbouring buttons
 const BTN = 50; // button size
+const GAP = 8; // minimum space between two buttons
+const RADII = [88, 76, 66]; // distances from the finger to try, roomiest first
 
 export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit }) {
   const { favPhotoIds, actions } = useLibrary();
@@ -99,26 +99,36 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit }) 
   ].filter(Boolean);
   const n = items.length;
 
-  // fan the buttons in an arc around the finger: above it when there is room, else below; always fully on screen
+  // Smart placement: try arcs in every direction (and a few radii), keep the one where every button is fully on screen,
+  // preferring "above the finger". Near an edge or corner the fan simply turns away from it instead of squashing.
   useLayoutEffect(() => {
     const vw = window.innerWidth, vh = window.innerHeight;
     const r = menu.rect;
     const cx = Math.max(r.left + 12, Math.min(menu.x, r.right - 12));
     const cy = Math.max(r.top + 12, Math.min(menu.y, r.bottom - 12));
-    const up = cy - R - BTN / 2 - 60 > 0;
-    const total = STEP * (n - 1);
-    const pts = items.map((it, i) => {
-      const a = ((up ? -90 : 90) + (up ? -total / 2 + STEP * i : total / 2 - STEP * i)) * Math.PI / 180;
-      return { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) };
-    });
-    const m = BTN / 2 + 10;
-    const minX = Math.min(...pts.map((q) => q.x)), maxX = Math.max(...pts.map((q) => q.x));
-    let dx = 0;
-    if (minX < m) dx = m - minX; else if (maxX > vw - m) dx = vw - m - maxX;
-    const minY = Math.min(...pts.map((q) => q.y)), maxY = Math.max(...pts.map((q) => q.y));
-    let dy = 0;
-    if (minY < m + 30) dy = m + 30 - minY; else if (maxY > vh - m - 20) dy = vh - m - 20 - maxY;
-    setSpots({ pts: pts.map((q) => ({ x: q.x + dx, y: q.y + dy })), cx, cy });
+    const m = BTN / 2 + 8;
+    const box = { l: m, r: vw - m, t: m + 34, b: vh - m - 14 }; // t / b leave room for the status bar and gesture bar
+    let best = null;
+    for (const R of RADII) {
+      const step = Math.max(34, 2 * Math.asin((BTN + GAP) / (2 * R)) * 180 / Math.PI);
+      const total = step * (n - 1);
+      for (let c = -270; c < 90; c += 15) { // centre direction of the fan, -90 = straight up
+        let pts = items.map((it, i) => {
+          const a = (c - total / 2 + step * i) * Math.PI / 180;
+          return { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) };
+        });
+        if (Math.sin(c * Math.PI / 180) > 0.2) pts = pts.reverse(); // fan opens downward: keep the first action on the left
+        const over = pts.reduce((sum, q) => sum + Math.max(0, box.l - q.x) + Math.max(0, q.x - box.r) + Math.max(0, box.t - q.y) + Math.max(0, q.y - box.b), 0);
+        const dev = Math.abs((((c + 90) % 360) + 540) % 360 - 180); // degrees away from "up"
+        const score = over * 20 + dev * 0.2 + (RADII[0] - R) * 0.4;
+        if (!best || score < best.score) best = { score, pts, over };
+      }
+    }
+    // only if nothing fits at all (a very small screen) squeeze each button inside
+    const pts = best.over > 0
+      ? best.pts.map((q) => ({ x: Math.min(box.r, Math.max(box.l, q.x)), y: Math.min(box.b, Math.max(box.t, q.y)) }))
+      : best.pts;
+    setSpots({ pts, cx, cy });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menu.rect, menu.x, menu.y, n]);
 
@@ -161,7 +171,10 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit }) 
       ))}
       {spots && hot && (() => {
         const i = items.indexOf(hot);
-        return <span className="qm-label" style={{ left: spots.pts[i].x, top: spots.pts[i].y - BTN / 2 - 8 }}>{hot.label}</span>;
+        const q = spots.pts[i];
+        const below = q.y < 110;
+        const lx = Math.max(56, Math.min(q.x, window.innerWidth - 56));
+        return <span className={`qm-label ${below ? 'below' : ''}`} style={{ left: lx, top: below ? q.y + BTN / 2 + 8 : q.y - BTN / 2 - 8 }}>{hot.label}</span>;
       })()}
     </div>
   );

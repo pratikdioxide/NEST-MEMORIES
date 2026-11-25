@@ -285,6 +285,8 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
   position: absolute; transform: translate(-50%, -100%); padding: 4px 10px; border-radius: 999px; pointer-events: none; white-space: nowrap;
   background: #fff; color: #111; font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
+/* the label flips under a button that is near the top of the screen */
+.qm-label.below { transform: translate(-50%, 0); }
 @keyframes qm-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes qm-lift { from { transform: scale(1); } to { transform: scale(1.045); } }
 @keyframes qm-pop { from { opacity: 0; transform: scale(0.3); } to { opacity: 1; transform: scale(1); } }
@@ -361,3 +363,17 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
   .home-side .otd { display: none; }
   .home-side .lobbybox { grid-column: 1 / -1; }
 }
+
+/* ---------- timeline: nicer video marks ---------- */
+/* on the photos: a white play button + length, instead of a bare triangle */
+.tl-media .vid-badge { left: 7px; bottom: 7px; gap: 5px; padding: 3px 9px 3px 3px; background: rgba(0, 0, 0, 0.58); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); font-size: 11px; letter-spacing: 0.02em; }
+.tl-media .vid-badge svg { box-sizing: border-box; width: 19px; height: 19px; padding: 4px 3px 4px 5px; border-radius: 50%; background: #fff; color: #111; }
+.tl-media .vid-badge svg:only-child { margin-right: -6px; }
+/* in the card footer: a camera icon in a soft rose chip */
+.tl-pill.tl-vid { background: color-mix(in srgb, var(--rose) 14%, var(--surface-2)); }
+.tl-pill.tl-vid .icon { color: var(--rose); }
+.tl-pill.tl-vid:hover { background: color-mix(in srgb, var(--rose) 14%, var(--surface-2)); }
+
+/* ---------- timeline on a phone: cards 10% smaller ---------- */
+/* zoom shrinks the text, padding and photo height together; --mid is stretched so the dot and dashed connector stay on the line */
+.tl-cols.narrow .tl-card { zoom: 0.9; --mid: calc(34px / 0.9); }

@@ -11,6 +11,7 @@ const P = {
   left: <path d="M14.5 5.5 8 12l6.5 6.5" />,
   right: <path d="M9.5 5.5 16 12l-6.5 6.5" />,
   play: <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />,
+  video: (<><rect x="3" y="6.5" width="12.5" height="11" rx="3" /><path d="m15.5 10.8 4.2-2.6a.6.6 0 0 1 .8.5v6.6a.6.6 0 0 1-.8.5l-4.2-2.6" /></>),
   pause: <path d="M8.5 5v14M15.5 5v14" strokeWidth="3.2" />,
   sun: (<><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" /></>),
   moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
