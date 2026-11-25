@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
 import GuestUploadDialog from '../../components/GuestUploadDialog';
 import { USERS } from '../../core/users';
-import { coverScreen, armTransition } from '../../core/transition';
 
 /* Secret sign-in: the page shows only the word NEST.
    Tap N three times → Pratik (bird flies right). Tap T three times → Ashish (bird flies left). The bird bursts out of the letter and flies away,
@@ -81,8 +80,11 @@ function planFlight(x0, y0, W, H, size, dir, word) {
 /* After the cut the bird slows right down and wanders around the page. It keeps going until sign-in (then it carries on over the site) or, if nobody signs in,
    after a while it flies out of the window for good (and onGone tells the page, which closes the login). */
 const ROAM_MS = 15000; // how long it wanders before it leaves
-let stopRoam = null;
-function roam(layer, bird, flap, size, dir, from, v0, onGone) {
+/* Every bird that is out (hopping out of its letter or wandering) is kept here. At most MAX_BIRDS can be out at the same time. */
+const MAX_BIRDS = 10;
+const flock = new Set();
+const stopAll = () => { [...flock].forEach((e) => e.stop(false)); };
+function roam(layer, bird, flap, size, dir, from, v0, onGone, ent) {
   const st = { x: from.x, y: from.y, th: dir > 0 ? 0 : Math.PI, v: v0, tx: 0, ty: 0, nextPick: 0, rot: from.rot, flip: dir, dirT: dir, lf: 0 };
   const born = performance.now();
   let last = born, raf = 0, dead = false, leaving = false;
@@ -107,10 +109,10 @@ function roam(layer, bird, flap, size, dir, from, v0, onGone) {
   // first target: back into the screen, away from the edge it just reached
   st.tx = window.innerWidth * (dir > 0 ? 0.55 : 0.45); st.ty = window.innerHeight * 0.35; st.nextPick = born + 3500;
   const stop = (fade) => {
-    if (dead) return; dead = true; cancelAnimationFrame(raf); stopRoam = null;
+    if (dead) return; dead = true; cancelAnimationFrame(raf); flock.delete(ent);
     if (fade) bird.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1200, fill: 'forwards' }).onfinish = () => bird.remove(); else bird.remove();
   };
-  stopRoam = stop;
+  ent.stop = stop;
   const tick = (now) => {
     if (dead) return;
     raf = requestAnimationFrame(tick);
@@ -172,6 +174,11 @@ function fly(layer, origin, dir, word, onGone) {
   flap.className = 'fly-flap';
   bird.appendChild(flap);
   layer.appendChild(bird);
+  // this bird counts as 'out' from now on (the same entry is handed to roam() when the hop is over)
+  const ent = {
+    stop: () => { bird.getAnimations().forEach((an) => an.cancel()); flap.getAnimations().forEach((an) => an.cancel()); bird.remove(); flock.delete(ent); },
+  };
+  flock.add(ent);
 
   // Phase 1 (hop out + the fast pass over the word) is a timed animation. Phase 2 (after the cut) is a slow, free roam that keeps going until sign-in.
   const DP = DUR * SEG.B;
@@ -183,7 +190,7 @@ function fly(layer, origin, dir, word, onGone) {
     { duration: DP, easing: 'linear', fill: 'forwards' }
   ).onfinish = () => {
     bird.getAnimations().forEach((an) => an.cancel());
-    roam(layer, bird, flap, size, dir, last, passSpeed, onGone);
+    roam(layer, bird, flap, size, dir, last, passSpeed, onGone, ent);
   };
 
   // wing beat: fast flapping while taking off and looping, easing into a glide
@@ -240,6 +247,10 @@ export default function LoginPage() {
   const [name, setName] = useState('');          // the name shown in the gap (kept while the gap closes again)
   const [uploadFor, setUploadFor] = useState(null); // 'pratik' | 'ashish' while the secret upload window is open
   const [birdGone, setBirdGone] = useState(false); // the bird has flown out of the window: no birds left
+  const [joined, setJoined] = useState(true);     // the two halves of the word are together and at rest
+  const [closing, setClosing] = useState(false);   // the password box is sliding away
+  const closingRef = useRef(false);
+  const birdId = useRef(0);     // id of the newest bird: only that bird leaving closes the login
 
   const layer = useRef(null);
   const wordRef = useRef(null);
@@ -248,14 +259,14 @@ export default function LoginPage() {
   const letterEls2 = useRef([]);  // bottom half of each letter
   const clicks = useRef({ letter: '', n: 0, t: 0 });
   const timers = useRef([]);
-  const flew = useRef(false);  // the bird is out: it follows the person onto the site after sign-in
   const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.current.push(id); };
-  useEffect(() => () => { timers.current.forEach(clearTimeout); if (stopRoam) stopRoam(false); }, []);
+  useEffect(() => () => { timers.current.forEach(clearTimeout); stopAll(); }, []);
 
   const tap = (i) => {
     const letter = WORD[i];
     const el = letterEls.current[i];
-    if (user || uploadFor) return;
+    if (uploadFor) return;
+    if (user && !closingRef.current) return; // the letters work again as soon as the login starts closing
     for (const e of [el, letterEls2.current[i]]) {
       e?.animate(
         [{ transform: 'none' }, { transform: 'translateY(4px) scale(1.04, 0.95)', offset: 0.3 }, { transform: 'translateY(-6px) scale(0.98, 1.04)', offset: 0.65 }, { transform: 'none' }],
@@ -271,31 +282,47 @@ export default function LoginPage() {
     if (UPLOAD[letter]) { setUploadFor(UPLOAD[letter]); return; } // E x3 / S x3: the secret uploader
     const who = WHO[letter];
     if (!who) return;
+    if (closingRef.current) { // tapped again while the login was still closing: cancel the closing and start over
+      timers.current.forEach(clearTimeout); timers.current = [];
+      closingRef.current = false;
+      setClosing(false); setPanel(false); setSplit(false); setShow(false);
+    }
     setUser(who);
     setName(USERS[who].name);
     setError('');
     setPassword('');
     setAway(i);
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || !layer.current || !el) { setSplit(true); setPanel(true); setAway(-1); return; }
+    // no animation wanted, or ten birds are already out: the login just opens, without a new bird
+    if (reduced || !layer.current || !el || flock.size >= MAX_BIRDS) { setSplit(true); setPanel(true); setAway(-1); return; }
     const dir = DIR[letter] || 1;
     const word = wordRef.current.getBoundingClientRect();
-    if (stopRoam) stopRoam(false); // an older bird still wandering is removed first
-    flew.current = true;
+    // a new bird comes out; the birds that are already out keep flying (up to MAX_BIRDS at the same time)
+    const id = ++birdId.current;
     setBirdGone(false);
-    const dur = fly(layer.current, el.getBoundingClientRect(), dir, word, () => { flew.current = false; setBirdGone(true); });
+    const dur = fly(layer.current, el.getBoundingClientRect(), dir, word, () => { if (id === birdId.current) setBirdGone(true); }); // only the newest bird leaving closes the login
     const pass1 = dur * SEG.B;
     later(() => setSplit(true), pass1);               // the bird has crossed the whole word: top and bottom halves part
     later(() => setPanel(true), pass1 + 1300);        // then the password field
     later(() => setAway(-1), Math.min(dur, 2600));
-    // (the bird stays out, slowly roaming the page)
+    // (the bird stays out, slowly roaming the page, until it leaves by itself)
   };
 
+  // the halves count as 'joined' again only after they have finished closing (the layer transition is 1.7 s)
+  useEffect(() => {
+    if (split) { setJoined(false); return undefined; }
+    const id = setTimeout(() => setJoined(true), 1800);
+    return () => clearTimeout(id);
+  }, [split]);
+
+  /* Closing, in order: the password box slides away, then the two halves of the word glide back together while the name fades, then the name is removed. */
   const reset = () => {
-    if (busy) return;
-    setPanel(false); setSplit(false); setPassword(''); setError(''); setShow(false); setAway(-1);
+    if (busy || closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
     clicks.current = { letter: '', n: 0, t: 0 };
-    later(() => { setUser(null); setName(''); }, 1200); // the gap closes first, then the name goes
+    later(() => { setPanel(false); setClosing(false); setPassword(''); setError(''); setShow(false); setAway(-1); setSplit(false); }, 460);
+    later(() => { setUser(null); setName(''); closingRef.current = false; }, 460 + 1850);
   };
 
   // no birds left: the login closes by itself (never while a password is typed or being checked; it closes as soon as the box is empty)
@@ -322,11 +349,9 @@ export default function LoginPage() {
       const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, password }) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error || 'Could not sign in. Try again.'); setShake((s) => s + 1); setBusy(false); return; }
-      try { if (flew.current) sessionStorage.setItem('nest-bird-intro', '1'); } catch (e2) { /* private mode */ }
+      try { if (flock.size > 0) sessionStorage.setItem('nest-bird-intro', '1'); } catch (e2) { /* private mode */ }
       const next = new URLSearchParams(window.location.search).get('next');
       const dest = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
-      await coverScreen('up');   // a flock of birds sweeps the whole screen from bottom-left to top-right; the home page then reveals itself the same way
-      armTransition('up');
       window.location.assign(dest);
     } catch (err) {
       setError('No connection. Try again.');
@@ -342,7 +367,7 @@ export default function LoginPage() {
 
       <h1 className="sr-only">Nest</h1>
       <div className="lg-stage">
-        <div className={`lg-word ${split ? 'split' : ''}`} ref={wordRef} aria-hidden="true">
+        <div className={`lg-word ${split ? 'split' : ''} ${joined ? 'joined' : ''}`} ref={wordRef} aria-hidden="true">
           {['top', 'bot'].map((part) => (
             <span key={part} className={`lg-layer lg-${part}`}>
               {WORD.map((ch, i) => (
@@ -355,7 +380,7 @@ export default function LoginPage() {
         </div>
 
         {panel && user && (
-          <form className="lg-panel" ref={panelRef} onSubmit={submit} noValidate>
+          <form className={`lg-panel ${closing ? 'out' : ''}`} ref={panelRef} onSubmit={submit} noValidate>
             <input className="sr-only" type="text" name="username" value={user} readOnly autoComplete="username" tabIndex={-1} aria-hidden="true" />
             <div className={`lg-field ${shake ? 'shake' : ''}`} key={shake}>
               <input type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }}
