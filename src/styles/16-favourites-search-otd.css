@@ -27,7 +27,7 @@
 .fav-heart.on-tile:hover { transform: scale(1.1); }
 .fav-heart.on-lobby { top: 6px; left: 6px; }
 .lobby-tile:hover .fav-heart.on-lobby, .fav-heart.on-lobby:focus-visible, .fav-heart.on-lobby.on { opacity: 1; transform: scale(1); }
-@media (hover: none) { .fav-heart.on-tile, .fav-heart.on-lobby { opacity: 1; transform: scale(1); width: 28px; height: 28px; } .fav-heart.on-tile:not(.on), .fav-heart.on-lobby:not(.on) { background: rgba(255, 255, 255, 0.7); } }
+@media (hover: none) { .fav-heart.on-tile, .fav-heart.on-lobby { opacity: 1; transform: scale(1); width: 28px; height: 28px; } .fav-heart.on-tile:not(.on), .fav-heart.on-lobby:not(.on) { opacity: 0; pointer-events: none; } } /* phone: the empty heart stays hidden; only a favourite shows its heart (hold a photo for the menu) */
 .ap-month-grid .fav-heart.on-tile { width: 26px; height: 26px; top: 5px; right: 5px; }
 .ap-month-grid .fav-heart.on-tile .icon { width: 14px; height: 14px; }
 
@@ -64,7 +64,7 @@
 .fav-star.on-ecard { position: absolute; z-index: 3; bottom: 9px; left: 9px; width: 32px; height: 32px; border-radius: 50%; opacity: 0; transform: scale(0.9); }
 .ecard:hover .fav-star.on-ecard, .fav-star.on-ecard:focus-visible, .fav-star.on-ecard.on { opacity: 1; transform: scale(1); }
 .fav-star.on-ecard:hover { transform: scale(1.1); }
-@media (hover: none) { .fav-star.on-ecard { opacity: 1; transform: scale(1); } .fav-star.on-ecard:not(.on) { background: rgba(255, 255, 255, 0.78); } }
+@media (hover: none) { .fav-star.on-ecard { opacity: 1; transform: scale(1); } .fav-star.on-ecard:not(.on) { opacity: 0; pointer-events: none; } } /* phone: an unstarred star stays hidden */
 
 /* Event page: top-left of the cover card */
 .album-cover { position: relative; }
@@ -215,10 +215,13 @@
 .tl-card.show-star .fav-star.on-tl, .tl-card:focus-within .fav-star.on-tl, .fav-star.on-tl.on { opacity: 1; transform: scale(1); pointer-events: auto; }
 .tl-card .fav-star.on-tl:hover { transform: scale(1.1); }
 
-/* starred: plain badge, star in a deep dark yellow; card border stays normal */
-.fav-star.on-tl.on, [data-theme='dark'] .fav-star.on-tl.on { color: #8a5a00; background: var(--surface-2); box-shadow: none; }
-[data-theme='dark'] .fav-star.on-tl.on { background: rgba(255, 255, 255, 0.07); }
-.fav-star.on-tl.on .icon { filter: none; }
+/* starred: white star on a yellow, slightly raised (3D) badge with a small glow; the card border stays normal */
+.fav-star.on-tl.on, [data-theme='dark'] .fav-star.on-tl.on {
+  color: #ffffff;
+  background: radial-gradient(circle at 32% 24%, #ffe786 0%, #f7bd22 46%, #dd8f00 100%);
+  box-shadow: inset 0 1.5px 1.5px rgba(255, 255, 255, 0.6), inset 0 -3px 4px rgba(150, 88, 0, 0.45), 0 3px 5px rgba(120, 72, 0, 0.35), 0 0 9px rgba(247, 189, 34, 0.5);
+}
+.fav-star.on-tl.on .icon { filter: drop-shadow(0 1px 1px rgba(130, 78, 0, 0.55)); }
 /* phone: the Event / Random tag only steps aside when the star is showing */
 .tl-sec.narrow .tl-kind { right: 12px; transition: right 0.2s var(--ease); }
 .tl-sec.narrow .tl-card.show-star .tl-kind, .tl-sec.narrow .tl-card.is-starred .tl-kind { right: 50px; }
@@ -261,4 +264,38 @@ html:not([data-theme='dark']) .tl-card {
   .sb-top .sb-me .uc, .sb-top .sb-me .sb-avatar { flex: none; }
   .sb-top .sb-name { flex: 1 1 auto; font-size: 12.5px; letter-spacing: 0.03em; word-spacing: 0; }
   .sb-userrow .sb-theme, .sb-userrow .sb-out { width: 28px; height: 28px; }
+}
+
+/* ---------- phone: hold a photo -> icon-only quick menu ---------- */
+@media (hover: none) {
+  .tile, .ap-cell, .lobby-hit, .tile img, .ap-cell img, .lobby-hit img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .tile.is-held, .ap-cell.is-held, .lobby-hit.is-held { transform: scale(0.96); box-shadow: 0 0 0 3px var(--terra); transition: transform 0.18s var(--ease); }
+}
+.qm {
+  position: fixed; z-index: 400; display: flex; align-items: center; gap: 2px; padding: 6px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-lg);
+  animation: qm-pop 0.16s var(--ease) both;
+}
+.qm-btn {
+  display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: none; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color 0.15s, transform 0.12s;
+}
+.qm-btn:active { background: var(--surface-2); transform: scale(0.9); }
+.qm-btn.is-fav { color: #e0245e; }
+.qm-btn.qm-danger { color: #d93025; }
+@keyframes qm-pop { from { opacity: 0; transform: scale(0.88); } to { opacity: 1; transform: scale(1); } }
+
+/* album page: the "more actions" menu must sit above the photos below the header */
+.album-head { position: relative; z-index: 30; }
+@media (max-width: 700px) { .amenu-pop { max-width: calc(100vw - 32px); min-width: 190px; } }
+
+/* dropdowns on phones: smaller, kept inside the screen (Dropdown.jsx also shifts/flips them) so the page never scrolls sideways */
+.dd-menu { max-width: calc(100vw - 20px); }
+@media (max-width: 700px) {
+  html, body { overflow-x: clip; }
+  .dd-menu, .ap-toolbar .dd-menu { min-width: 0; width: max-content; max-width: min(260px, calc(100vw - 20px)); max-height: min(260px, 45vh); padding: 4px; }
+  .dd-opt { padding: 7px 10px; gap: 10px; font-size: 13px; }
+  .dd-opt.has-lead { padding: 6px 10px 6px 6px; gap: 9px; }
+  .dd-opt small { font-size: 11px; }
+  .ap-toolbar .dd-opt .apc-ico { transform: scale(0.88); }
 }

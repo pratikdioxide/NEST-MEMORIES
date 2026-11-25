@@ -11,6 +11,7 @@ import MoveDialog from '../../components/MoveDialog';
 import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from '../../components/PhotoActions';
 import SearchBox from '../../components/SearchBox';
 import { FavHeart } from '../../components/FavButtons';
+import { useQuickMenu, QuickMenu } from '../../components/QuickMenu';
 import { NestIllustration } from '../../components/Illustrations';
 import { OwnerBadge } from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
@@ -58,6 +59,7 @@ function PhotosContent() {
   const [sel, setSel] = useState(() => new Set());
   const [editor, setEditor] = useState(null);
   const [mover, setMover] = useState(null);
+  const qm = useQuickMenu();
   const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
 
   // Select a whole day or month at once (only the photos you are allowed to change), so one date change moves the whole group.
@@ -211,7 +213,8 @@ function PhotosContent() {
                         const i = indexOf.get(p.id);
                         const al = p.albumId ? albumMap.get(p.albumId) : null;
                         return (
-                          <button key={p.id} type="button" className={`ap-cell ${sel.has(p.id) ? 'is-selected' : ''}`}
+                          <button key={p.id} type="button" className={`ap-cell ${sel.has(p.id) ? 'is-selected' : ''} ${qm.menu?.photo.id === p.id ? 'is-held' : ''}`}
+                            {...qm.bind(p, { disabled: selecting })}
                             onClick={(e) => (selecting ? (editable(p) && range.pick(p.id, e.shiftKey)) : openViewer(ids, i, al ? { albumId: al.id } : undefined))}
                             aria-pressed={selecting ? sel.has(p.id) : undefined}
                             aria-label={`Open ${al ? al.title + ' · ' : ''}${fmtDate(p.takenAt)}`}>
@@ -255,6 +258,7 @@ function PhotosContent() {
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
         </div>
       )}
+      {qm.menu && <QuickMenu menu={qm.menu} onClose={qm.close} canEdit={editable} onSelect={(ph) => { setSelecting(true); setSel(new Set([ph.id])); }} onEdit={(ph) => setEditor([ph.id])} onMove={(ph) => setMover([ph.id])} />}
       {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={stop} />}
       {mover && <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={stop} />}
     </div>

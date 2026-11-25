@@ -8,6 +8,7 @@ import Windowed, { chunk } from '../../components/Windowed';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
 import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from '../../components/PhotoActions';
 import { FavHeart } from '../../components/FavButtons';
+import { useQuickMenu, QuickMenu } from '../../components/QuickMenu';
 import { NestIllustration } from '../../components/Illustrations';
 import { OwnerBadge } from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
@@ -36,6 +37,7 @@ function LobbyContent() {
   const [sel, setSel] = useState(new Set());
   const [mover, setMover] = useState(null); // array of photo ids being filed
   const [editor, setEditor] = useState(null); // array of photo ids whose date / circles are being edited
+  const qm = useQuickMenu();
   const seen = useRef(null);
   const [syncing, setSyncing] = useState(false);
 
@@ -151,7 +153,7 @@ function LobbyContent() {
                       const shared = isShared(p);
                       return (
                         <div key={p.id} className={`lobby-tile ${on ? 'is-selected' : ''}`}>
-                          <button type="button" className="lobby-hit"
+                          <button type="button" className={`lobby-hit ${qm.menu?.photo.id === p.id ? 'is-held' : ''}`} {...qm.bind(p, { disabled: selecting })}
                             onClick={(e) => (selecting ? (editable(p) && range.pick(p.id, e.shiftKey)) : openViewer(ids, i, { title: 'Lobby' }))}
                             aria-pressed={selecting ? on : undefined}
                             aria-label={selecting ? `Select photo ${i + 1}` : `Open photo ${i + 1}`}>
@@ -209,6 +211,7 @@ function LobbyContent() {
         </div>
       )}
 
+      {qm.menu && <QuickMenu menu={qm.menu} onClose={qm.close} canEdit={editable} onSelect={(ph) => { setSelecting(true); setSel(new Set([ph.id])); }} onEdit={(ph) => setEditor([ph.id])} onMove={(ph) => setMover([ph.id])} />}
       {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={() => { if (selecting) stop(); }} />}
 
       {mover && (

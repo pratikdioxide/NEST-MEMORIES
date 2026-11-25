@@ -4,11 +4,13 @@ import PhotoImg from './PhotoImg';
 import { FavHeart } from './FavButtons';
 import Windowed, { chunk } from './Windowed';
 import { useLibrary } from '../core/store';
+import { useQuickMenu, QuickMenu } from './QuickMenu';
 
 const PER_BLOCK = 40; // tiles per block; blocks far off screen are emptied (see Windowed)
 
-export default function PhotoGrid({ photos, onOpen, selecting = false, selected, onToggle }) {
+export default function PhotoGrid({ photos, onOpen, selecting = false, selected, onToggle, onSelect, onEdit, onMove }) {
   const { commentCount, favPhotoIds, actions } = useLibrary();
+  const qm = useQuickMenu();
   return (
     <>
       {chunk(photos, PER_BLOCK).map((part, bi) => (
@@ -19,7 +21,8 @@ export default function PhotoGrid({ photos, onOpen, selecting = false, selected,
               const n = commentCount.get('photo:' + p.id) || 0;
               const on = selected?.has(p.id);
               return (
-                <button key={p.id} type="button" className={`tile t${i % 5} ${on ? 'is-selected' : ''}`}
+                <button key={p.id} type="button" className={`tile t${i % 5} ${on ? 'is-selected' : ''} ${qm.menu?.photo.id === p.id ? 'is-held' : ''}`}
+                  {...qm.bind(p, { disabled: selecting })}
                   style={{ aspectRatio: `${p.w} / ${p.h}` }}
                   onClick={(e) => (selecting ? onToggle(p.id, e.shiftKey) : onOpen(i))}
                   aria-pressed={selecting ? !!on : undefined}
@@ -34,6 +37,7 @@ export default function PhotoGrid({ photos, onOpen, selecting = false, selected,
           </div>
         </Windowed>
       ))}
+      {qm.menu && <QuickMenu menu={qm.menu} onClose={qm.close} onSelect={onSelect} onEdit={onEdit} onMove={onMove} />}
     </>
   );
 }
