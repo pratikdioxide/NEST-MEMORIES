@@ -77,12 +77,14 @@ function planFlight(x0, y0, W, H, size, dir, word) {
 }
 
 
-/* After the cut the bird slows right down and wanders around the page. It keeps going until sign-in (then it carries on over the site) or, if nobody signs in, fades away. */
+/* After the cut the bird slows right down and wanders around the page. It keeps going until sign-in (then it carries on over the site) or, if nobody signs in,
+   after a while it flies out of the window for good (and onGone tells the page, which closes the login). */
+const ROAM_MS = 15000; // how long it wanders before it leaves
 let stopRoam = null;
-function roam(layer, bird, flap, size, dir, from, v0) {
+function roam(layer, bird, flap, size, dir, from, v0, onGone) {
   const st = { x: from.x, y: from.y, th: dir > 0 ? 0 : Math.PI, v: v0, tx: 0, ty: 0, nextPick: 0, rot: from.rot, flip: dir, dirT: dir, lf: 0 };
   const born = performance.now();
-  let last = born, raf = 0, dead = false;
+  let last = born, raf = 0, dead = false, leaving = false;
   const feather = (x, y) => {
     const f = document.createElement('span');
     f.className = 'fly-feather';
@@ -118,8 +120,14 @@ function roam(layer, bird, flap, size, dir, from, v0) {
     while (d < -Math.PI) d += 2 * Math.PI;
     const m = (now - born < 1800 ? 3.2 : 2.2) * dt;
     st.th += Math.max(-m, Math.min(m, d));
-    if (Math.hypot(st.tx - st.x, st.ty - st.y) < 90 || now > st.nextPick) pick(now);
-    st.v = lerp(st.v, 120 + Math.sin(now / 1400) * 12, Math.min(1, dt * 3.2)); // brake hard after the pass, then cruise slowly
+    if (!leaving && now - born > ROAM_MS) { // time to go: head for the nearest side of the window and keep climbing
+      leaving = true;
+      const W = window.innerWidth;
+      st.tx = st.x < W / 2 ? -size * 3 : W + size * 3;
+      st.ty = st.y - Math.min(160, Math.max(40, st.y * 0.4));
+    }
+    if (!leaving && (Math.hypot(st.tx - st.x, st.ty - st.y) < 90 || now > st.nextPick)) pick(now);
+    st.v = lerp(st.v, leaving ? 330 : 120 + Math.sin(now / 1400) * 12, Math.min(1, dt * (leaving ? 1.6 : 3.2))); // brake hard after the pass, then cruise slowly (speed up when leaving)
     st.x += Math.cos(st.th) * st.v * dt; st.y += Math.sin(st.th) * st.v * dt;
     const vx = Math.cos(st.th), vy = Math.sin(st.th);
     if (Math.abs(vx) > 0.2) st.dirT = vx >= 0 ? 1 : -1;
@@ -131,12 +139,15 @@ function roam(layer, bird, flap, size, dir, from, v0) {
     const sc = lerp(0.93, 0.7, Math.min(1, (now - born) / 1500));
     bird.style.transform = `translate(${st.x - size / 2}px, ${st.y - size / 2 + Math.sin(now / 350) * 3}px) scale(${st.flip}, 1) rotate(${st.rot}deg) scale(${sc})`;
     if (now - st.lf > 650) { st.lf = now; feather(st.x, st.y); }
-    if (now - born > 60000) stop(true); // nobody signed in: it drifts away
+    if (leaving) { // fully out of the window: gone for good
+      const W = window.innerWidth, H = window.innerHeight, m = size;
+      if (st.x < -m || st.x > W + m || st.y < -m || st.y > H + m) { stop(false); onGone?.(); }
+    }
   };
   raf = requestAnimationFrame(tick);
 }
 
-function fly(layer, origin, dir, word) {
+function fly(layer, origin, dir, word, onGone) {
   const W = window.innerWidth;
   const H = window.innerHeight;
   const size = Math.max(70, Math.min(170, origin.width * 1.05));
@@ -171,7 +182,7 @@ function fly(layer, origin, dir, word) {
     { duration: DP, easing: 'linear', fill: 'forwards' }
   ).onfinish = () => {
     bird.getAnimations().forEach((an) => an.cancel());
-    roam(layer, bird, flap, size, dir, last, passSpeed);
+    roam(layer, bird, flap, size, dir, last, passSpeed, onGone);
   };
 
   // wing beat: fast flapping while taking off and looping, easing into a glide
@@ -227,6 +238,7 @@ export default function LoginPage() {
   const [split, setSplit] = useState(false);     // the two halves of the word have parted
   const [name, setName] = useState('');          // the name shown in the gap (kept while the gap closes again)
   const [uploadFor, setUploadFor] = useState(null); // 'pratik' | 'ashish' while the secret upload window is open
+  const [birdGone, setBirdGone] = useState(false); // the bird has flown out of the window: no birds left
 
   const layer = useRef(null);
   const wordRef = useRef(null);
@@ -267,8 +279,10 @@ export default function LoginPage() {
     if (reduced || !layer.current || !el) { setSplit(true); setPanel(true); setAway(-1); return; }
     const dir = DIR[letter] || 1;
     const word = wordRef.current.getBoundingClientRect();
+    if (stopRoam) stopRoam(false); // an older bird still wandering is removed first
     flew.current = true;
-    const dur = fly(layer.current, el.getBoundingClientRect(), dir, word);
+    setBirdGone(false);
+    const dur = fly(layer.current, el.getBoundingClientRect(), dir, word, () => { flew.current = false; setBirdGone(true); });
     const pass1 = dur * SEG.B;
     later(() => setSplit(true), pass1);               // the bird has crossed the whole word: top and bottom halves part
     later(() => setPanel(true), pass1 + 1300);        // then the password field
@@ -282,6 +296,11 @@ export default function LoginPage() {
     clicks.current = { letter: '', n: 0, t: 0 };
     later(() => { setUser(null); setName(''); }, 1200); // the gap closes first, then the name goes
   };
+
+  // no birds left: the login closes by itself (never while a password is typed or being checked; it closes as soon as the box is empty)
+  useEffect(() => {
+    if (birdGone && panel && !password && !busy) { setBirdGone(false); reset(); }
+  });
 
   // Esc, or a click outside the password box (while it is empty), goes back to the plain word
   useEffect(() => {
