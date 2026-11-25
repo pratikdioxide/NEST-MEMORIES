@@ -332,9 +332,9 @@ html:not([data-theme='dark']) .tl-card {
 
   /* the two boxes in one row, then the Lobby box full width */
   .home-side { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .home-side .otd, .home-side .otd-bottom { height: clamp(70px, 12dvh, 104px); }
-  .otd-title { top: 16px; font-size: 0.95rem; }
-  .otd-dots { top: 7px; }
+  .home-side .otd, .home-side .otd-bottom { height: clamp(104px, 18dvh, 150px); } /* the 2 small slideshows: taller */
+  .otd-title { top: 20px; font-size: 1.05rem; }
+  .otd-dots { top: 9px; }
   .home-side .lobbybox { order: 3; grid-column: 1 / -1; padding: 8px 14px; gap: 10px; }
   .lobbybox-fan { width: 70px; height: 46px; margin-right: 0; }
   .fan { width: 32px; height: 40px; }
