@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import Icon from '../../../components/Icon';
@@ -37,13 +38,31 @@ export default function AlbumPage() {
   const [mover, setMover] = useState(null);
   const [menu, setMenu] = useState(false);
   const menuRef = useRef(null);
+  const popRef = useRef(null);
   useEffect(() => {
     if (!menu) return;
-    const onDown = (e) => { if (!menuRef.current?.contains(e.target)) setMenu(false); };
+    const onDown = (e) => { if (!menuRef.current?.contains(e.target) && !popRef.current?.contains(e.target)) setMenu(false); };
     const onKey = (e) => { if (e.key === 'Escape') setMenu(false); };
+    const close = () => setMenu(false);
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', close, true);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); window.removeEventListener('resize', close); window.removeEventListener('scroll', close, true); };
+  }, [menu]);
+  // Smart opener: the menu lives on <body> (so nothing can cover it), opens under the button, flips above if there is no room, and never leaves the screen.
+  useLayoutEffect(() => {
+    const pop = popRef.current, btn = menuRef.current?.querySelector('.amenu-btn');
+    if (!menu || !pop || !btn) return;
+    const b = btn.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    const vw = document.documentElement.clientWidth, vh = window.innerHeight, pad = 10;
+    const left = Math.max(pad, Math.min(b.left, vw - w - pad));
+    const below = vh - b.bottom - pad, above = b.top - pad;
+    const up = h > below && above > below;
+    pop.style.left = `${left}px`;
+    pop.style.top = up ? `${Math.max(pad, b.top - 8 - h)}px` : `${b.bottom + 8}px`;
+    pop.style.maxHeight = `${Math.max(140, up ? above - 8 : below - 8)}px`;
+    pop.style.transformOrigin = `${Math.max(0, b.left + b.width / 2 - left)}px ${up ? 'bottom' : 'top'}`;
   }, [menu]);
   const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
   const orderIds = useMemo(() => (byAlbum.get(id) || []).map((p) => p.id), [byAlbum, id]);
@@ -93,13 +112,14 @@ export default function AlbumPage() {
                   <button type="button" className={`btn btn-ghost amenu-btn ${menu || selecting ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" onClick={() => setMenu((o) => !o)}>
                     <Icon name="more" size={20} />
                   </button>
-                  {menu && (
-                    <div className="amenu-pop" role="menu">
+                  {menu && createPortal(
+                    <div className="amenu-pop" role="menu" ref={popRef}>
                       <button type="button" role="menuitem" className="amenu-item" onClick={() => { setMenu(false); openUpload({ albumId: id }); }}><Icon name="plus" size={18} strokeWidth={2.3} /><span>Add photos</span></button>
                       <button type="button" role="menuitem" className="amenu-item" disabled={!photos.length} onClick={() => { setMenu(false); downloadZip(album.title, photos.map((p) => ({ id: p.id, folder: '' }))); }}><Icon name="zip" size={17} /><span>Download all as zip</span></button>
                       <button type="button" role="menuitem" className="amenu-item" onClick={() => { setMenu(false); setEditing(true); }}><Icon name="edit" size={17} /><span>Edit {isEvent ? 'event' : 'day'}</span></button>
                       <button type="button" role="menuitem" className="amenu-item" disabled={!photos.length} onClick={() => { setMenu(false); if (selecting) stop(); else setSelecting(true); }}><Icon name={selecting ? 'close' : 'check'} size={17} strokeWidth={2.3} /><span>{selecting ? 'Done selecting' : 'Select photos'}</span></button>
-                    </div>
+                    </div>,
+                    document.body,
                   )}
                 </div>
               </div>
