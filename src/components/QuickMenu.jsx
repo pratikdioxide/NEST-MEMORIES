@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import { downloadPhotos } from '../core/download';
@@ -164,7 +165,8 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit }) 
   const act = (fn) => () => { onClose(); fn(); };
   const r = menu.rect;
   const hot = items.find((it) => it.key === menu.hot);
-  return (
+  if (typeof document === 'undefined') return null;
+  return createPortal(
     <div ref={ref} className="qm-layer" role="menu" aria-label="Photo actions" onContextMenu={(e) => e.preventDefault()}>
       <div className="qm-dim" />
       <div className="qm-photo" style={{ left: r.left, top: r.top, width: r.width, height: r.height }}>
@@ -185,6 +187,7 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit }) 
         const lx = Math.max(56, Math.min(q.x, window.innerWidth - 56));
         return <span className={`qm-label ${below ? 'below' : ''}`} style={{ left: lx, top: below ? q.y + BTN / 2 + 8 : q.y - BTN / 2 - 8 }}>{hot.label}</span>;
       })()}
-    </div>
+    </div>,
+    document.body,
   );
 }
