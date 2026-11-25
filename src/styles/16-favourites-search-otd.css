@@ -259,21 +259,35 @@ html:not([data-theme='dark']) .tl-card {
 /* ---------- phone: hold a photo -> icon-only quick menu ---------- */
 @media (hover: none) {
   .tile, .ap-cell, .lobby-hit, .tile img, .ap-cell img, .lobby-hit img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-  .tile.is-held, .ap-cell.is-held, .lobby-hit.is-held { transform: scale(0.96); box-shadow: 0 0 0 3px var(--terra); transition: transform 0.18s var(--ease); }
+  .tile.is-held, .ap-cell.is-held, .lobby-hit.is-held { opacity: 0; }
 }
-.qm {
-  position: fixed; z-index: 400; display: flex; align-items: center; gap: 2px; padding: 6px; border-radius: 999px;
-  background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-lg);
-  animation: qm-pop 0.16s var(--ease) both;
+/* Pinterest-style hold menu: dimmed screen, the photo lifted, round buttons fanned around the finger */
+html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscroll-behavior: none; }
+.qm-layer { position: fixed; inset: 0; z-index: 400; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.qm-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.74); animation: qm-fade 0.18s ease-out both; }
+.qm-photo {
+  position: absolute; overflow: hidden; border-radius: 14px; background: var(--surface-3); pointer-events: none;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); animation: qm-lift 0.22s var(--ease) both;
 }
+.qm-photo img, .qm-photo .ph-fallback { width: 100%; height: 100%; object-fit: cover; display: block; }
 .qm-btn {
-  display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
-  background: none; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color 0.15s, transform 0.12s;
+  position: absolute; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(52, 52, 52, 0.96); color: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  animation: qm-pop 0.22s var(--ease) backwards; transition: background-color 0.12s, transform 0.12s var(--ease);
 }
-.qm-btn:active { background: var(--surface-2); transform: scale(0.9); }
-.qm-btn.is-fav { color: #e0245e; }
-.qm-btn.qm-danger { color: #d93025; }
-@keyframes qm-pop { from { opacity: 0; transform: scale(0.88); } to { opacity: 1; transform: scale(1); } }
+.qm-btn.is-hot, .qm-btn:active { background: #fff; color: #111; transform: scale(1.18); }
+.qm-btn.is-fav { color: #ff5c8a; }
+.qm-btn.is-fav.is-hot { color: #e0245e; }
+.qm-btn.qm-danger { color: #ff6b5e; }
+.qm-btn.qm-danger.is-hot { color: #d93025; }
+.qm-label {
+  position: absolute; transform: translate(-50%, -100%); padding: 4px 10px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+  background: #fff; color: #111; font-size: 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+@keyframes qm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes qm-lift { from { transform: scale(1); } to { transform: scale(1.045); } }
+@keyframes qm-pop { from { opacity: 0; transform: scale(0.3); } to { opacity: 1; transform: scale(1); } }
 
 /* album page: the "more actions" menu must sit above the photos below the header */
 .album-head { position: relative; z-index: 30; }
