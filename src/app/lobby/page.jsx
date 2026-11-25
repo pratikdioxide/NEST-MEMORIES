@@ -165,7 +165,6 @@ function LobbyContent() {
                           <OwnerBadge item={p} compact className="lobby-owner" />
                           {!selecting && <FavHeart id={p.id} on={favPhotoIds.has(p.id)} toggle={actions.toggleFavPhoto} className="on-lobby" size={15} />}
                           {!admin && !editable(p) && <span className="lobby-chip" title="You can look at this one, but only its owner can change it">View only</span>}
-                          {admin && shared && <span className="lobby-chip" title="Shared with Ashish: he owns it now"><Icon name="share" size={11} />Given to Ashish</span>}
                           {!selecting && editable(p) && (
                             <button type="button" className={`lobby-add move ${shareable(p) ? 'under' : ''}`} onClick={() => setMover([p.id])} aria-label={`Add photo ${i + 1} to an event or random day`} title="Add to an event or random day">
                               <Icon name="folder" size={15} />
