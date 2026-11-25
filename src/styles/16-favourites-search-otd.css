@@ -1,0 +1,186 @@
+/* =====================================================================
+   Favourites (hearts on photos, stars on events), search, shift-click range select, "On this day" card, zip buttons.
+   Loaded last on purpose: it only adds to what the earlier files define.
+   ===================================================================== */
+
+/* ---------- icons that fill when switched on ---------- */
+.icon.is-filled { fill: currentColor; }
+
+/* ---------- heart on a photo ---------- */
+.fav-heart {
+  display: inline-grid; place-items: center; flex: none; padding: 0; border: 0; cursor: pointer; font: inherit;
+  color: #111; background: rgba(255, 255, 255, 0.94); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28); backdrop-filter: blur(6px);
+  transition: opacity 0.18s, transform 0.18s var(--ease), background-color 0.18s, color 0.18s;
+}
+.fav-heart:hover { transform: scale(1.1); }
+.fav-heart:focus-visible { outline: 2px solid var(--terra); outline-offset: 2px; }
+.fav-heart.on { color: #ef4444; }
+.fav-heart.on .icon { filter: drop-shadow(0 0 0 transparent); }
+@keyframes fav-pop { 0% { transform: scale(0.7); } 55% { transform: scale(1.28); } 100% { transform: scale(1); } }
+.fav-heart.on .icon, .fav-star.on .icon { animation: fav-pop 0.32s var(--ease); }
+
+/* on a tile: top-right corner; shown on hover, always when it is a favourite, always on touch screens */
+.fav-heart.on-tile, .fav-heart.on-lobby { position: absolute; z-index: 3; width: 30px; height: 30px; border-radius: 50%; opacity: 0; transform: scale(0.9); }
+.fav-heart.on-tile { top: 7px; right: 7px; }
+.tile:hover .fav-heart.on-tile, .ap-cell:hover .fav-heart.on-tile, .fav-heart.on-tile:focus-visible,
+.tile:focus-visible .fav-heart.on-tile, .ap-cell:focus-visible .fav-heart.on-tile, .fav-heart.on-tile.on { opacity: 1; transform: scale(1); }
+.fav-heart.on-tile:hover { transform: scale(1.1); }
+.fav-heart.on-lobby { top: 6px; left: 6px; }
+.lobby-tile:hover .fav-heart.on-lobby, .fav-heart.on-lobby:focus-visible, .fav-heart.on-lobby.on { opacity: 1; transform: scale(1); }
+@media (hover: none) { .fav-heart.on-tile, .fav-heart.on-lobby { opacity: 1; transform: scale(1); width: 28px; height: 28px; } .fav-heart.on-tile:not(.on), .fav-heart.on-lobby:not(.on) { background: rgba(255, 255, 255, 0.7); } }
+.ap-month-grid .fav-heart.on-tile { width: 26px; height: 26px; top: 5px; right: 5px; }
+.ap-month-grid .fav-heart.on-tile .icon { width: 14px; height: 14px; }
+
+/* in the photo viewer */
+.lb-bar-r { display: flex; align-items: center; gap: 6px; }
+.fav-heart.lb-heart { width: 40px; height: 40px; border-radius: 50%; background: var(--surface-2); color: var(--text); box-shadow: none; }
+.fav-heart.lb-heart:hover { background: var(--surface-3); }
+.fav-heart.lb-heart.on { color: #ef4444; }
+[data-theme='dark'] .fav-heart.lb-heart { background: rgba(255, 255, 255, 0.08); }
+[data-theme='dark'] .fav-heart.lb-heart:hover { background: rgba(255, 255, 255, 0.15); }
+/* text version (viewer side panel) */
+.fav-heart.btn, .fav-star.btn { box-shadow: none; backdrop-filter: none; gap: 8px; align-items: center; justify-content: center; display: inline-flex; }
+.fav-heart.btn { color: var(--text); background: transparent; }
+.fav-heart.btn.on { color: #ef4444; }
+.fav-heart.btn.on span { color: var(--text); }
+.fav-heart.btn:hover { transform: none; }
+
+/* ---------- star on an event / random day ---------- */
+.fav-star {
+  display: inline-grid; place-items: center; flex: none; padding: 0; border: 0; cursor: pointer; font: inherit;
+  color: #111; background: rgba(255, 255, 255, 0.94); box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28); backdrop-filter: blur(6px);
+  transition: opacity 0.18s, transform 0.18s var(--ease), background-color 0.18s, color 0.18s;
+}
+.fav-star:hover { transform: scale(1.1); }
+.fav-star:focus-visible { outline: 2px solid var(--terra); outline-offset: 2px; }
+.fav-star.on { color: #e7a100; }
+.fav-star.btn { color: var(--text); background: transparent; box-shadow: none; backdrop-filter: none; display: inline-flex; gap: 8px; }
+.fav-star.btn:hover { transform: none; }
+.fav-star.btn.on { color: #e7a100; }
+.fav-star.btn.on span { color: var(--text); }
+.album-actions .fav-star.btn, .album-actions .fav-heart.btn { min-height: 46px; }
+
+/* Events page card: top-left of the picture (the date tab moves beside it) */
+.fav-star.on-ecard { position: absolute; z-index: 3; top: 9px; left: 9px; width: 32px; height: 32px; border-radius: 50%; opacity: 0; transform: scale(0.9); }
+.ecard:hover .fav-star.on-ecard, .fav-star.on-ecard:focus-visible, .fav-star.on-ecard.on { opacity: 1; transform: scale(1); }
+.fav-star.on-ecard:hover { transform: scale(1.1); }
+.ecard-media .ecard-date { left: 48px; }
+@media (hover: none) { .fav-star.on-ecard { opacity: 1; transform: scale(1); } .fav-star.on-ecard:not(.on) { background: rgba(255, 255, 255, 0.78); } }
+
+/* Event page: top-left of the cover card */
+.album-cover { position: relative; }
+.fav-star.on-cover { position: absolute; z-index: 3; top: 16px; left: 16px; width: 36px; height: 36px; border-radius: 50%; }
+
+/* Timeline card: top-right (on a phone the Event / Random tag moves in beside it) */
+.fav-star.on-tl { position: absolute; z-index: 4; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); color: var(--muted); box-shadow: none; backdrop-filter: none; }
+.fav-star.on-tl:hover { background: var(--surface-3); color: var(--text); }
+.fav-star.on-tl.on { color: #e7a100; background: color-mix(in srgb, #e7a100 16%, var(--surface)); }
+[data-theme='dark'] .fav-star.on-tl { background: rgba(255, 255, 255, 0.07); }
+[data-theme='dark'] .fav-star.on-tl.on { background: rgba(231, 161, 0, 0.18); }
+.tl-sec.narrow .tl-kind { right: 50px; }
+.tl-sec.narrow .tl-head { padding-right: 132px; }
+.tl-sec:not(.narrow) .tl-head.pc { padding-right: 40px; }
+
+/* ---------- search box ---------- */
+.searchbox {
+  position: relative; display: flex; align-items: center; gap: 8px; flex: 1 1 280px; min-width: 200px; max-width: 420px; min-height: 38px; padding: 0 10px 0 12px;
+  border-radius: 12px; background: #f0f0f0; color: var(--muted); cursor: text; transition: background-color 0.16s, box-shadow 0.16s;
+}
+.searchbox:hover { background: #e2e2e2; }
+.searchbox:focus-within { background: var(--surface); box-shadow: 0 0 0 1.5px var(--text); color: var(--text); }
+.searchbox input { flex: 1; min-width: 0; height: 36px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 500; }
+.searchbox input::placeholder { color: var(--muted); opacity: 0.9; }
+.searchbox input::-webkit-search-cancel-button, .searchbox input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
+.searchbox-x { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-3); color: var(--text); cursor: pointer; }
+.searchbox-x:hover { background: var(--line-strong); }
+[data-theme='dark'] .searchbox { background: #1a1a1a; }
+[data-theme='dark'] .searchbox:hover { background: #282828; }
+[data-theme='dark'] .searchbox:focus-within { background: #0b0b0b; box-shadow: 0 0 0 1.5px #fff; }
+[data-theme='dark'] .searchbox-x { background: rgba(255, 255, 255, 0.14); }
+.ap-toolbar .searchbox { order: -1; }
+.fav-page .ap-toolbar { position: static; width: auto; margin-bottom: 6px; }
+
+/* Favourites filter button in the All photos bar */
+.ap-toolbar .ap-fav { display: inline-flex; align-items: center; gap: 7px; background: var(--surface-2); border-color: transparent; }
+.ap-toolbar .ap-fav b { padding: 1px 7px; border-radius: 999px; background: var(--surface-3); font-size: 11px; line-height: 1.5; }
+.ap-toolbar .ap-fav .icon { color: #ef4444; }
+.ap-toolbar .ap-fav.is-on { background: color-mix(in srgb, #ef4444 14%, var(--surface)); border-color: #ef4444; color: var(--text); }
+[data-theme='dark'] .ap-toolbar .ap-fav { background: rgba(255, 255, 255, 0.07); }
+[data-theme='dark'] .ap-toolbar .ap-fav b { background: rgba(255, 255, 255, 0.12); }
+[data-theme='dark'] .ap-toolbar .ap-fav.is-on { background: rgba(239, 68, 68, 0.16); }
+@media (max-width: 700px) {
+  .ap-toolbar .ap-search { grid-column: 1 / -1; max-width: none; }
+  .ap-toolbar .ap-fav { width: 100%; min-height: 46px; justify-content: center; border-radius: 12px; }
+}
+
+/* ---------- shift-click range select ---------- */
+.tile, .ap-cell, .lobby-tile, .lobby-hit { -webkit-user-select: none; user-select: none; }
+.selbar-hint { display: none; color: var(--muted); font-size: 12px; font-weight: 600; padding: 0 4px; }
+@media (hover: hover) and (min-width: 901px) { .selbar-hint { display: block; padding: 0 6px 8px; margin-bottom: 2px; } }
+
+/* ---------- Favourites page ---------- */
+.fav-page .fav-sec { padding-bottom: 8px; }
+.fav-page .yb-grid { padding-top: 12px; }
+.fav-page .ap-year-section { scroll-margin-top: 90px; }
+
+/* ---------- "On this day" card (home) ---------- */
+.otd { padding: 18px 14px 12px; }
+.otd .card-head { padding: 0 6px; margin-bottom: 10px; align-items: flex-start; }
+.otd-sub { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+.otd-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: grid; gap: 14px; align-content: start; padding: 0 2px 4px; }
+.otd-body::-webkit-scrollbar { display: none; }
+.otd-note { margin: 0 0 8px; padding: 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.otd-grid, .otd-strip { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.otd-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.otd-grid.n1 { grid-template-columns: minmax(0, 1fr); }
+.otd-grid.n2, .otd-grid.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.otd-strip { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.otd-tile { position: relative; display: block; width: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 12px; background: var(--surface-3); cursor: zoom-in; aspect-ratio: 1; }
+.otd-grid.n1 .otd-tile { aspect-ratio: 16 / 10; }
+.otd-strip .otd-tile { border-radius: 9px; }
+.otd-tile img, .otd-tile .ph-fallback { width: 100%; height: 100%; object-fit: cover; transition: transform 0.4s var(--ease); }
+.otd-tile:hover img { transform: scale(1.06); }
+.otd-tile:focus-visible { outline: 2px solid var(--terra); outline-offset: 2px; }
+.otd-cap { position: absolute; inset: auto 0 0 0; padding: 14px 7px 5px; color: #fff; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; text-align: left; background: linear-gradient(transparent, rgba(0, 0, 0, 0.62)); pointer-events: none; }
+.otd-strip .otd-cap { padding: 10px 4px 3px; font-size: 9.5px; text-align: center; }
+.otd-h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; padding: 12px 4px 0; border-top: 1px solid var(--line); font-size: 13.5px; font-weight: 800; letter-spacing: -0.005em; }
+.otd-h em { color: var(--muted); font-size: 12px; font-style: normal; font-weight: 600; }
+.otd-empty { display: grid; justify-items: center; gap: 8px; padding: 26px 14px; color: var(--muted); text-align: center; }
+.otd-empty p { margin: 0; max-width: 24ch; font-size: 13.5px; }
+.otd .link-quiet { margin-top: 4px; }
+
+/* tablet: the card sits beside the lobby box, so it becomes a header and one row of pictures per section */
+@media (max-width: 1080px) {
+  .otd { flex: none; padding: 12px 12px 10px; }
+  .otd .card-head { margin-bottom: 6px; }
+  .otd .card-head small { display: block; }
+  .otd-body { gap: 8px; max-height: 190px; }
+  .otd-grid, .otd-grid.n2, .otd-grid.n4, .otd-grid.n1 { grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); grid-template-rows: 54px; grid-auto-rows: 0; gap: 6px; overflow: hidden; }
+  .otd-grid .otd-tile, .otd-grid.n1 .otd-tile { aspect-ratio: auto; height: 54px; border-radius: 9px; }
+  .otd-grid .otd-cap { display: none; }
+  .otd-strip { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); grid-template-rows: 40px; grid-auto-rows: 0; overflow: hidden; }
+  .otd-strip .otd-tile { height: 40px; aspect-ratio: auto; }
+  .otd-strip .otd-cap { display: none; }
+  .otd-h { padding-top: 8px; margin-bottom: 6px; font-size: 12.5px; }
+  .otd-note { margin-bottom: 6px; }
+}
+/* phone: one slim row, so the home page still fits one screen; highlights only fill in when nothing falls on this day */
+@media (max-width: 720px) {
+  .otd { padding: 8px 10px 8px; }
+  .otd .card-head { display: flex; margin-bottom: 4px; }
+  .otd .card-head h2 { font-size: 1rem; }
+  .otd-sub { font-size: 11.5px; margin-top: 0; }
+  .otd-body { max-height: 74px; gap: 4px; }
+  .otd.has-day .otd-hl, .otd-note { display: none; }
+  .otd-grid, .otd-grid.n2, .otd-grid.n4, .otd-grid.n1 { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); grid-template-rows: 46px; gap: 5px; }
+  .otd-grid .otd-tile, .otd-grid.n1 .otd-tile { height: 46px; border-radius: 8px; }
+  .otd-hl .otd-h { padding-top: 0; border-top: 0; margin-bottom: 4px; }
+  .otd-strip { grid-template-rows: 46px; }
+  .otd-strip .otd-tile { height: 46px; }
+  .otd-empty { padding: 6px; grid-auto-flow: column; gap: 10px; }
+  .otd-empty p { font-size: 12.5px; max-width: none; }
+}
+[data-theme='dark'] .otd-h { border-top-color: rgba(255, 255, 255, 0.1); }
+
+/* zip button inside the circle list */
+.cm-btn .icon { pointer-events: none; }

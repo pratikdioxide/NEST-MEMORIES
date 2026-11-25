@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import Icon from '../../../components/Icon';
@@ -10,19 +10,22 @@ import CommentBox from '../../../components/CommentBox';
 import EventEditModal from '../../../components/EventEditModal';
 import PhotoEditDialog from '../../../components/PhotoEditDialog';
 import MoveDialog from '../../../components/MoveDialog';
-import { CopyButton, DownloadButton, ShareButtons } from '../../../components/PhotoActions';
+import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from '../../../components/PhotoActions';
+import { FavStar } from '../../../components/FavButtons';
 import { NestIllustration } from '../../../components/Illustrations';
 import { OwnerBadge } from '../../../components/UserCircle';
 import { useLibrary } from '../../../core/store';
 import { useUI } from '../../../core/ui';
 import { useSession } from '../../../core/session';
 import { ownerOf } from '../../../core/users';
+import { useRangeSelect } from '../../../core/useRangeSelect';
+import { downloadZip } from '../../../core/zip';
 import { fmtDate, fmtRange, plural } from '../../../core/utils';
 
 export default function AlbumPage() {
   const { id } = useParams();
   const router = useRouter();
-  const { albumMap, byAlbum, sorted, ready, actions } = useLibrary();
+  const { albumMap, byAlbum, photoMap, sorted, ready, favAlbumIds, actions } = useLibrary();
   const me = useSession();
   const { openViewer, openUpload } = useUI();
   const album = albumMap.get(id);
@@ -41,8 +44,9 @@ export default function AlbumPage() {
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
   }, [menu]);
-  const stop = () => { setSelecting(false); setSel(new Set()); };
-  const toggle = (pid) => setSel((cur) => { const n = new Set(cur); n.has(pid) ? n.delete(pid) : n.add(pid); return n; });
+  const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
+  const orderIds = useMemo(() => (byAlbum.get(id) || []).map((p) => p.id), [byAlbum, id]);
+  const range = useRangeSelect({ order: orderIds, sel, setSel, canPick: (pid) => { const ph = photoMap.get(pid); return Boolean(ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)); } }); // Shift-click selects everything between two photos
 
   if (!album) {
     return ready ? (
@@ -83,6 +87,7 @@ export default function AlbumPage() {
               {album.description && <p className="album-desc">{album.description}</p>}
               <div className="album-actions">
                 <button type="button" className="btn btn-primary" disabled={!photos.length} onClick={() => openViewer(ids, 0, { albumId: id })}><Icon name="play" size={14} />Open gallery</button>
+                <FavStar label id={id} on={favAlbumIds.has(id)} toggle={actions.toggleFavAlbum} className="btn btn-ghost" size={17} />
                 <div className="amenu" ref={menuRef}>
                   <button type="button" className={`btn btn-ghost amenu-btn ${menu || selecting ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" onClick={() => setMenu((o) => !o)}>
                     <Icon name="more" size={20} />
@@ -90,6 +95,7 @@ export default function AlbumPage() {
                   {menu && (
                     <div className="amenu-pop" role="menu">
                       <button type="button" role="menuitem" className="amenu-item" onClick={() => { setMenu(false); openUpload({ albumId: id }); }}><Icon name="plus" size={18} strokeWidth={2.3} /><span>Add photos</span></button>
+                      <button type="button" role="menuitem" className="amenu-item" disabled={!photos.length} onClick={() => { setMenu(false); downloadZip(album.title, photos.map((p) => ({ id: p.id, folder: '' }))); }}><Icon name="zip" size={17} /><span>Download all as zip</span></button>
                       <button type="button" role="menuitem" className="amenu-item" onClick={() => { setMenu(false); setEditing(true); }}><Icon name="edit" size={17} /><span>Edit {isEvent ? 'event' : 'day'}</span></button>
                       <button type="button" role="menuitem" className="amenu-item" disabled={!photos.length} onClick={() => { setMenu(false); if (selecting) stop(); else setSelecting(true); }}><Icon name={selecting ? 'close' : 'check'} size={17} strokeWidth={2.3} /><span>{selecting ? 'Done selecting' : 'Select photos'}</span></button>
                     </div>
@@ -101,6 +107,7 @@ export default function AlbumPage() {
 
         {cover && (
           <button type="button" className="album-cover" onClick={() => openViewer(ids, photos.indexOf(cover), { albumId: id })} aria-label="Open cover photo">
+            <FavStar inline id={id} on={favAlbumIds.has(id)} toggle={actions.toggleFavAlbum} className="on-cover" size={18} />
             <span className="ph"><PhotoImg photo={cover} full still eager badge="none" /></span>
             <figcaption><span>{fmtDate(album.date, false)}</span><span>{isEvent ? 'event' : 'day'}</span></figcaption>
           </button>
@@ -113,7 +120,7 @@ export default function AlbumPage() {
       </div>
 
       {photos.length ? (
-        <PhotoGrid photos={photos} onOpen={(n) => openViewer(ids, n, { albumId: id })} selecting={selecting} selected={sel} onToggle={(pid) => { const ph = photos.find((x) => x.id === pid); if (ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)) toggle(pid); }} />
+        <PhotoGrid photos={photos} onOpen={(n) => openViewer(ids, n, { albumId: id })} selecting={selecting} selected={sel} onToggle={(pid, shift) => { const ph = photoMap.get(pid); if (ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)) range.pick(pid, shift); }} />
       ) : (
         <div className="empty-inline"><NestIllustration className="empty-art sm" /><p>No photos here yet.</p><button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload({ albumId: id })}>Add photos</button></div>
       )}
@@ -126,11 +133,14 @@ export default function AlbumPage() {
       {selecting && (
         <div className="selbar" role="region" aria-label="Selection actions">
           <span className="selbar-count">{sel.size} selected</span>
+          <span className="selbar-hint">Shift-click to select a range</span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSel(sel.size ? new Set() : new Set(photos.filter((x) => me?.role === 'admin' || ownerOf(x) === me?.id).map((x) => x.id)))}>{sel.size ? 'Clear' : 'Select all'}</button>
           <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Move to…</button>
           <ShareButtons photos={photos.filter((x) => sel.has(x.id))} onDone={stop} />
+          <FavSelButton photos={photos.filter((x) => sel.has(x.id))} />
           <DownloadButton photos={photos.filter((x) => sel.has(x.id))} />
+          <ZipButton photos={photos.filter((x) => sel.has(x.id))} name={album.title} />
           {sel.size === 1 && <CopyButton photo={photos.find((x) => sel.has(x.id))} />}
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
         </div>

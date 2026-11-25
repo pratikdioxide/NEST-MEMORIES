@@ -29,7 +29,7 @@ export default function UserMenu() {
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
 
-  const here = path.startsWith('/lobby') || path.startsWith('/settings');
+  const here = path.startsWith('/lobby') || path.startsWith('/settings') || path.startsWith('/favourites');
 
   return (
     <div className="umenu" ref={ref}>
@@ -46,6 +46,9 @@ export default function UserMenu() {
           </div>
           <Link href="/lobby" role="menuitem" className={`umenu-item ${path.startsWith('/lobby') ? 'on' : ''}`}>
             <Icon name="lobby" size={19} /><span>Lobby</span>{lobby.length > 0 && <b>{lobby.length}</b>}
+          </Link>
+          <Link href="/favourites" role="menuitem" className={`umenu-item ${path.startsWith('/favourites') ? 'on' : ''}`}>
+            <Icon name="heart" size={19} /><span>Favourites</span>
           </Link>
           <Link href="/settings" role="menuitem" className={`umenu-item ${path.startsWith('/settings') ? 'on' : ''}`}>
             <Icon name="settings" size={19} /><span>Settings</span>

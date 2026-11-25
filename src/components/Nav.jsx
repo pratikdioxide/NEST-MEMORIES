@@ -70,6 +70,9 @@ export default function Nav() {
           <Link href="/photos" className={`sb-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}>
             <Icon name="grid" size={21} /><span>All photos</span>
           </Link>
+          <Link href="/favourites" className={`sb-item ${isActive('/favourites') ? 'is-active' : ''}`} aria-current={isActive('/favourites') ? 'page' : undefined}>
+            <Icon name="heart" size={21} /><span>Favourites</span>
+          </Link>
           <Link href="/lobby" className={`sb-item ${isActive('/lobby') ? 'is-active' : ''}`} aria-current={isActive('/lobby') ? 'page' : undefined}>
             <Icon name="lobby" size={21} /><span>Lobby</span>
             {lobby.length > 0 && <b className="sb-badge">{lobby.length}</b>}

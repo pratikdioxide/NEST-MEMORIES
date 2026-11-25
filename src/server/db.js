@@ -89,6 +89,12 @@ create table if not exists tg_sync (
   value text not null
 );
 alter table profiles add column if not exists theme text;
+create table if not exists favourites (
+  owner text not null,
+  kind text not null,
+  target_id text not null,
+  primary key (owner, kind, target_id)
+);
 create table if not exists passwords (
   user_id text primary key,
   hash text not null

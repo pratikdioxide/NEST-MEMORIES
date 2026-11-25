@@ -6,9 +6,10 @@ import Icon from '../components/Icon';
 import HomeSkeleton from '../components/skeletons/HomeSkeleton';
 import PhotoImg from '../components/PhotoImg';
 import { NestIllustration } from '../components/Illustrations';
+import OnThisDay from '../components/OnThisDay';
 import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
-import { fmtDate, fmtRange, plural } from '../core/utils';
+import { fmtRange, plural } from '../core/utils';
 
 const RAIL_MAX = 4; // phone: 3 thumbnails, the 4th slot is "+N more"
 const TILE = 76, TILE_GAP = 10; // PC thumbnail size / gap (kept in step with the CSS)
@@ -55,7 +56,7 @@ export default function HomePage() {
 }
 
 function HomeContent() {
-  const { events, sorted, byAlbum, lobby } = useLibrary();
+  const { events, byAlbum, lobby } = useLibrary();
   const { openViewer } = useUI();
 
   const slides = useMemo(() => {
@@ -130,20 +131,6 @@ function HomeContent() {
   }, [pop]);
   const go = (d) => setCur((c) => (c + d + slides.length) % slides.length);
   const fan = lobby.slice(0, 3);
-
-  // Show only as many recent rows as the column has room for, so nothing is ever cut in half.
-  const listRef = useRef(null);
-  const [cap, setCap] = useState(4);
-  useEffect(() => {
-    const el = listRef.current;
-    if (!el) return;
-    const calc = () => setCap(Math.max(1, Math.min(8, Math.floor(el.clientHeight / 68))));
-    calc();
-    const ro = new ResizeObserver(calc);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const recent = sorted.slice(0, cap);
 
   return (
     <div className="home">
@@ -236,33 +223,7 @@ function HomeContent() {
       </div>
 
       <aside className="home-side">
-        <section className="recent card-a">
-          <div className="card-head">
-            <div>
-              <h2>Recent</h2>
-              <small style={{ color: 'var(--muted)', fontSize: 12.5 }}>Latest albums and days</small>
-            </div>
-            <Link prefetch={false} href="/events" className="link-quiet">All</Link>
-          </div>
-          <ul className="recent-list" ref={listRef}>
-            {recent.map((a) => {
-              const list = byAlbum.get(a.id) || [];
-              const cover = list.find((p) => p.id === a.cover) || list[0];
-              return (
-                <li key={a.id}>
-                  <Link prefetch={false} href={`/albums/${a.id}`} className="recent-item">
-                    <span className="recent-thumb">{cover && <PhotoImg photo={cover} badge="sm" />}</span>
-                    <span className="recent-text">
-                      <strong>{a.title}</strong>
-                      <small>{fmtDate(a.date)} · {plural(list.length, 'photo')}</small>
-                    </span>
-                    {a.type === 'day' && <span className="mini-tag">Day</span>}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        <OnThisDay />
 
         <Link prefetch={false} href="/lobby" className="lobbybox card-a" aria-label="Open the lobby">
           <span className="lobbybox-fan" aria-hidden="true">

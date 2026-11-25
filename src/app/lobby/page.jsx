@@ -6,7 +6,8 @@ import PhotoImg from '../../components/PhotoImg';
 import MoveDialog from '../../components/MoveDialog';
 import Windowed, { chunk } from '../../components/Windowed';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
-import { CopyButton, DownloadButton, ShareButtons } from '../../components/PhotoActions';
+import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from '../../components/PhotoActions';
+import { FavHeart } from '../../components/FavButtons';
 import { NestIllustration } from '../../components/Illustrations';
 import { OwnerBadge } from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
@@ -14,6 +15,7 @@ import { useUI } from '../../core/ui';
 import { useSession } from '../../core/session';
 import { useProfiles } from '../../core/profiles';
 import { ownerOf } from '../../core/users';
+import { useRangeSelect } from '../../core/useRangeSelect';
 import { notify } from '../../core/toast';
 import { fmtDate, fmtDay, groupByDay, plural } from '../../core/utils';
 
@@ -24,7 +26,7 @@ export default function LobbyPage() {
 }
 
 function LobbyContent() {
-  const { lobby, actions, ready, refresh } = useLibrary();
+  const { lobby, photoMap, favPhotoIds, actions, ready, refresh } = useLibrary();
   const me = useSession();
   const { get } = useProfiles();
   const admin = me?.role === 'admin';
@@ -71,9 +73,9 @@ function LobbyContent() {
   const ids = useMemo(() => lobby.map((p) => p.id), [lobby]);
   const selectable = useMemo(() => lobby.filter(editable), [lobby, admin, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const allOn = selectable.length > 0 && sel.size === selectable.length;
-  const toggle = (id) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const range = useRangeSelect({ order: ids, sel, setSel, canPick: (id) => { const ph = photoMap.get(id); return Boolean(ph && editable(ph)); } }); // Shift-click selects everything between two photos
   const toggleAll = () => setSel(allOn ? new Set() : new Set(selectable.map((p) => p.id)));
-  const stop = () => { setSelecting(false); setSel(new Set()); };
+  const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
   const del = () => { if (sel.size && window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } };
 
   /* Share with Ashish: admin only, and only items that are Pratik's own (Ashish's own uploads are already his). */
@@ -150,7 +152,7 @@ function LobbyContent() {
                       return (
                         <div key={p.id} className={`lobby-tile ${on ? 'is-selected' : ''}`}>
                           <button type="button" className="lobby-hit"
-                            onClick={() => (selecting ? (editable(p) && toggle(p.id)) : openViewer(ids, i, { title: 'Lobby' }))}
+                            onClick={(e) => (selecting ? (editable(p) && range.pick(p.id, e.shiftKey)) : openViewer(ids, i, { title: 'Lobby' }))}
                             aria-pressed={selecting ? on : undefined}
                             aria-label={selecting ? `Select photo ${i + 1}` : `Open photo ${i + 1}`}>
                             <PhotoImg photo={p} />
@@ -158,6 +160,7 @@ function LobbyContent() {
                             {selecting && editable(p) && <span className="tile-check">{on && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
                           </button>
                           <OwnerBadge item={p} compact className="lobby-owner" />
+                          {!selecting && <FavHeart id={p.id} on={favPhotoIds.has(p.id)} toggle={actions.toggleFavPhoto} className="on-lobby" size={15} />}
                           {!admin && !editable(p) && <span className="lobby-chip" title="You can look at this one, but only its owner can change it">View only</span>}
                           {admin && shared && <span className="lobby-chip" title="Shared with Ashish: he owns it now"><Icon name="share" size={11} />Given to Ashish</span>}
                           {!selecting && editable(p) && (
@@ -193,11 +196,14 @@ function LobbyContent() {
       {selecting && (
         <div className="selbar" role="region" aria-label="Selection actions">
           <span className="selbar-count">{sel.size} selected</span>
+          <span className="selbar-hint">Shift-click to select a range</span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>{allOn ? 'Clear' : 'Select all'}</button>
           <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Add to…</button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
           <ShareButtons photos={lobby.filter((p) => sel.has(p.id))} onDone={stop} />
+          <FavSelButton photos={lobby.filter((p) => sel.has(p.id))} />
           <DownloadButton photos={lobby.filter((p) => sel.has(p.id))} />
+          <ZipButton photos={lobby.filter((p) => sel.has(p.id))} name="Lobby" />
           {sel.size === 1 && <CopyButton photo={lobby.find((p) => sel.has(p.id))} />}
           <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={del}><Icon name="trash" size={15} />Delete</button>
         </div>

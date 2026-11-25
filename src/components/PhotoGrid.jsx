@@ -1,13 +1,14 @@
 'use client';
 import Icon from './Icon';
 import PhotoImg from './PhotoImg';
+import { FavHeart } from './FavButtons';
 import Windowed, { chunk } from './Windowed';
 import { useLibrary } from '../core/store';
 
 const PER_BLOCK = 40; // tiles per block; blocks far off screen are emptied (see Windowed)
 
 export default function PhotoGrid({ photos, onOpen, selecting = false, selected, onToggle }) {
-  const { commentCount } = useLibrary();
+  const { commentCount, favPhotoIds, actions } = useLibrary();
   return (
     <>
       {chunk(photos, PER_BLOCK).map((part, bi) => (
@@ -20,10 +21,11 @@ export default function PhotoGrid({ photos, onOpen, selecting = false, selected,
               return (
                 <button key={p.id} type="button" className={`tile t${i % 5} ${on ? 'is-selected' : ''}`}
                   style={{ aspectRatio: `${p.w} / ${p.h}` }}
-                  onClick={() => (selecting ? onToggle(p.id) : onOpen(i))}
+                  onClick={(e) => (selecting ? onToggle(p.id, e.shiftKey) : onOpen(i))}
                   aria-pressed={selecting ? !!on : undefined}
                   aria-label={selecting ? `Select photo ${p.caption || i + 1}` : `Open photo ${p.caption || i + 1}`}>
                   <PhotoImg photo={p} />
+                  <FavHeart inline id={p.id} on={favPhotoIds.has(p.id)} toggle={actions.toggleFavPhoto} className="on-tile" />
                   {n > 0 && !selecting && <span className="tile-badge"><Icon name="chat" size={13} strokeWidth={2.6} />{n}</span>}
                   {selecting && <span className="tile-check">{on && <Icon name="check" size={16} strokeWidth={3.4} />}</span>}
                 </button>

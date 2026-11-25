@@ -11,17 +11,20 @@ import CircleLookDialog from '../../components/CircleLookDialog';
 import { createPortal } from 'react-dom';
 import Dropdown from '../../components/Dropdown';
 import UserCircle from '../../components/UserCircle';
+import { FavStar } from '../../components/FavButtons';
+import { downloadZip } from '../../core/zip';
 import { useLibrary } from '../../core/store';
 import { useUI } from '../../core/ui';
 import { useSession } from '../../core/session';
 import { useProfiles } from '../../core/profiles';
+import { notify } from '../../core/toast';
 import { ownerOf } from '../../core/users';
 import { MONTHS, fmtRange, plural } from '../../core/utils';
 
 /* One "post" on the train line: an event or a random day. */
 function Post({ album, side, index, authorFor, only, narrow }) {
   const author = authorFor(album);
-  const { byAlbum, commentCount } = useLibrary();
+  const { byAlbum, commentCount, favAlbumIds, actions } = useLibrary();
   const { openViewer } = useUI();
   const full = byAlbum.get(album.id) || [];
   const list = only ? full.filter((p) => only.has(p.id)) : full; // in a circle, a post shows just the photos that are in it
@@ -38,6 +41,7 @@ function Post({ album, side, index, authorFor, only, narrow }) {
   return (
     <article className={`tl-card ${side}`} style={{ '--i': Math.min(index, 6) }}>
       <span className="tl-dot" aria-hidden="true" />
+      <FavStar id={album.id} on={favAlbumIds.has(album.id)} toggle={actions.toggleFavAlbum} className="on-tl" size={17} />
       {narrow && kindTag}
       {!narrow && <time className="tl-vdate" dateTime={album.date}>{when}</time>}
       {!narrow && isEvent && <span className="tl-vkind">Event</span>}
@@ -166,7 +170,7 @@ function YearSection({ data, base = 0, narrow, authorFor, onlyFor }) {
 }
 
 /* Popup that lists every circle: tap the pencil to change its name / image / colour, "Events" to choose what is in it, the bin to delete it. */
-function ManageCircles({ circles, countOf, onLook, onEvents, onNew, onDelete, onClose }) {
+function ManageCircles({ circles, countOf, onLook, onEvents, onZip, onNew, onDelete, onClose }) {
   const [closing, setClosing] = useState(false);
   const close = () => { if (closing) return; setClosing(true); setTimeout(onClose, 180); };
   const { people, other } = splitCircles(circles);
@@ -213,6 +217,7 @@ function ManageCircles({ circles, countOf, onLook, onEvents, onNew, onDelete, on
                         <span className="cm-acts">
                           <button type="button" className="cm-btn" onClick={() => onLook(c)} aria-label={`Edit ${c.name}`} title="Edit name, image & colour"><Icon name="edit" size={15} /></button>
                           <button type="button" className="cm-btn" onClick={() => onEvents(c)} aria-label={`Choose events for ${c.name}`} title="Choose events & days"><Icon name="layers" size={15} /></button>
+                          <button type="button" className="cm-btn" onClick={() => onZip(c)} aria-label={`Download ${c.name} as zip`} title="Download this circle as a zip"><Icon name="zip" size={15} /></button>
                           {!c.builtin && <button type="button" className="cm-btn del" onClick={() => onDelete(c)} aria-label={`Delete ${c.name}`} title="Delete circle"><Icon name="trash" size={15} /></button>}
                         </span>
                       </div>
@@ -241,7 +246,7 @@ export default function TimelinePage() {
 }
 
 function TimelineContent() {
-  const { years: allYears, albums, circles, byAlbum, photoCircles, actions } = useLibrary();
+  const { years: allYears, albums, photos, albumMap, circles, byAlbum, photoCircles, actions } = useLibrary();
   const session = useSession();
   const { get } = useProfiles();
   const [active, setActive] = useState(null);
@@ -301,6 +306,12 @@ function TimelineContent() {
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
   }, [circOpen]);
+  /* A whole circle as one zip: every photo in it, in a folder per event / random day. */
+  const zipCircle = (c) => {
+    const list = photos.filter((p) => photoCircles.get(p.id)?.has(c.id));
+    if (!list.length) { notify({ key: 'zip', type: 'info', title: c.name, text: 'Nothing in this circle to download yet.' }); return; }
+    downloadZip(c.name, list.map((p) => ({ id: p.id, folder: p.albumId ? (albumMap.get(p.albumId)?.title || 'Event') : 'Lobby' })));
+  };
   const totalAll = allYears.reduce((n, y) => n + y.events.length + y.dayAlbums.length, 0);
 
   useEffect(() => {
@@ -355,6 +366,7 @@ function TimelineContent() {
               options={years.map((y) => ({ value: y.year, label: String(y.year), hint: [...y.events, ...y.dayAlbums].length }))}
             />
           )}
+          {circle && <button type="button" className="btn btn-ghost btn-sm" onClick={() => zipCircle(circle)} title={`Download everything in ${circle.name} as a zip`}><Icon name="zip" size={15} />Download circle</button>}
           <Link prefetch={false} href="/events" className="btn btn-primary btn-sm">Events<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
         </div>
       </header>
@@ -470,7 +482,7 @@ function TimelineContent() {
       </section>
       </div>
       <div className="tl-main">
-      {manage && <ManageCircles circles={circles} countOf={countOf}
+      {manage && <ManageCircles circles={circles} countOf={countOf} onZip={(c) => { setManage(false); zipCircle(c); }}
         onClose={() => setManage(false)}
         onNew={() => { setManage(false); startNew('other', 'manage'); }}
         onLook={(c) => { setManage(false); setLook({ circle: c, from: 'manage' }); }}

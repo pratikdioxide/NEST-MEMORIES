@@ -24,7 +24,7 @@ const circle = (r) => { const o = { id: r.id, name: r.name, tint: r.tint, albumI
 
 export async function loadLibrary(me) {
   const admin = USERS[me]?.role === 'admin';
-  const [a, p, c, ci] = await Promise.all([
+  const [a, p, c, ci, fv] = await Promise.all([
     admin ? query('select * from albums') : query('select * from albums where owner = $1', [me]),
     admin
       ? query('select * from photos')
@@ -35,8 +35,10 @@ export async function loadLibrary(me) {
           (target_type = 'album' and target_id in (select id from albums where owner = $1)) or
           (target_type = 'photo' and target_id in (select id from photos where owner = $1 or album_id in (select id from albums where owner = $1) or shared_with @> jsonb_build_array($1::text)))`, [me]),
     query('select * from circles where owner = $1', [me]),
+    query('select kind, target_id from favourites where owner = $1', [me]), // hearts and stars are personal: each person has their own
   ]);
-  return { albums: a.rows.map(album), photos: p.rows.map(photo), comments: c.rows.map(comment), circles: ci.rows.map(circle) };
+  const favs = { photos: fv.rows.filter((r) => r.kind === 'photo').map((r) => r.target_id), albums: fv.rows.filter((r) => r.kind === 'album').map((r) => r.target_id) };
+  return { albums: a.rows.map(album), photos: p.rows.map(photo), comments: c.rows.map(comment), circles: ci.rows.map(circle), favs };
 }
 
 /* A counter that goes up whenever the library changes, so the browser can ask "anything new?" with one tiny query instead of downloading everything. */
@@ -70,6 +72,20 @@ async function photoAccessUncached(me, id) {
   const shared = Array.isArray(r.shared_with) && r.shared_with.includes(me); // the admin shared this one with me
   if (!admin && r.owner !== me && r.album_owner !== me && !shared) return 'denied';
   return r;
+}
+
+/* The photos of a zip download that this user may see, keyed by id (one query for the whole batch). */
+export async function photosForZip(me, ids) {
+  const list = [...new Set((ids || []).map((x) => str(x, 80)))].slice(0, 5000);
+  if (!list.length) return new Map();
+  const admin = USERS[me]?.role === 'admin';
+  const { rows } = await query('select p.*, a.owner as album_owner from photos p left join albums a on a.id = p.album_id where p.id = any($1)', [list]);
+  const out = new Map();
+  for (const r of rows) {
+    const shared = Array.isArray(r.shared_with) && r.shared_with.includes(me);
+    if (admin || r.owner === me || r.album_owner === me || shared) out.set(r.id, r);
+  }
+  return out;
 }
 
 /* ---------- patches (only these fields can be changed) ---------- */
@@ -127,11 +143,15 @@ async function apply(c, me, admin, op) {
       if (!rows[0]) break;
       const ph = await c.query('select id, tg_msg_id, thumb_msg_id from photos where album_id = $1', [id]);
       await c.query(`delete from comments where target_type = 'album' and target_id = $1`, [id]);
+      await c.query(`delete from favourites where kind = 'album' and target_id = $1`, [id]);
       if (op.keepPhotos) {
         await c.query('update photos set album_id = null where album_id = $1', [id]);
       } else {
         const ids = ph.rows.map((r) => r.id);
-        if (ids.length) await c.query(`delete from comments where target_type = 'photo' and target_id = any($1)`, [ids]);
+        if (ids.length) {
+          await c.query(`delete from comments where target_type = 'photo' and target_id = any($1)`, [ids]);
+          await c.query(`delete from favourites where kind = 'photo' and target_id = any($1)`, [ids]);
+        }
         await c.query('delete from photos where album_id = $1', [id]);
         for (const r of ph.rows) gone.push(r.tg_msg_id, r.thumb_msg_id);
       }
@@ -185,6 +205,7 @@ async function apply(c, me, admin, op) {
       for (const r of rows) gone.push(r.tg_msg_id, r.thumb_msg_id);
       if (done.length) {
         await c.query(`delete from comments where target_type = 'photo' and target_id = any($1)`, [done]);
+        await c.query(`delete from favourites where kind = 'photo' and target_id = any($1)`, [done]);
         await c.query('update albums set cover = null where cover = any($1)', [done]);
       }
       break;
@@ -259,6 +280,20 @@ async function apply(c, me, admin, op) {
         `insert into comments (id, target_type, target_id, author, author_id, text, at) values ($1,$2,$3,$4,$5,$6,$7) on conflict (id) do nothing`,
         [str(m.id, 80), m.targetType, str(m.targetId, 80), str(m.author, 60), me, str(m.text, 4000), str(m.at, 40)]
       );
+      break;
+    }
+    case 'favPhotos': { // a heart on photos: personal to the person who pressed it
+      const ids = (op.ids || []).map((x) => str(x, 80)).slice(0, 500);
+      if (!ids.length) break;
+      if (op.on === false) await c.query(`delete from favourites where owner = $1 and kind = 'photo' and target_id = any($2)`, [me, ids]);
+      else await c.query(`insert into favourites (owner, kind, target_id) select $1::text, 'photo', x from unnest($2::text[]) x on conflict do nothing`, [me, ids]);
+      break;
+    }
+    case 'favAlbum': { // a star on an event or random day
+      const id = str(op.id, 80);
+      if (!id) break;
+      if (op.on === false) await c.query(`delete from favourites where owner = $1 and kind = 'album' and target_id = $2`, [me, id]);
+      else await c.query(`insert into favourites (owner, kind, target_id) values ($1, 'album', $2) on conflict do nothing`, [me, id]);
       break;
     }
     case 'deleteComment':

@@ -7,6 +7,7 @@ import CommentBox from './CommentBox';
 import PhotoEditDialog from './PhotoEditDialog';
 import MoveDialog from './MoveDialog';
 import { CopyButton, DownloadButton } from './PhotoActions';
+import { FavHeart } from './FavButtons';
 import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
 import { useSession } from '../core/session';
@@ -15,7 +16,7 @@ import { fmtDate } from '../core/utils';
 
 export default function Lightbox() {
   const { viewer, closeViewer, setViewerIndex } = useUI();
-  const { photoMap, albumMap, commentCount, photoCircles, circles, actions } = useLibrary();
+  const { photoMap, albumMap, commentCount, photoCircles, circles, favPhotoIds, actions } = useLibrary();
   const me = useSession();
   const [tab, setTab] = useState('photo');
   const [closing, setClosing] = useState(false);
@@ -44,6 +45,7 @@ export default function Lightbox() {
       if (e.key === 'Escape') requestClose();
       if (e.key === 'ArrowRight') go(1);
       if (e.key === 'ArrowLeft') go(-1);
+      if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey && photo) actions.toggleFavPhoto(photo.id); // F = heart
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -67,7 +69,10 @@ export default function Lightbox() {
               <strong>{album ? album.title : viewer.title || 'Lobby'}</strong>
               <span>{index + 1} of {photos.length}</span>
             </div>
-            <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close viewer"><Icon name="close" /></button>
+            <div className="lb-bar-r">
+              <FavHeart id={photo.id} on={favPhotoIds.has(photo.id)} toggle={actions.toggleFavPhoto} className="lb-heart" size={20} />
+              <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close viewer"><Icon name="close" /></button>
+            </div>
           </div>
           <div className="lb-stage">
             <button type="button" className="lb-nav lb-prev" onClick={() => go(-1)} aria-label="Previous photo"><Icon name="left" size={26} strokeWidth={2.6} /></button>
@@ -106,6 +111,7 @@ export default function Lightbox() {
                 {canEdit && album && album.cover !== photo.id && (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.updateAlbum(album.id, { cover: photo.id })}><Icon name="star" size={16} />Make cover</button>
                 )}
+                <FavHeart id={photo.id} on={favPhotoIds.has(photo.id)} toggle={actions.toggleFavPhoto} label className="btn btn-ghost btn-sm" size={16} />
                 <DownloadButton photos={[photo]} />
                 <CopyButton photo={photo} />
                 {canEdit && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}><Icon name="calendar" size={16} />Date &amp; circles</button>}

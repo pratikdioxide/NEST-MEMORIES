@@ -5,10 +5,13 @@ import Icon from './Icon';
 import Collage from './Collage';
 import EventEditModal from './EventEditModal';
 import { OwnerBadge } from './UserCircle';
+import { FavStar } from './FavButtons';
+import { useLibrary } from '../core/store';
 import { fmtRange, monthOf, plural } from '../core/utils';
 
 export default function EventCard({ album, photos = [], count = 0 }) {
   const [editing, setEditing] = useState(false);
+  const { favAlbumIds, actions } = useLibrary();
   return (
     <>
       <Link
@@ -22,6 +25,7 @@ export default function EventCard({ album, photos = [], count = 0 }) {
         <span className="ecard-media">
           <Collage photos={photos} total={count} />
           {!photos.length && <span className="ecard-none">No photos yet</span>}
+          <FavStar inline id={album.id} on={favAlbumIds.has(album.id)} toggle={actions.toggleFavAlbum} className="on-ecard" size={17} />
           <span className="ecard-date">{monthOf(album.date)}<b>{album.date?.slice(8, 10)}</b></span>
         </span>
         <OwnerBadge item={album} bookmark />

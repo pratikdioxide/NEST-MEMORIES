@@ -18,14 +18,14 @@ const withAshish = (list) => {
   return [found ? { ...found, builtin: true, kind: 'person' } : { id: ASHISH_ID, name: 'Ashish', tint: 3, albumIds: [], builtin: true, kind: 'person' }, ...rest];
 };
 /* Nothing is bundled with the app: everything comes from Neon (rows) and Telegram (the actual photos and videos). */
-const initial = { albums: [], photos: [], comments: [], circles: withAshish([]), ready: false, error: '' };
+const initial = { albums: [], photos: [], comments: [], circles: withAshish([]), favPhotos: [], favAlbums: [], ready: false, error: '' };
 
 /* The server sends photos without URLs or empty fields; put them back. */
 const inflate = (p) => ({ ...p, src: `/api/media/${p.id}`, thumb: p.th ? `/api/media/${p.id}?thumb=1` : null, sharedWith: p.sharedWith || [], sharedFrom: p.sharedFrom || null, circleIds: p.circleIds || [] });
 
 function reducer(state, a) {
   switch (a.type) {
-    case 'hydrate': return { ...state, ...a.data, photos: (a.data.photos || []).map(inflate), circles: withAshish(a.data.circles), ready: true, error: '' };
+    case 'hydrate': return { ...state, ...a.data, photos: (a.data.photos || []).map(inflate), circles: withAshish(a.data.circles), favPhotos: a.data.favs?.photos || [], favAlbums: a.data.favs?.albums || [], ready: true, error: '' };
     case 'failed': return { ...state, ready: true, error: a.error };
     case 'addPhotos': return { ...state, photos: [...state.photos, ...a.photos] };
     case 'addAlbum': return { ...state, albums: [...state.albums, a.album] };
@@ -34,6 +34,8 @@ function reducer(state, a) {
       const gone = new Set(state.photos.filter((p) => p.albumId === a.id).map((p) => p.id));
       return {
         ...state,
+        favAlbums: state.favAlbums.filter((x) => x !== a.id),
+        favPhotos: a.keepPhotos ? state.favPhotos : state.favPhotos.filter((x) => !gone.has(x)),
         albums: state.albums.filter((x) => x.id !== a.id),
         photos: a.keepPhotos
           ? state.photos.map((p) => (p.albumId === a.id ? { ...p, albumId: null } : p))
@@ -52,6 +54,7 @@ function reducer(state, a) {
       const ids = new Set(a.ids);
       return {
         ...state,
+        favPhotos: state.favPhotos.filter((x) => !ids.has(x)),
         photos: state.photos.filter((p) => !ids.has(p.id)),
         comments: state.comments.filter((c) => !(c.targetType === 'photo' && ids.has(c.targetId))),
         albums: state.albums.map((al) => (ids.has(al.cover) ? { ...al, cover: null } : al)),
@@ -89,6 +92,16 @@ function reducer(state, a) {
     case 'addCircle': return { ...state, circles: [...state.circles, a.circle] };
     case 'updateCircle': return { ...state, circles: state.circles.map((c) => (c.id === a.id ? { ...c, ...a.patch } : c)) };
     case 'deleteCircle': return a.id === ASHISH_ID ? state : { ...state, circles: state.circles.filter((c) => c.id !== a.id) };
+    case 'favPhotos': { // hearts: personal to the signed-in person
+      const set = new Set(state.favPhotos);
+      for (const id of a.ids) (a.on === false ? set.delete(id) : set.add(id));
+      return { ...state, favPhotos: [...set] };
+    }
+    case 'favAlbum': {
+      const set = new Set(state.favAlbums);
+      if (a.on === false) set.delete(a.id); else set.add(a.id);
+      return { ...state, favAlbums: [...set] };
+    }
     case 'addComment': return { ...state, comments: [...state.comments, a.comment] };
     case 'deleteComment': return { ...state, comments: state.comments.filter((c) => c.id !== a.id) };
     default: return state;
@@ -216,6 +229,15 @@ export function StoreProvider({ children }) {
     }
     return { photoMap, albumMap, byAlbum, lobby, commentCount, sorted, events, years, albumCircles, photoCircles };
   }, [visible, state.circles]);
+
+  /* Hearts (photos) and stars (events / random days): only the ones this person can still see. Kept apart so a heart does not redo everything above. */
+  const favs = useMemo(() => {
+    const favPhotoIds = new Set(state.favPhotos.filter((id) => derived.photoMap.has(id)));
+    const favAlbumIds = new Set(state.favAlbums.filter((id) => derived.albumMap.has(id)));
+    const favPhotoList = visible.photos.filter((p) => favPhotoIds.has(p.id)).sort((a, b) => b.takenAt.localeCompare(a.takenAt));
+    const favAlbumList = derived.sorted.filter((a) => favAlbumIds.has(a.id));
+    return { favPhotoIds, favAlbumIds, favPhotoList, favAlbumList };
+  }, [visible.photos, derived, state.favPhotos, state.favAlbums]);
 
   const actions = useMemo(() => {
     const act = (a) => { dispatch(a); sendRef.current(a); };
@@ -408,12 +430,15 @@ export function StoreProvider({ children }) {
     deleteCircle: (id) => act({ type: 'deleteCircle', id }),
     addComment: (targetType, targetId, text) => act({ type: 'addComment', comment: { id: uid('c'), targetType, targetId, author: userRef.current?.name || 'Pratik', authorId: userRef.current?.id, text, at: new Date().toISOString() } }),
     deleteComment: (id) => act({ type: 'deleteComment', id }),
+    setFavPhotos: (ids, on = true) => { if (ids.length) act({ type: 'favPhotos', ids: [...ids].slice(0, 500), on }); },
+    toggleFavPhoto: (id) => act({ type: 'favPhotos', ids: [id], on: !ref.current.favPhotos.includes(id) }),
+    toggleFavAlbum: (id) => act({ type: 'favAlbum', id, on: !ref.current.favAlbums.includes(id) }),
     };
   }, []);
 
   /* The built-in Ashish circle is only for the admin; Ashish (and anyone else) never sees it. */
   const shownCircles = useMemo(() => (admin ? state.circles : state.circles.filter((c) => c.id !== ASHISH_ID)), [admin, state.circles]);
-  const value = useMemo(() => ({ ...state, circles: shownCircles, albums: visible.albums, photos: visible.photos, comments: visible.comments, ...derived, actions, refresh: () => load(true) }), [state, shownCircles, visible, derived, actions, load]);
+  const value = useMemo(() => ({ ...state, circles: shownCircles, albums: visible.albums, photos: visible.photos, comments: visible.comments, ...derived, ...favs, actions, refresh: () => load(true) }), [state, shownCircles, visible, derived, favs, actions, load]);
   return (
     <Ctx.Provider value={value}>
       {children}
