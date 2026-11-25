@@ -13,6 +13,7 @@ import UploadDialog from './UploadDialog';
 import GlobalDrop from './GlobalDrop';
 import ToastHost from './ToastHost';
 import ThumbBackfill from './ThumbBackfill';
+import { bootReveal } from '../core/transition';
 
 /* The signed-in user, with any name / email / icon they have changed. */
 function LiveSession({ userId, children }) {
@@ -44,7 +45,22 @@ function Overlays() {
   );
 }
 
-export default function Shell({ userId, children }) {
+/* After a login / logout page load: lifts the curtain with the flock (see core/transition.js). */
+function TransitionBoot() {
+  useEffect(() => { bootReveal(); }, []);
+  return null;
+}
+
+export default function Shell(props) {
+  return (
+    <>
+      <TransitionBoot />
+      <ShellInner {...props} />
+    </>
+  );
+}
+
+function ShellInner({ userId, children }) {
   const path = usePathname();
   const user = USERS[userId] || null;
   const onLogin = path === '/login';

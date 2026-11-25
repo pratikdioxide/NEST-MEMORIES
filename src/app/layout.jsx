@@ -15,6 +15,7 @@ import '../styles/15-all-photos-redesign.css';
 import '../styles/16-favourites-search-otd.css';
 import '../styles/17-circles-filter.css';
 import '../styles/18-photos-rail-search.css';
+import '../styles/19-transition.css';
 import '../components/skeletons/skeleton.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';
@@ -28,11 +29,15 @@ export const metadata = {
 };
 export const viewport = { themeColor: '#F6F6F6', width: 'device-width', initialScale: 1 };
 
+/* Runs before the first paint: if a login / logout transition is in progress, keep the screen covered until the page takes over. */
+const TX_GATE = `(function(){try{var r=sessionStorage.getItem('nest-tx');if(r){var o=JSON.parse(r);if(Date.now()-o.t<20000){var h=document.documentElement;h.setAttribute('data-tx',o.d);setTimeout(function(){h.removeAttribute('data-tx')},8000)}}}catch(e){}})();`;
+
 export default async function RootLayout({ children }) {
   const userId = await readSession(cookies().get(COOKIE)?.value);
   const theme = cleanTheme(cookies().get(THEME_COOKIE)?.value);
   return (
     <html lang="en" data-theme={theme} suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: TX_GATE }} /></head>
       <body><Shell userId={userId}>{children}</Shell></body>
     </html>
   );

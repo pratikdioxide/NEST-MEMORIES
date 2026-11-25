@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
 import GuestUploadDialog from '../../components/GuestUploadDialog';
 import { USERS } from '../../core/users';
+import { coverScreen, armTransition } from '../../core/transition';
 
 /* Secret sign-in: the page shows only the word NEST.
    Tap N three times → Pratik (bird flies right). Tap T three times → Ashish (bird flies left). The bird bursts out of the letter and flies away,
@@ -323,7 +324,10 @@ export default function LoginPage() {
       if (!res.ok) { setError(data.error || 'Could not sign in. Try again.'); setShake((s) => s + 1); setBusy(false); return; }
       try { if (flew.current) sessionStorage.setItem('nest-bird-intro', '1'); } catch (e2) { /* private mode */ }
       const next = new URLSearchParams(window.location.search).get('next');
-      window.location.assign(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+      const dest = next && next.startsWith('/') && !next.startsWith('//') ? next : '/';
+      await coverScreen('up');   // a flock of birds sweeps the whole screen from bottom-left to top-right; the home page then reveals itself the same way
+      armTransition('up');
+      window.location.assign(dest);
     } catch (err) {
       setError('No connection. Try again.');
       setShake((s) => s + 1);
