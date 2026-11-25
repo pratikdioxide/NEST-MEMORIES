@@ -20,12 +20,23 @@ function LiveSession({ userId, children }) {
   return <SessionProvider user={get(userId)}>{children}</SessionProvider>;
 }
 
+/* No browser right-click menu anywhere on the site (typing fields keep theirs so paste still works). */
+function NoContextMenu() {
+  useEffect(() => {
+    const block = (e) => { if (e.target?.closest?.('input, textarea, [contenteditable="true"]')) return; e.preventDefault(); };
+    document.addEventListener('contextmenu', block);
+    return () => document.removeEventListener('contextmenu', block);
+  }, []);
+  return null;
+}
+
 function Overlays() {
   const { viewer, upload } = useUI();
   return (
     <>
       {viewer && <Lightbox />}
       {upload && <UploadDialog key={upload.key} />}
+      <NoContextMenu />
       <GlobalDrop />
       <ToastHost />
       <ThumbBackfill />
