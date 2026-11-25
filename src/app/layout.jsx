@@ -11,6 +11,7 @@ import '../styles/10-photos-upload-selection.css';
 import '../styles/11-toasts-upload-home.css';
 import '../styles/12-circles-header-slideshow-pc.css';
 import '../styles/14-event-card-photos-polish.css';
+import '../styles/15-all-photos-redesign.css';
 import '../components/skeletons/skeleton.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';

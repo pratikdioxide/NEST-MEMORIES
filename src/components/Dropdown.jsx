@@ -21,7 +21,7 @@ export default function Dropdown({ value, onChange, options, label, icon, align 
   return (
     <div className="dd" ref={ref}>
       <button type="button" className={`dd-btn ${open ? 'open' : ''}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)}>
-        {icon && <Icon name={icon} size={16} />}
+        {cur?.leading ? cur.leading : icon && <Icon name={icon} size={16} />}
         <strong>{cur?.label}</strong>
         <Icon name="down" size={15} strokeWidth={2.4} className="dd-chev" />
       </button>
@@ -29,8 +29,9 @@ export default function Dropdown({ value, onChange, options, label, icon, align 
         <ul className={`dd-menu ${align === 'right' ? 'right' : ''}`} role="listbox" aria-label={label}>
           {options.map((o) => (
             <li key={String(o.value)} role="presentation">
-              <button type="button" role="option" aria-selected={o.value === value} className={`dd-opt ${o.value === value ? 'on' : ''}`}
+              <button type="button" role="option" aria-selected={o.value === value} className={`dd-opt ${o.leading ? 'has-lead' : ''} ${o.value === value ? 'on' : ''}`}
                 onClick={() => { onChange(o.value); setOpen(false); }}>
+                {o.leading}
                 <span>{o.label}</span>
                 {o.hint != null && <small>{o.hint}</small>}
                 {o.value === value && <Icon name="check" size={15} strokeWidth={2.6} />}

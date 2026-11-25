@@ -15,9 +15,20 @@ import { useLibrary } from '../../core/store';
 import { useUI } from '../../core/ui';
 import { useSession } from '../../core/session';
 import { ownerOf } from '../../core/users';
+import { circleVars } from '../../core/circleColors';
 import { fmtDate, fmtDay, groupByDay, plural, yearOf } from '../../core/utils';
 
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/* A circle's look, same as on the timeline: its picture (or first letter) filled with its colour / gradient. */
+function CircleDot({ c, all = false }) {
+  if (all) return <span className="apc-ico all" aria-hidden="true"><Icon name="grid" size={13} strokeWidth={2.3} /></span>;
+  return (
+    <span className={`apc-ico ${c.icon ? 'has-img' : ''}`} style={circleVars(c)} aria-hidden="true">
+      {c.icon ? <img src={c.icon} alt="" draggable={false} /> : <span className="apc-ltr">{c.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
+    </span>
+  );
+}
 
 /* Skeleton until the library has loaded, then the real page (kept apart so the page's own hooks only run once there is data). */
 export default function PhotosPage() {
@@ -80,6 +91,14 @@ function PhotosContent() {
     }));
   }, [filtered]);
 
+  const circleCount = useMemo(() => {
+    const m = new Map();
+    for (const p of all) for (const id of photoCircles.get(p.id) || []) m.set(id, (m.get(id) || 0) + 1);
+    return m;
+  }, [all, photoCircles]);
+  const dirty = year !== 'all' || source !== 'all' || circleId !== 'all';
+  const reset = () => { setYear('all'); setSource('all'); setCircleId('all'); };
+  const videos = useMemo(() => filtered.filter((p) => p.kind === 'video').length, [filtered]);
   const ids = useMemo(() => filtered.map((p) => p.id), [filtered]);
   const indexOf = useMemo(() => new Map(filtered.map((p, i) => [p.id, i])), [filtered]); // was a slow search per tile
   const filters = [
@@ -91,15 +110,21 @@ function PhotosContent() {
 
   return (
     <div className="all-photos">
-      <header className="ap-head">
+      <header className="ap-head ap-hero">
         <div>
           <p className="eyebrow">The whole roll</p>
           <h1>All photos</h1>
           <p>{plural(filtered.length, 'photo')}{year !== 'all' ? ` in ${year}` : ` across ${plural(years.length, 'year')}`}, newest first.</p>
+          <div className="ap-stats" aria-label="Summary">
+            <span><b>{filtered.length}</b> photos</span>
+            {videos > 0 && <span><b>{videos}</b> videos</span>}
+            <span><b>{groups.length}</b> {groups.length === 1 ? 'year' : 'years'}</span>
+            <span><b>{circles.length}</b> circles</span>
+          </div>
         </div>
         <div className="row-wrap" style={{ gap: 8 }}>
-          <Link href="/events" className="btn btn-ghost btn-sm"><Icon name="sparkle" size={15} />Events</Link>
-          <Link href="/timeline" className="btn btn-primary btn-sm">Timeline<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
+          <Link href="/events" className="btn btn-ghost btn-sm ap-sq"><Icon name="sparkle" size={15} />Events</Link>
+          <Link href="/timeline" className="btn btn-primary btn-sm ap-sq">Timeline<Icon name="arrow" size={15} strokeWidth={2.2} /></Link>
         </div>
       </header>
 
@@ -113,12 +138,19 @@ function PhotosContent() {
         />
         <Dropdown label="Source" icon="layers" value={source} onChange={setSource} options={filters} />
         <Dropdown label="Circle" icon="layers" value={circleId} onChange={setCircleId}
-          options={[{ value: 'all', label: 'All', hint: all.length }, ...circles.map((c) => ({ value: c.id, label: c.name, hint: all.filter((p) => photoCircles.get(p.id)?.has(c.id)).length }))]} />
-        <button type="button" className={`btn btn-sm ${selecting ? 'btn-sun' : 'btn-ghost'}`} onClick={() => (selecting ? stop() : setSelecting(true))}>
+          options={[{ value: 'all', label: 'All', hint: all.length, leading: <CircleDot all /> }, ...circles.map((c) => ({ value: c.id, label: c.name, hint: circleCount.get(c.id) || 0, leading: <CircleDot c={c} /> }))]} />
+        <button type="button" className={`btn btn-sm ap-select ${selecting ? 'is-on' : ''}`} onClick={() => (selecting ? stop() : setSelecting(true))}>
           <Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
         </button>
+        {dirty && <button type="button" className="ap-clear" onClick={reset}><Icon name="close" size={13} strokeWidth={2.6} />Clear filters</button>}
         <span className="ap-count">{plural(filtered.length, 'photo')}</span>
       </div>
+
+      {groups.length > 1 && (
+        <nav className="ap-rail" aria-label="Jump to year">
+          {groups.map((g) => <a key={g.year} href={`#y${g.year}`} title={`${g.year} · ${plural(g.count, 'photo')}`}>{g.year}</a>)}
+        </nav>
+      )}
 
       {groups.length === 0 ? (
         <div className="empty-page"><NestIllustration className="empty-art" /><h1>No photos here yet</h1><p>Try a different year or filter.</p></div>
@@ -127,7 +159,7 @@ function PhotosContent() {
           <section key={g.year} className="ap-year-section" id={`y${g.year}`}>
             <div className="ap-year-banner">
               <h2>{g.year}</h2>
-              <span>{plural(g.count, 'photo')}</span>
+              <span className="ap-year-n">{plural(g.count, 'photo')}</span>
               <i aria-hidden="true" />
             </div>
             {g.months.map(({ month, list }) => (
@@ -144,7 +176,7 @@ function PhotosContent() {
                       {selecting && dayList.some(editable) && <button type="button" className="btn btn-quiet btn-sm ap-sel-btn" onClick={() => toggleGroup(dayList)}>{allOn(dayList) ? 'Clear day' : 'Select day'}</button>}
                     </div>
                     {chunk(dayList, 60).map((part, ci) => (
-                    <Windowed key={ci} estimate={Math.ceil(part.length / 3) * 120}>
+                    <Windowed key={ci} estimate={Math.ceil(part.length / 5) * 160}>
                     <div className="ap-month-grid">
                       {part.map((p) => {
                         const i = indexOf.get(p.id);
