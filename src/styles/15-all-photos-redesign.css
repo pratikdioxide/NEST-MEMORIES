@@ -173,3 +173,11 @@
 @media (max-width: 1099px) { .ap-month-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
 @media (max-width: 899px)  { .ap-month-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; } }
 @media (max-width: 700px)  { .ap-month-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; } .ap-cell { border-radius: 6px; } }
+
+/* ---------- round 7: the "All" circle icon ----------
+   .dd-opt .icon { color: var(--terra) } painted the grid glyph the same colour as the disc, so the disc looked solid.
+   Light theme: black disc + white glyph. Dark theme: white disc + black glyph.                                  */
+.apc-ico.all { background: #111111; }
+.apc-ico.all svg, .dd-opt .apc-ico.all .icon, .dd-btn .apc-ico.all .icon { color: #ffffff; stroke: #ffffff; }
+[data-theme='dark'] .apc-ico.all { background: #ffffff; }
+[data-theme='dark'] .apc-ico.all svg, [data-theme='dark'] .dd-opt .apc-ico.all .icon, [data-theme='dark'] .dd-btn .apc-ico.all .icon { color: #000000; stroke: #000000; }

@@ -112,10 +112,10 @@ function PhotosContent() {
   const ids = useMemo(() => filtered.map((p) => p.id), [filtered]);
   const indexOf = useMemo(() => new Map(filtered.map((p, i) => [p.id, i])), [filtered]); // was a slow search per tile
   const filters = [
-    { id: 'all', label: 'Everything' },
-    { id: 'events', label: 'Events' },
-    { id: 'days', label: 'Random days' },
-    { id: 'lobby', label: 'Lobby' },
+    { value: 'all', label: 'Everything' },
+    { value: 'events', label: 'Events' },
+    { value: 'days', label: 'Random days' },
+    { value: 'lobby', label: 'Lobby' },
   ];
 
   return (
