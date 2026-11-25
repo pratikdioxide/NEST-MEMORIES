@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import Icon from '../components/Icon';
+import HomeSkeleton from '../components/skeletons/HomeSkeleton';
 import PhotoImg from '../components/PhotoImg';
 import { NestIllustration } from '../components/Illustrations';
 import { useLibrary } from '../core/store';
@@ -47,7 +48,13 @@ function RailPop({ anchor, popRef, label, children }) {
   );
 }
 
+/* Skeleton until the library has loaded, then the real page (kept apart so the page's own hooks only run once there is data). */
 export default function HomePage() {
+  const { ready } = useLibrary();
+  return ready ? <HomeContent /> : <HomeSkeleton />;
+}
+
+function HomeContent() {
   const { events, sorted, byAlbum, lobby } = useLibrary();
   const { openViewer } = useUI();
 

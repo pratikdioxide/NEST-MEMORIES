@@ -1,0 +1,50 @@
+/* =====================================================================
+   Loading skeletons. They reuse the real page's own classes (.home, .stage, .recent, .lobbybox ...), so the layout, sizes and
+   every responsive rule match the finished page exactly; only the contents are grey shimmering shapes.
+   ===================================================================== */
+.sk { position: relative; overflow: hidden; background: var(--surface-3); }
+.sk::after {
+  content: ''; position: absolute; inset: 0; transform: translateX(-100%); pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 7%, transparent), transparent);
+  animation: sk-shine 1.5s ease-in-out infinite;
+}
+@keyframes sk-shine { to { transform: translateX(100%); } }
+.sk-bar { display: block; border-radius: 999px; background: var(--surface-3); }
+.sk-stage .sk-bar { background: color-mix(in srgb, var(--text) 9%, var(--surface-3)); }
+
+/* ---------- home ---------- */
+.sk-home .stage, .sk-home .recent, .sk-home .lobbybox { animation: none; }
+.sk-home .stage-title { display: grid; gap: 0.2em; align-content: start; }
+.sk-home .stage-title .sk-bar { height: 0.82em; border-radius: 0.3em; }
+.sk-home .stage-title .sk-bar:first-child { width: min(70%, 520px); }
+.sk-home .stage-title .sk-bar:last-child { width: min(42%, 300px); }
+.sk-home .stage-chips .sk-bar { height: 30px; border-radius: 999px; }
+.sk-home .stage-chips .sk-bar:first-child { width: 150px; }
+.sk-home .stage-chips .sk-bar:last-child { width: 118px; }
+.sk-home .stage-ctrl { background: color-mix(in srgb, var(--text) 9%, var(--surface-3)); backdrop-filter: none; }
+.sk-home .stage-ctrl .sk-dot { display: block; border-radius: 50%; background: color-mix(in srgb, var(--text) 12%, var(--surface-3)); }
+.sk-home .home-rail { overflow: hidden; }
+.sk-home .home-rail .sk-tile { flex: none; width: 76px; height: 52px; border-radius: 12px; }
+.sk-home .home-rail .sk-tile:nth-child(n + 5) { display: none; }
+@media (min-width: 901px) { .sk-home .home-rail .sk-tile:nth-child(n + 5) { display: block; } }
+@media (max-width: 720px) { .sk-home .home-rail .sk-tile { width: 64px; height: 44px; } }
+
+.sk-home .card-head .sk-bar:first-child { width: 78px; height: 22px; margin-bottom: 6px; }
+.sk-home .card-head .sk-bar + .sk-bar { width: 130px; height: 11px; }
+.sk-home .card-head .sk-link { width: 22px; height: 13px; }
+.sk-home .recent-item { pointer-events: none; }
+.sk-home .recent-item:hover { background: none; }
+.sk-home .recent-thumb { position: relative; }
+.sk-home .recent-text { gap: 7px; }
+.sk-home .recent-text .sk-bar { height: 12px; width: 82%; }
+.sk-home .recent-text .sk-bar + .sk-bar { height: 10px; width: 56%; }
+.sk-home .recent-item:nth-child(3n + 2) .recent-text .sk-bar:first-child { width: 66%; }
+.sk-home .recent-item:nth-child(3n) .recent-text .sk-bar:first-child { width: 90%; }
+.sk-home .lobbybox { pointer-events: none; }
+.sk-home .lobbybox:hover { transform: none; box-shadow: var(--shadow-sm); }
+.sk-home .fan { box-shadow: none; background: var(--surface-3); }
+.sk-home .lobbybox-text .sk-bar:first-child { width: 74px; height: 20px; border-radius: 8px; margin-bottom: 5px; }
+.sk-home .lobbybox-text .sk-bar + .sk-bar { width: 150px; max-width: 100%; height: 11px; }
+.sk-home .lobbybox .sk-arrow { width: 18px; height: 18px; margin-left: auto; border-radius: 50%; }
+
+@media (prefers-reduced-motion: reduce) { .sk::after { animation: none; opacity: 0.0; } }
