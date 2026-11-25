@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import Icon from '../../../components/Icon';
+import AlbumSkeleton from '../../../components/skeletons/AlbumSkeleton';
 import PhotoImg from '../../../components/PhotoImg';
 import PhotoGrid from '../../../components/PhotoGrid';
 import CommentBox from '../../../components/CommentBox';
@@ -51,7 +52,7 @@ export default function AlbumPage() {
         <p>It may have been removed from Events.</p>
         <Link prefetch={false} href="/events" className="btn btn-primary">Go to events</Link>
       </div>
-    ) : <div className="empty-page"><p>Loading…</p></div>;
+    ) : <AlbumSkeleton />;
   }
 
   const photos = byAlbum.get(id) || [];

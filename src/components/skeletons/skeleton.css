@@ -155,3 +155,35 @@
 .sk-settings .m-appearance .sk-st-h2 { margin-bottom: 8px; }
 .sk-settings .ucircle.xl.sk { display: block; border-radius: 50%; }
 .sk-settings .m-pw-fields .lbl { display: grid; }
+
+/* ---------- event / random day (album) ---------- */
+.sk-album .sk-al-back { width: 70px; height: 14px; margin: 18px 0 6px; }
+.sk-album .sk-al-kind { width: 96px; height: 30px; margin-top: 16px; }
+.sk-album .sk-al-title { display: grid; gap: 0.12em; margin: 12px 0 14px; font-size: clamp(2.4rem, 5vw, 4.2rem); line-height: 0.98; }
+.sk-album .sk-al-title .sk-bar { height: 0.8em; border-radius: 0.2em; }
+.sk-album .sk-al-title .sk-bar:first-child { width: min(82%, 520px); }
+.sk-album .sk-al-title .sk-bar:last-child { width: min(50%, 320px); }
+.sk-album .sk-al-chip { height: 30px; }
+.sk-album .sk-al-chip.a { width: 152px; }
+.sk-album .sk-al-chip.b { width: 96px; }
+.sk-album .sk-al-open { width: 164px; height: 44px; }
+.sk-album .sk-al-more { width: 48px; height: 44px; }
+.sk-album .album-cover { cursor: default; pointer-events: none; }
+.sk-album .album-cover:hover { transform: rotate(2deg); }
+.sk-album .sk-al-cap { display: flex; justify-content: space-between; gap: 10px; padding: 12px 4px 4px; }
+.sk-album .sk-al-cap .sk-bar { height: 13px; }
+.sk-album .sk-al-cap .a { width: 90px; }
+.sk-album .sk-al-cap .b { width: 44px; }
+.sk-album .sk-al-h2 { width: 130px; height: 20px; border-radius: 8px; }
+.sk-album .sk-al-h2.c { margin-bottom: 16px; width: 170px; }
+.sk-album .sk-al-meta { width: 150px; height: 12px; }
+.sk-album .tile { cursor: default; pointer-events: none; }
+.sk-album .tile:hover { box-shadow: none; transform: none; }
+.sk-album .sk-al-av { width: 34px; height: 34px; border-radius: 50%; }
+.sk-album .sk-al-cn { width: 90px; height: 12px; margin-bottom: 8px; }
+.sk-album .sk-al-ct { width: min(380px, 80%); height: 12px; }
+.sk-album .sk-al-ct.short { width: min(220px, 55%); }
+.sk-album .sk-al-in { flex: 1; height: 42px; border-radius: 999px; }
+.sk-album .sk-al-send { flex: none; width: 82px; height: 42px; border-radius: 999px; }
+.sk-album .sk-al-pg { width: 140px; max-width: 46%; height: 34px; border-radius: 10px; }
+@media (max-width: 720px) { .sk-album .sk-al-pg, .sk-album .sk-al-pg.r { max-width: 100%; } }
