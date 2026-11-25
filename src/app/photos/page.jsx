@@ -137,31 +137,28 @@ function PhotosContent() {
         </div>
       </header>
 
-      <div className="ap-toolbar">
-        <Dropdown
-          className="ap-dd-year"
-          label="Year"
-          icon="calendar"
-          value={year}
-          onChange={setYear}
-          options={[{ value: 'all', label: 'All years', hint: all.length }, ...years.map((y) => ({ value: y, label: String(y), hint: all.filter((p) => yearOf(p.takenAt) === y).length }))]}
-        />
-        <Dropdown className="ap-dd-src" label="Source" icon="layers" value={source} onChange={setSource} options={filters} />
-        <Dropdown className="ap-dd-circ" label="Circle" icon="layers" value={circleId} onChange={setCircleId}
-          options={[{ value: 'all', label: 'All', leading: <CircleDot all /> }, ...circles.map((c) => ({ value: c.id, label: c.name, leading: <CircleDot c={c} /> }))]} />
-        <button type="button" className={`btn btn-sm ap-select ${selecting ? 'is-on' : ''}`} onClick={() => (selecting ? stop() : setSelecting(true))}>
-          <Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
-        </button>
-        {dirty && <button type="button" className="ap-clear" onClick={reset}><Icon name="close" size={13} strokeWidth={2.6} />Clear filters</button>}
-      </div>
-
-
-      {groups.length === 0 ? (
-        <div className="empty-page"><NestIllustration className="empty-art" /><h1>No photos here yet</h1><p>Try a different year or filter.</p></div>
-      ) : (
-        <div className="ap-body">
+      <div className={`ap-body ${groups.length > 1 ? 'has-rail' : ''}`}>
+        <div className="ap-toolbar">
+          <Dropdown
+            className="ap-dd-year"
+            label="Year"
+            icon="calendar"
+            value={year}
+            onChange={setYear}
+            options={[{ value: 'all', label: 'All years', hint: all.length }, ...years.map((y) => ({ value: y, label: String(y), hint: all.filter((p) => yearOf(p.takenAt) === y).length }))]}
+          />
+          <Dropdown className="ap-dd-src" label="Source" icon="layers" value={source} onChange={setSource} options={filters} />
+          <Dropdown className="ap-dd-circ" label="Circle" icon="layers" value={circleId} onChange={setCircleId}
+            options={[{ value: 'all', label: 'All', leading: <CircleDot all /> }, ...circles.map((c) => ({ value: c.id, label: c.name, leading: <CircleDot c={c} /> }))]} />
+          <button type="button" className={`btn btn-sm ap-select ${selecting ? 'is-on' : ''}`} onClick={() => (selecting ? stop() : setSelecting(true))}>
+            <Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
+          </button>
+          {dirty && <button type="button" className="ap-clear" onClick={reset}><Icon name="close" size={13} strokeWidth={2.6} />Clear filters</button>}
+        </div>
         <div className="ap-main">
-        {groups.map((g) => (
+        {groups.length === 0 ? (
+          <div className="empty-page"><NestIllustration className="empty-art" /><h1>No photos here yet</h1><p>Try a different year or filter.</p></div>
+        ) : groups.map((g) => (
           <section key={g.year} className="ap-year-section" id={`y${g.year}`}>
             <div className="ap-year-banner">
               <h2>{g.year}</h2>
@@ -214,8 +211,7 @@ function PhotosContent() {
             {groups.map((g) => <a key={g.year} href={`#y${g.year}`} className={g.year === railYear ? 'on' : ''} aria-current={g.year === railYear ? 'true' : undefined} onClick={(e) => jump(e, g.year)} title={`${g.year} · ${plural(g.count, 'photo')}`}>{g.year}</a>)}
           </nav>
         )}
-        </div>
-      )}
+      </div>
 
       {selecting && (
         <div className="selbar" role="region" aria-label="Selection actions">

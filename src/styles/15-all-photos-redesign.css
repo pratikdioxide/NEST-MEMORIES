@@ -139,3 +139,31 @@
   .ap-stats span { justify-content: center; padding: 12px 10px; border-radius: 12px; font-size: 12.5px; }
   .ap-stats b { font-size: 20px; }
 }
+
+/* ---------- round 3: PC layout = photos | filters (stacked) | year rail, both side columns fixed in place ---------- */
+.ap-rail { background: #f0f0f0; }
+[data-theme='dark'] .ap-rail { background: #1a1a1a; }
+
+@media (min-width: 701px) {
+  .ap-body { grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px; }
+  .ap-body.has-rail { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .ap-body > .ap-main { grid-column: 1; grid-row: 1; }
+  .ap-body > .ap-toolbar { grid-column: 2; grid-row: 1; }
+  .ap-body > .ap-rail { grid-column: 3; grid-row: 1; }
+
+  /* the filter column: same sticky spot as the year rail, boxes one under the other */
+  .ap-body > .ap-toolbar, [data-theme='dark'] .ap-body > .ap-toolbar {
+    position: sticky; top: 84px; z-index: 20; align-self: start;
+    display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 8px;
+    width: 176px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .ap-body > .ap-rail { top: 84px; }
+  .ap-body > .ap-toolbar .dd { width: 100%; }
+  .ap-body > .ap-toolbar .dd-btn { width: 100%; min-height: 42px; justify-content: flex-start; }
+  .ap-body > .ap-toolbar .dd-btn strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .ap-body > .ap-toolbar .dd-btn .dd-chev { margin-left: auto; flex: none; }
+  .ap-body > .ap-toolbar .ap-select { width: 100%; min-height: 42px; justify-content: center; }
+  .ap-body > .ap-toolbar .ap-clear { width: 100%; justify-content: center; }
+  .ap-body > .ap-toolbar .dd-menu { left: auto; right: 0; transform-origin: top right; }
+}
