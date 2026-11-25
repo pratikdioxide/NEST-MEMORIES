@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
+import EventsSkeleton from '../../components/skeletons/EventsSkeleton';
 import EventCard from '../../components/EventCard';
 import Dropdown from '../../components/Dropdown';
 import Windowed from '../../components/Windowed';
@@ -71,7 +72,13 @@ function NewEventModal({ onClose }) {
   );
 }
 
+/* Skeleton until the library has loaded, then the real page (kept apart so the page's own hooks only run once there is data). */
 export default function EventsPage() {
+  const { ready } = useLibrary();
+  return ready ? <EventsContent /> : <EventsSkeleton />;
+}
+
+function EventsContent() {
   const { events, byAlbum } = useLibrary();
   const [adding, setAdding] = useState(false);
 

@@ -48,3 +48,69 @@
 .sk-home .lobbybox .sk-arrow { width: 18px; height: 18px; margin-left: auto; border-radius: 50%; }
 
 @media (prefers-reduced-motion: reduce) { .sk::after { animation: none; opacity: 0.0; } }
+
+/* ---------- shared: pills ---------- */
+.sk-pill { display: inline-block; border-radius: 999px; }
+.sk-pill-dd { width: 128px; height: 40px; }
+.sk-pill-btn { width: 104px; height: 36px; }
+
+/* ---------- events ---------- */
+.sk-ev-sub { width: min(230px, 60vw); height: 14px; margin-top: 10px; }
+.sk-events .yb-year-head .sk-yr { width: 86px; height: 30px; border-radius: 10px; align-self: center; }
+.sk-events .yb-year-head .sk-yr-n { width: 60px; height: 11px; }
+.sk-events .ecard { pointer-events: none; }
+.sk-events .ecard:hover { transform: none; box-shadow: var(--shadow-sm); }
+.sk-events .ecard-body { gap: 7px; padding-top: 13px; }
+.sk-events .sk-ec-month { width: 38px; height: 12px; }
+.sk-events .sk-ec-title { width: 78%; height: 17px; border-radius: 8px; }
+.sk-events .sk-ec-meta { width: 56%; height: 10px; }
+.sk-events .yb-year:nth-child(2) .ecard:nth-child(3n + 2) .sk-ec-title { width: 62%; }
+
+/* ---------- timeline ---------- */
+.sk-tl .tl-card { animation: none; pointer-events: none; }
+.sk-tl .tl-card:hover { transform: none; box-shadow: var(--shadow-sm); }
+.sk-tl .tl-card:hover .tl-dot { background: var(--bg); }
+.sk-tl .tl-dot { border-color: var(--line-strong) !important; }
+.sk-tl .tl-media { border-radius: 12px; }
+.sk-tl .tl-title, .sk-tl .sk-ttl { height: 18px; width: 68%; margin: 3px 0 2px; border-radius: 8px; }
+.sk-tl .sk-avatar { flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.sk-tl .sk-name { width: 88px; height: 12px; margin-bottom: 6px; }
+.sk-tl .sk-handle { width: 62px; height: 10px; }
+.sk-tl .sk-chip { flex: none; width: 72px; height: 26px; margin-left: auto; border-radius: 999px; }
+.sk-tl .sk-kind { background: none; border: 0; padding: 0; }
+.sk-tl .sk-kind .sk-bar { width: 62px; height: 22px; }
+.sk-tl .sk-vdate { width: 16px; }
+.sk-tl .sk-vdate .sk-bar { width: 14px; height: 104px; border-radius: 8px; }
+.sk-tl .sk-tpill { width: 52px; height: 26px; border-radius: 999px; }
+.sk-tl .sk-topen { width: 54px; height: 12px; margin-left: auto; }
+
+.sk-tl .sk-badge { gap: 12px; align-items: center; padding: 12px 28px; background: var(--surface-3); box-shadow: var(--shadow-sm); }
+.sk-tl .sk-badge .sk-bar { background: color-mix(in srgb, var(--text) 12%, var(--surface-3)); }
+.sk-tl .sk-year { width: 64px; height: 24px; border-radius: 8px; }
+.sk-tl .sk-mem { width: 70px; height: 11px; }
+.sk-tl .tl-sec.narrow .sk-badge { padding: 10px 20px; margin-left: 0; }
+.sk-tl .tl-sec.narrow .sk-year { width: 50px; height: 20px; }
+.sk-tl .sk-mdot { background: var(--surface-3); }
+.sk-tl .sk-mname { width: 76px; height: 14px; }
+.sk-tl .sk-mcount { width: 24px; height: 24px; }
+.sk-tl .tl-sec.narrow .sk-mname { width: 64px; }
+.sk-tl .sk-line { position: absolute; z-index: 0; top: 70px; bottom: 0; left: calc(50% - 2.5px); width: 5px; border-radius: 5px; background: var(--surface-3); }
+.sk-tl .sk-wide .tl-dot { background: var(--bg); }
+
+/* wide (two sides) above 760px, narrow (one column) below it: the same breakpoint the real page uses */
+.sk-tl .sk-narrow { display: none; }
+@media (max-width: 760px) { .sk-tl .sk-wide { display: none; } .sk-tl .sk-narrow { display: block; } }
+
+/* circles: drop-down row (< 1100px) and the panel (>= 1100px) */
+.sk-tl .circ-toggle { pointer-events: none; }
+.sk-tl .circ-toggle > i { background: var(--surface-3); }
+.sk-tl .sk-tg-name { flex: 1; height: 13px; max-width: 70px; }
+.sk-tl .sk-tg-n { width: 26px; height: 20px; }
+.sk-tl .circ-mnew { width: 84px; background: var(--surface-3); }
+.sk-tl .cpc-tile { pointer-events: none; }
+.sk-tl .cpc-ico.sk { background: var(--surface-3); box-shadow: none; }
+.sk-tl .sk-cp-nm { width: 30px; height: 8px; }
+.sk-tl .sk-cp-sub { width: 56px; height: 9px; margin-top: 5px; }
+.sk-tl .cpc-edit.sk { border-color: transparent; background: var(--surface-3); }
+.sk-tl .cpc-new.sk { height: 38px; border-style: solid; border-color: transparent; background: var(--surface-3); }
+.sk-tl .cpc-body { min-height: 0; }

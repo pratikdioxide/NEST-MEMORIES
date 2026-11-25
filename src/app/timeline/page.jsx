@@ -2,6 +2,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
+import TimelineSkeleton from '../../components/skeletons/TimelineSkeleton';
 import Collage from '../../components/Collage';
 import Windowed from '../../components/Windowed';
 import CircleDialog, { circleVars } from '../../components/CircleDialog';
@@ -233,7 +234,13 @@ function ManageCircles({ circles, countOf, onLook, onEvents, onNew, onDelete, on
   );
 }
 
+/* Skeleton until the library has loaded, then the real page (kept apart so the page's own hooks only run once there is data). */
 export default function TimelinePage() {
+  const { ready } = useLibrary();
+  return ready ? <TimelineContent /> : <TimelineSkeleton />;
+}
+
+function TimelineContent() {
   const { years: allYears, albums, circles, byAlbum, photoCircles, actions } = useLibrary();
   const session = useSession();
   const { get } = useProfiles();
