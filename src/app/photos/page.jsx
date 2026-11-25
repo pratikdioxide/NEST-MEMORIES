@@ -9,6 +9,7 @@ import Windowed, { chunk } from '../../components/Windowed';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
 import MoveDialog from '../../components/MoveDialog';
 import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from '../../components/PhotoActions';
+import SelBar from '../../components/SelBar';
 import SearchBox from '../../components/SearchBox';
 import { FavHeart } from '../../components/FavButtons';
 import { useQuickMenu, QuickMenu } from '../../components/QuickMenu';
@@ -244,19 +245,24 @@ function PhotosContent() {
       </div>
 
       {selecting && (
-        <div className="selbar" role="region" aria-label="Selection actions">
-          <span className="selbar-count">{sel.size} selected</span>
-          <span className="selbar-hint">Shift-click to select a range</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSel(sel.size ? new Set() : new Set(filtered.filter(editable).map((p) => p.id)))}>{sel.size ? 'Clear' : 'Select all'}</button>
-          <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Move to…</button>
-          <ShareButtons photos={filtered.filter((p) => sel.has(p.id))} onDone={stop} />
-          <FavSelButton photos={filtered.filter((p) => sel.has(p.id))} />
-          <DownloadButton photos={filtered.filter((p) => sel.has(p.id))} />
-          <ZipButton photos={filtered.filter((p) => sel.has(p.id))} />
-          {sel.size === 1 && <CopyButton photo={filtered.find((p) => sel.has(p.id))} />}
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
-        </div>
+        <SelBar
+          count={sel.size}
+          allOn={sel.size > 0}
+          onToggleAll={() => setSel(sel.size ? new Set() : new Set(filtered.filter(editable).map((p) => p.id)))}
+          onClose={stop}
+          primary={<>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Move to…</button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
+            <FavSelButton photos={filtered.filter((p) => sel.has(p.id))} />
+            <DownloadButton photos={filtered.filter((p) => sel.has(p.id))} />
+          </>}
+          more={<>
+            <ShareButtons photos={filtered.filter((p) => sel.has(p.id))} onDone={stop} />
+            <ZipButton photos={filtered.filter((p) => sel.has(p.id))} />
+            {sel.size === 1 && <CopyButton photo={filtered.find((p) => sel.has(p.id))} />}
+            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
+          </>}
+        />
       )}
       {qm.menu && <QuickMenu menu={qm.menu} onClose={qm.close} canEdit={editable} onSelect={(ph) => { setSelecting(true); setSel(new Set([ph.id])); }} onEdit={(ph) => setEditor([ph.id])} onMove={(ph) => setMover([ph.id])} />}
       {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={stop} />}

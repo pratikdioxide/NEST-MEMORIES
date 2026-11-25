@@ -96,11 +96,52 @@ input[type='time'].field { padding-right: 10px; }
   .selbar-count { padding: 2px 4px 8px; margin-bottom: 2px; border-bottom: 1px solid var(--line); font-size: 15px; }
   .selbar .field { width: 100%; }
 }
+/* Desktop: the new wrapper elements dissolve, so the panel is exactly the single column it always was */
+.selbar-head, .selbar-main, .selbar-more { display: contents; }
+.selbar-x, .selbar-morebtn, .selbar-scrim { display: none; }
+
+/* Phone / tablet: a compact card above the bottom bar. Four main actions + More, the rest in a wrapping sheet. Nothing scrolls sideways. */
 @media (max-width: 900px) {
-  .page:has(.selbar) { padding-bottom: 220px; }
-  .selbar { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .selbar > * { flex: none; }
+  .page:has(.selbar) { padding-bottom: 240px; }
+  .selbar {
+    left: 12px; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom)); transform: none; width: auto; max-width: none;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 8px; border-radius: 22px; overflow: visible;
+    animation: sel-rise 0.22s var(--ease, ease-out);
+  }
+  .selbar-main { display: contents; }
+  .selbar-head {
+    display: flex; align-items: center; gap: 6px; grid-column: 1 / -1; padding: 0 0 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line);
+  }
+  .selbar-x { display: grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--text); cursor: pointer; }
+  .selbar-count { flex: 1; min-width: 0; padding: 0 2px; font-size: 14.5px; }
+  .selbar-hint { display: none !important; }
+  .selbar-all { flex: none; width: auto !important; }
+
+  /* every action becomes a tidy icon-over-label tile */
+  .selbar .btn, .selbar .btn.btn-primary, .selbar .btn.btn-sun, .selbar .btn.btn-ghost, .selbar-morebtn {
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
+    width: 100%; min-width: 0; height: auto; min-height: 56px; padding: 8px 2px 6px; border: 0; border-radius: 14px; box-shadow: none;
+    background: transparent; color: var(--text); font-size: 10.5px; font-weight: 600; line-height: 1.15; text-align: center; white-space: normal;
+  }
+  .selbar .selbar-all.btn { flex-direction: row; min-height: 34px; padding: 0 12px; background: var(--surface-2); font-size: 13px; white-space: nowrap; }
+  .selbar-morebtn { display: flex; cursor: pointer; }
+  .selbar .btn .icon, .selbar-morebtn .icon { width: 22px; height: 22px; }
+  .selbar .btn.btn-primary .icon { color: var(--terra); }
+  .selbar .btn:active:not(:disabled), .selbar-morebtn:active { background: var(--surface-3); }
+  .selbar-morebtn[aria-expanded='true'] { background: var(--surface-3); }
+  .selbar .btn:disabled { opacity: 0.4; }
+  .selbar-danger, .selbar-danger .icon { color: var(--danger, #c0392b) !important; }
+
+  /* the "More" sheet floats right above the card and wraps (4 per row) */
+  .selbar-more {
+    display: none; position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 8px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-lg);
+  }
+  .selbar-more.open { display: grid; animation: sel-rise 0.18s var(--ease, ease-out); }
+  .selbar-scrim { display: block; position: fixed; inset: 0; z-index: -1; border: 0; padding: 0; background: transparent; cursor: default; }
 }
+@keyframes sel-rise { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) { .selbar, .selbar-more.open { animation: none !important; } }
 
 /* Lobby tile icons: share top-right, calendar just left of it, folder under share */
 .lobby-add.share { right: 6px; top: 6px; }

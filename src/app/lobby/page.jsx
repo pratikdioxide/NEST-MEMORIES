@@ -7,6 +7,7 @@ import MoveDialog from '../../components/MoveDialog';
 import Windowed, { chunk } from '../../components/Windowed';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
 import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from '../../components/PhotoActions';
+import SelBar from '../../components/SelBar';
 import { FavHeart } from '../../components/FavButtons';
 import { useQuickMenu, QuickMenu } from '../../components/QuickMenu';
 import { NestIllustration } from '../../components/Illustrations';
@@ -196,19 +197,24 @@ function LobbyContent() {
       )}
 
       {selecting && (
-        <div className="selbar" role="region" aria-label="Selection actions">
-          <span className="selbar-count">{sel.size} selected</span>
-          <span className="selbar-hint">Shift-click to select a range</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={toggleAll}>{allOn ? 'Clear' : 'Select all'}</button>
-          <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Add to…</button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
-          <ShareButtons photos={lobby.filter((p) => sel.has(p.id))} onDone={stop} />
-          <FavSelButton photos={lobby.filter((p) => sel.has(p.id))} />
-          <DownloadButton photos={lobby.filter((p) => sel.has(p.id))} />
-          <ZipButton photos={lobby.filter((p) => sel.has(p.id))} name="Lobby" />
-          {sel.size === 1 && <CopyButton photo={lobby.find((p) => sel.has(p.id))} />}
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={del}><Icon name="trash" size={15} />Delete</button>
-        </div>
+        <SelBar
+          count={sel.size}
+          allOn={allOn}
+          onToggleAll={toggleAll}
+          onClose={stop}
+          primary={<>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Add to…</button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
+            <FavSelButton photos={lobby.filter((p) => sel.has(p.id))} />
+            <DownloadButton photos={lobby.filter((p) => sel.has(p.id))} />
+          </>}
+          more={<>
+            <ShareButtons photos={lobby.filter((p) => sel.has(p.id))} onDone={stop} />
+            <ZipButton photos={lobby.filter((p) => sel.has(p.id))} name="Lobby" />
+            {sel.size === 1 && <CopyButton photo={lobby.find((p) => sel.has(p.id))} />}
+            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!sel.size} onClick={del}><Icon name="trash" size={15} />Delete</button>
+          </>}
+        />
       )}
 
       {qm.menu && <QuickMenu menu={qm.menu} onClose={qm.close} canEdit={editable} onSelect={(ph) => { setSelecting(true); setSel(new Set([ph.id])); }} onEdit={(ph) => setEditor([ph.id])} onMove={(ph) => setMover([ph.id])} />}

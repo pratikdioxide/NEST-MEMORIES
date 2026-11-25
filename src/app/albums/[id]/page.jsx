@@ -11,6 +11,7 @@ import EventEditModal from '../../../components/EventEditModal';
 import PhotoEditDialog from '../../../components/PhotoEditDialog';
 import MoveDialog from '../../../components/MoveDialog';
 import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from '../../../components/PhotoActions';
+import SelBar from '../../../components/SelBar';
 import { FavStar } from '../../../components/FavButtons';
 import { NestIllustration } from '../../../components/Illustrations';
 import { OwnerBadge } from '../../../components/UserCircle';
@@ -131,19 +132,24 @@ export default function AlbumPage() {
       </section>
 
       {selecting && (
-        <div className="selbar" role="region" aria-label="Selection actions">
-          <span className="selbar-count">{sel.size} selected</span>
-          <span className="selbar-hint">Shift-click to select a range</span>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSel(sel.size ? new Set() : new Set(photos.filter((x) => me?.role === 'admin' || ownerOf(x) === me?.id).map((x) => x.id)))}>{sel.size ? 'Clear' : 'Select all'}</button>
-          <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Move to…</button>
-          <ShareButtons photos={photos.filter((x) => sel.has(x.id))} onDone={stop} />
-          <FavSelButton photos={photos.filter((x) => sel.has(x.id))} />
-          <DownloadButton photos={photos.filter((x) => sel.has(x.id))} />
-          <ZipButton photos={photos.filter((x) => sel.has(x.id))} name={album.title} />
-          {sel.size === 1 && <CopyButton photo={photos.find((x) => sel.has(x.id))} />}
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
-        </div>
+        <SelBar
+          count={sel.size}
+          allOn={sel.size > 0}
+          onToggleAll={() => setSel(sel.size ? new Set() : new Set(photos.filter((x) => me?.role === 'admin' || ownerOf(x) === me?.id).map((x) => x.id)))}
+          onClose={stop}
+          primary={<>
+            <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Move to…</button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!sel.size} onClick={() => setEditor([...sel])}><Icon name="calendar" size={15} />Date &amp; circles</button>
+            <FavSelButton photos={photos.filter((x) => sel.has(x.id))} />
+            <DownloadButton photos={photos.filter((x) => sel.has(x.id))} />
+          </>}
+          more={<>
+            <ShareButtons photos={photos.filter((x) => sel.has(x.id))} onDone={stop} />
+            <ZipButton photos={photos.filter((x) => sel.has(x.id))} name={album.title} />
+            {sel.size === 1 && <CopyButton photo={photos.find((x) => sel.has(x.id))} />}
+            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
+          </>}
+        />
       )}
       {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={stop} />}
       {mover && <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={stop} />}
