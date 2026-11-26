@@ -18,8 +18,9 @@ export function fmtBytes(n) {
   return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
 
-/* Slice colours: distinct in both light and dark themes. */
-const PALETTE = ['#4f7cff', '#f08a4b', '#3fb68b', '#d96ba0', '#9a74e8', '#e5b93c', '#37aebf', '#8f9aa8'];
+/* Slice colours: shades of the theme's own text colour (black in light, white in dark), darkest first, so the chart matches the site. */
+const SHADES = [100, 80, 63, 50, 40, 32, 25, 18];
+const shade = (i) => `color-mix(in srgb, var(--text) ${SHADES[i % SHADES.length]}%, var(--surface))`;
 
 function Bar({ value, total, color }) {
   const pct = total > 0 ? Math.max(value > 0 ? 2 : 0, Math.round((value / total) * 100)) : 0;
@@ -96,7 +97,7 @@ export default function StorageStats() {
   const years = [...s.byYear.entries()]
     .map(([key, v]) => ({ key, label: key, ...v }))
     .sort((a, b) => (a.key === 'Unknown') - (b.key === 'Unknown') || b.key.localeCompare(a.key))
-    .map((y, i) => ({ ...y, value: y.bytes, color: PALETTE[i % PALETTE.length] }));
+    .map((y, i) => ({ ...y, value: y.bytes, color: shade(i) }));
   const noThumb = s.noThumbVideos + s.noThumbImages;
 
   return (
