@@ -38,7 +38,7 @@ export default function CircleDialog({ circle, draft, onBack, onClose, onSaved }
   }, [albums, q, filter]);
 
   const toggle = (id) => setPicked((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const can = circle ? true : picked.size > 0; // a new circle needs at least one; an existing one may be emptied
+  const can = true; // a circle may be created (or saved) empty, with no events or days chosen
 
   const save = () => {
     if (!can) return;
@@ -99,7 +99,7 @@ export default function CircleDialog({ circle, draft, onBack, onClose, onSaved }
           </ul>
         </div>
         <div className="modal-foot spread">
-          <span className="hint" style={{ margin: 0 }}>{plural(picked.size, 'item')} selected</span>
+          <span className="hint" style={{ margin: 0 }}>{picked.size === 0 ? 'Nothing selected (optional)' : `${plural(picked.size, 'item')} selected`}</span>
           <span style={{ display: 'flex', gap: 8 }}>
             <button type="button" className="btn btn-ghost" onClick={close}>Cancel</button>
             <button type="button" className="btn btn-orange" disabled={!can} onClick={save}>{circle ? 'Save' : 'Create circle'}</button>
