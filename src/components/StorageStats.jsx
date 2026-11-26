@@ -1,8 +1,7 @@
 'use client';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Icon from './Icon';
 import UserCircle from './UserCircle';
-import { circleVars } from '../core/circleColors';
 import { useLibrary } from '../core/store';
 import { useProfiles } from '../core/profiles';
 import { useSession } from '../core/session';
@@ -19,62 +18,85 @@ export function fmtBytes(n) {
   return `${v >= 100 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
 
-function Bar({ value, total, style }) {
+/* Slice colours: distinct in both light and dark themes. */
+const PALETTE = ['#4f7cff', '#f08a4b', '#3fb68b', '#d96ba0', '#9a74e8', '#e5b93c', '#37aebf', '#8f9aa8'];
+
+function Bar({ value, total, color }) {
   const pct = total > 0 ? Math.max(value > 0 ? 2 : 0, Math.round((value / total) * 100)) : 0;
-  return <span className="ss-bar" aria-hidden="true"><i style={{ width: `${pct}%`, ...style }} /></span>;
+  return <span className="ss-bar" aria-hidden="true"><i style={{ width: `${pct}%`, background: color }} /></span>;
 }
 
-/* Settings card: how much space the nest uses (per person, per circle) and how many photos still have no preview image.
-   Everything is worked out in the browser from the library that is already loaded, so it costs no extra request. */
+/* Pie chart drawn with plain SVG paths (no library). `slices` = [{ key, label, value, color }] */
+function Pie({ slices, total, active, onActive }) {
+  const R = 50, C = 50;
+  const live = slices.filter((x) => x.value > 0);
+  let acc = 0;
+  const pt = (frac) => [C + R * Math.sin(frac * 2 * Math.PI), C - R * Math.cos(frac * 2 * Math.PI)];
+  return (
+    <svg className="ss-pie" viewBox="0 0 100 100" role="img" aria-label="Storage by year" onMouseLeave={() => onActive(null)}>
+      {live.length === 1 ? (
+        <circle cx={C} cy={C} r={R} fill={live[0].color} />
+      ) : live.map((sl) => {
+        const f = sl.value / total;
+        const [x1, y1] = pt(acc);
+        acc += f;
+        const [x2, y2] = pt(acc);
+        const d = `M${C} ${C} L${x1.toFixed(3)} ${y1.toFixed(3)} A${R} ${R} 0 ${f > 0.5 ? 1 : 0} 1 ${x2.toFixed(3)} ${y2.toFixed(3)} Z`;
+        return (
+          <path key={sl.key} d={d} fill={sl.color} className={`ss-slice ${active && active !== sl.key ? 'dim' : ''}`}
+            onMouseEnter={() => onActive(sl.key)} onClick={() => onActive(active === sl.key ? null : sl.key)}>
+            <title>{`${sl.label}: ${fmtBytes(sl.value)}`}</title>
+          </path>
+        );
+      })}
+    </svg>
+  );
+}
+
+/* Settings card: total size, photos / videos per person, and size per year as a pie chart.
+   Worked out in the browser from the library that is already loaded, so it costs no extra request. */
 export default function StorageStats() {
-  const { photos, circles, ashishCircles, photoCircles } = useLibrary();
+  const { photos } = useLibrary();
   const me = useSession();
   const { get } = useProfiles();
   const admin = isAdmin(me);
+  const [active, setActive] = useState(null);
 
   const s = useMemo(() => {
-    let total = 0, videos = 0, images = 0, videoBytes = 0;
+    let total = 0, videos = 0, images = 0, videoBytes = 0, imageBytes = 0;
     const byUser = new Map();
-    const byCircle = new Map();
-    let noCircle = { bytes: 0, count: 0 };
-    let noThumbVideos = 0, noThumbImages = 0, noThumbBytes = 0;
+    const byYear = new Map();
+    let noThumbVideos = 0, noThumbImages = 0;
 
     for (const p of photos) {
       const size = Number(p.size) || 0;
+      const isVideo = p.kind === 'video';
       total += size;
-      if (p.kind === 'video') { videos += 1; videoBytes += size; } else images += 1;
+      if (isVideo) { videos += 1; videoBytes += size; } else { images += 1; imageBytes += size; }
 
       const o = ownerOf(p);
-      const u = byUser.get(o) || { bytes: 0, count: 0 };
-      u.bytes += size; u.count += 1; byUser.set(o, u);
+      const u = byUser.get(o) || { bytes: 0, photos: 0, videos: 0, photoBytes: 0, videoBytes: 0 };
+      u.bytes += size;
+      if (isVideo) { u.videos += 1; u.videoBytes += size; } else { u.photos += 1; u.photoBytes += size; }
+      byUser.set(o, u);
 
-      const set = photoCircles.get(p.id);
-      if (set && set.size) {
-        for (const id of set) {
-          const c = byCircle.get(id) || { bytes: 0, count: 0 };
-          c.bytes += size; c.count += 1; byCircle.set(id, c);
-        }
-      } else { noCircle.bytes += size; noCircle.count += 1; }
+      const y = /^\d{4}/.test(String(p.takenAt || '')) ? String(p.takenAt).slice(0, 4) : 'Unknown';
+      const yr = byYear.get(y) || { bytes: 0, count: 0 };
+      yr.bytes += size; yr.count += 1; byYear.set(y, yr);
 
-      if (!p.thumb) {
-        if (p.kind === 'video') noThumbVideos += 1; else noThumbImages += 1;
-        noThumbBytes += size;
-      }
+      if (!p.thumb) { if (isVideo) noThumbVideos += 1; else noThumbImages += 1; }
     }
-    return { total, videos, images, videoBytes, byUser, byCircle, noCircle, noThumbVideos, noThumbImages, noThumbBytes };
-  }, [photos, photoCircles]);
+    return { total, videos, images, videoBytes, imageBytes, byUser, byYear, noThumbVideos, noThumbImages };
+  }, [photos]);
 
-  const allCircles = useMemo(() => {
-    const seen = new Set();
-    return [...circles, ...(admin ? ashishCircles || [] : [])].filter((c) => (seen.has(c.id) ? false : seen.add(c.id)));
-  }, [circles, ashishCircles, admin]);
-
-  const circleRows = allCircles
-    .map((c) => ({ c, ...(s.byCircle.get(c.id) || { bytes: 0, count: 0 }) }))
-    .sort((a, b) => b.bytes - a.bytes);
   const people = (admin ? USER_LIST : USER_LIST.filter((u) => u.id === me.id))
-    .map((u) => ({ u, ...(s.byUser.get(u.id) || { bytes: 0, count: 0 }) }))
+    .map((u) => ({ u, ...(s.byUser.get(u.id) || { bytes: 0, photos: 0, videos: 0, photoBytes: 0, videoBytes: 0 }) }))
     .sort((a, b) => b.bytes - a.bytes);
+
+  const years = [...s.byYear.entries()]
+    .map(([key, v]) => ({ key, label: key, ...v }))
+    .sort((a, b) => (a.key === 'Unknown') - (b.key === 'Unknown') || b.key.localeCompare(a.key))
+    .map((y, i) => ({ ...y, value: y.bytes, color: PALETTE[i % PALETTE.length] }));
   const noThumb = s.noThumbVideos + s.noThumbImages;
 
   return (
@@ -91,7 +113,7 @@ export default function StorageStats() {
       </div>
 
       <dl className="ss-kpis">
-        <div><dt>Photos</dt><dd>{s.images.toLocaleString()}</dd></div>
+        <div><dt>Photos</dt><dd>{s.images.toLocaleString()}<small>{s.images ? ` · ${fmtBytes(s.imageBytes)}` : ''}</small></dd></div>
         <div><dt>Videos</dt><dd>{s.videos.toLocaleString()}<small>{s.videos ? ` · ${fmtBytes(s.videoBytes)}` : ''}</small></dd></div>
         <div className={noThumb ? 'warn' : ''}><dt>Need a preview</dt><dd>{noThumb.toLocaleString()}</dd></div>
       </dl>
@@ -100,49 +122,49 @@ export default function StorageStats() {
         <Icon name={noThumb ? 'refresh' : 'check'} size={16} strokeWidth={2.3} />
         <p>
           {noThumb === 0 && 'Every photo and video has its preview image.'}
-          {noThumb > 0 && s.noThumbVideos > 0 && `${plural(s.noThumbVideos, 'video')} still ${s.noThumbVideos === 1 ? 'needs' : 'need'} a preview. They are made quietly in the background while the app is open and you are not busy. `}
+          {s.noThumbVideos > 0 && `${plural(s.noThumbVideos, 'video')} still ${s.noThumbVideos === 1 ? 'needs' : 'need'} a preview. They are made quietly in the background while the app is open. `}
           {s.noThumbImages > 0 && `${plural(s.noThumbImages, 'photo')} ${s.noThumbImages === 1 ? 'has' : 'have'} none (usually a format the browser can’t read, like HEIC); ${s.noThumbImages === 1 ? 'it' : 'they'} will load at full size.`}
         </p>
       </div>
 
       <h3 className="ss-h">By person</h3>
-      <ul className="ss-list">
-        {people.map(({ u, bytes, count }) => (
+      <ul className="ss-people">
+        {people.map(({ u, bytes, photos: pc, videos: vc, photoBytes, videoBytes }) => (
           <li key={u.id}>
-            <UserCircle user={u.id} size="xs" />
-            <span className="ss-name">{get(u.id).name}</span>
+            <div className="ss-p-top">
+              <UserCircle user={u.id} size="xs" />
+              <span className="ss-name">{get(u.id).name}</span>
+              <b className="ss-p-total">{fmtBytes(bytes)}</b>
+            </div>
             <Bar value={bytes} total={s.total} />
-            <span className="ss-val"><b>{fmtBytes(bytes)}</b><small>{plural(count, 'item')}</small></span>
+            <div className="ss-p-stats">
+              <span><Icon name="image" size={13} /><b>{pc.toLocaleString()}</b> {pc === 1 ? 'photo' : 'photos'}<small>{fmtBytes(photoBytes)}</small></span>
+              <span><Icon name="video" size={13} /><b>{vc.toLocaleString()}</b> {vc === 1 ? 'video' : 'videos'}<small>{fmtBytes(videoBytes)}</small></span>
+            </div>
           </li>
         ))}
       </ul>
 
-      <h3 className="ss-h">By circle</h3>
-      {circleRows.length === 0 && s.noCircle.count === 0 ? (
-        <p className="hint">No circles yet.</p>
+      <h3 className="ss-h">By year</h3>
+      {years.length === 0 || s.total === 0 ? (
+        <p className="hint">Nothing to show yet.</p>
       ) : (
-        <ul className="ss-list">
-          {circleRows.map(({ c, bytes, count }) => (
-            <li key={c.id}>
-              {c.icon
-                ? <span className="ss-av" style={circleVars(c)} aria-hidden="true"><img src={c.icon} alt="" draggable={false} /></span>
-                : <span className="ss-dot" style={circleVars(c)} aria-hidden="true" />}
-              <span className="ss-name">{c.name || 'Circle'}</span>
-              <Bar value={bytes} total={s.total} style={circleVars(c)} />
-              <span className="ss-val"><b>{fmtBytes(bytes)}</b><small>{plural(count, 'item')}</small></span>
-            </li>
-          ))}
-          {s.noCircle.count > 0 && (
-            <li>
-              <span className="ss-dot none" aria-hidden="true" />
-              <span className="ss-name">No circle</span>
-              <Bar value={s.noCircle.bytes} total={s.total} />
-              <span className="ss-val"><b>{fmtBytes(s.noCircle.bytes)}</b><small>{plural(s.noCircle.count, 'item')}</small></span>
-            </li>
-          )}
-        </ul>
+        <div className="ss-year">
+          <div className="ss-pie-wrap">
+            <Pie slices={years} total={s.total} active={active} onActive={setActive} />
+          </div>
+          <ul className="ss-legend">
+            {years.map((y) => (
+              <li key={y.key} className={active && active !== y.key ? 'dim' : ''} onMouseEnter={() => setActive(y.key)} onMouseLeave={() => setActive(null)}>
+                <i className="ss-sw" style={{ background: y.color }} aria-hidden="true" />
+                <span className="ss-name">{y.label}</span>
+                <span className="ss-pct">{Math.round((y.bytes / s.total) * 100)}%</span>
+                <span className="ss-val"><b>{fmtBytes(y.bytes)}</b><small>{plural(y.count, 'item')}</small></span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      <p className="hint" style={{ marginTop: 10 }}>A photo in two circles counts in both, so circle sizes can add up to more than the total.</p>
     </section>
   );
 }

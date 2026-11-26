@@ -154,7 +154,18 @@
 .sk-settings .sk-st-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .sk-settings .sk-st-hint { width: 170px; height: 11px; }
 .sk-settings .sk-st-show { width: 84px; height: 36px; }
-.sk-settings .m-appearance .sk-st-h2 { margin-bottom: 8px; }
+.sk-settings .sk-ss-total { width: 110px; height: 28px; border-radius: 8px; display: block; margin-left: auto; }
+.sk-settings .sk-ss-kpi { display: block; height: 62px; border-radius: 14px; }
+.sk-settings .sk-ss-h { display: block; width: 90px; height: 11px; margin: 22px 0 12px; }
+.sk-settings .sk-ss-person { display: block; height: 96px; border-radius: 14px; }
+.sk-settings .sk-ss-pie { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.sk-settings .sk-ss-legend { display: grid; gap: 10px; }
+.sk-settings .sk-ss-row { display: block; height: 30px; border-radius: 10px; }
+@media (max-width: 700px) {
+  .sk-settings .sk-ss-total { margin-left: 0; margin-bottom: 12px; }
+  .sk-settings .ss-kpis .sk-ss-kpi:last-child { grid-column: 1 / -1; }
+  .sk-settings .sk-st-seg { width: 100%; }
+}
 .sk-settings .ucircle.xl.sk { display: block; border-radius: 50%; }
 .sk-settings .m-pw-fields .lbl { display: grid; }
 

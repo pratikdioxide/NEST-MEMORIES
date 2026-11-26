@@ -2,10 +2,10 @@
 import { useSession } from '../../core/session';
 import { isAdmin } from '../../core/users';
 
-/* Settings while the library is loading. Same classes as the real page (.manage, .manage-grid, .m-profile, .m-pw, .m-appearance),
-   so the cards, the two-column fields and the phone layout match. */
+/* Settings while the library is loading. Same classes as the real page (.manage, .manage-grid, .m-profile, .m-storage),
+   so the cards, the pie chart and the phone layout match. */
 const Bar = ({ className = '' }) => <span className={`sk-bar ${className}`} />;
-const Fld = ({ w }) => <span className="lbl"><Bar className="sk-st-lbl" style={w} /><span className="sk sk-field" /></span>;
+const Fld = () => <span className="lbl"><Bar className="sk-st-lbl" /><span className="sk sk-field" /></span>;
 
 export default function SettingsSkeleton() {
   const admin = isAdmin(useSession());
@@ -16,7 +16,7 @@ export default function SettingsSkeleton() {
         <div>
           <p className="eyebrow">Your nest</p>
           <h1>Settings</h1>
-          <p>Your profile, your password and the theme.</p>
+          <p>Your profile and how much space your nest uses.</p>
         </div>
         <span className="sk sk-pill sk-st-add" aria-hidden="true" />
       </header>
@@ -29,7 +29,7 @@ export default function SettingsSkeleton() {
               <div><Bar className="sk-st-h2" /><Bar className="sk-st-sub" /></div>
               {seg}
             </div>
-            <div className="m-profile-fields m-profile-fields2"><Fld /><Fld /></div>
+            <div className="m-profile-fields m-profile-fields2"><Fld /></div>
             <div className="lbl" style={{ marginTop: 14 }}>
               <Bar className="sk-st-lbl" />
               <div className="photo-pick sk-st-photo"><span className="sk sk-pill sk-pill-btn" /><Bar className="sk-st-hint" /></div>
@@ -38,18 +38,25 @@ export default function SettingsSkeleton() {
           </div>
         </section>
 
-        <section className="card-a m-pw">
-          <div className="m-account2-top">
+        <section className="card-a m-storage">
+          <div className="ss-head">
             <div><Bar className="sk-st-h2" /><Bar className="sk-st-sub w2" /></div>
-            {seg}
+            <div className="ss-total"><Bar className="sk-ss-total" /></div>
           </div>
-          <div className="m-pw-fields own"><Fld /><Fld /><Fld /></div>
-          <div className="m-profile-actions"><span className="sk sk-pill sk-pill-btn" /><span className="sk sk-pill sk-st-show" /></div>
-        </section>
-
-        <section className="card-a m-appearance">
-          <Bar className="sk-st-h2" /><Bar className="sk-st-sub w3" />
-          <span className="sk sk-pill sk-st-seg" />
+          <div className="ss-kpis">
+            <span className="sk sk-ss-kpi" /><span className="sk sk-ss-kpi" /><span className="sk sk-ss-kpi" />
+          </div>
+          <Bar className="sk-ss-h" />
+          <div className="ss-people">
+            <span className="sk sk-ss-person" /><span className="sk sk-ss-person" />
+          </div>
+          <Bar className="sk-ss-h" />
+          <div className="ss-year">
+            <div className="ss-pie-wrap"><span className="sk sk-ss-pie" /></div>
+            <div className="sk-ss-legend">
+              {[0, 1, 2, 3, 4].map((i) => <span key={i} className="sk sk-ss-row" />)}
+            </div>
+          </div>
         </section>
       </div>
     </div>

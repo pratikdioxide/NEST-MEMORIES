@@ -4,7 +4,6 @@ import Icon from '../../components/Icon';
 import SettingsSkeleton from '../../components/skeletons/SettingsSkeleton';
 import UserCircle from '../../components/UserCircle';
 import StorageStats from '../../components/StorageStats';
-import { useTheme } from '../../core/theme';
 import { useSession, signOut } from '../../core/session';
 import { isAdmin, USER_LIST } from '../../core/users';
 import { initialOf, resizeImage, useProfiles } from '../../core/profiles';
@@ -148,7 +147,6 @@ export default function SettingsPage() {
 }
 
 function SettingsContent() {
-  const { theme, setTheme } = useTheme();
   const { openUpload } = useUI();
 
   return (
@@ -157,7 +155,7 @@ function SettingsContent() {
         <div>
           <p className="eyebrow">Your nest</p>
           <h1>Settings</h1>
-          <p>Your profile, the theme and how much space your nest uses.</p>
+          <p>Your profile and how much space your nest uses.</p>
         </div>
         <button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload({})}><Icon name="plus" size={16} strokeWidth={2.3} />Add photos</button>
       </header>
@@ -165,14 +163,6 @@ function SettingsContent() {
       <div className="manage-grid">
         <AccountCard />
 
-        <section className="card-a m-appearance">
-          <h2>Appearance</h2>
-          <p className="card-sub">A clean light theme, or the dark version.</p>
-          <div className="seg" role="radiogroup" aria-label="Theme">
-            <button type="button" role="radio" aria-checked={theme === 'light'} className={theme === 'light' ? 'on' : ''} onClick={() => setTheme('light')}><Icon name="sun" size={16} />Light</button>
-            <button type="button" role="radio" aria-checked={theme === 'dark'} className={theme === 'dark' ? 'on' : ''} onClick={() => setTheme('dark')}><Icon name="moon" size={16} />Dark</button>
-          </div>
-        </section>
 
         <StorageStats />
       </div>
