@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
 import SettingsSkeleton from '../../components/skeletons/SettingsSkeleton';
 import UserCircle from '../../components/UserCircle';
+import StorageStats from '../../components/StorageStats';
 import { useTheme } from '../../core/theme';
 import { useSession, signOut } from '../../core/session';
 import { isAdmin, USER_LIST } from '../../core/users';
@@ -156,7 +157,7 @@ function SettingsContent() {
         <div>
           <p className="eyebrow">Your nest</p>
           <h1>Settings</h1>
-          <p>Your profile and the theme.</p>
+          <p>Your profile, the theme and how much space your nest uses.</p>
         </div>
         <button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload({})}><Icon name="plus" size={16} strokeWidth={2.3} />Add photos</button>
       </header>
@@ -172,6 +173,8 @@ function SettingsContent() {
             <button type="button" role="radio" aria-checked={theme === 'dark'} className={theme === 'dark' ? 'on' : ''} onClick={() => setTheme('dark')}><Icon name="moon" size={16} />Dark</button>
           </div>
         </section>
+
+        <StorageStats />
       </div>
     </div>
   );
