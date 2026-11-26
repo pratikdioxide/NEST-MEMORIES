@@ -70,3 +70,8 @@
 @media (max-width: 380px) {
   .ss-p-stats { gap: 4px 12px; font-size: 12.5px; }
 }
+
+/* Settings → profile card: 10% smaller on phones (avatar, text, buttons, spacing all scale together). */
+@media (max-width: 640px) {
+  .manage-grid > .m-account2 { zoom: 0.9; }
+}
