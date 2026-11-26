@@ -33,17 +33,57 @@ function AccountCard() {
   const dirty = draft.name.trim() !== target.name || draft.image !== (target.image || '');
   const editingOther = targetId !== me.id;
 
-  const pickPhoto = async (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = '';
+  const takePhoto = async (file) => {
     if (!file) return;
-    if (!file.type.startsWith('image/')) { setPhotoErr('Please choose an image file.'); return; }
+    if (!file.type || !file.type.startsWith('image/')) { setPhotoErr('Please choose an image file.'); return; }
     try {
       const image = await resizeImage(file, 256);
       setDraft((d) => ({ ...d, image }));
       setPhotoErr('');
     } catch (err) { setPhotoErr('Could not read that image. Try a JPG or PNG.'); }
   };
+  const pickPhoto = (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    takePhoto(file);
+  };
+
+  /* Drag & drop an image anywhere on the page, or paste one with Ctrl/Cmd + V.
+     Handled in the capture phase so the page-wide "Add memories" drop/paste handler stays out of the way. */
+  const [over, setOver] = useState(false);
+  const depth = useRef(0);
+  useEffect(() => {
+    const hasFiles = (e) => !!e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+    const onEnter = (e) => { if (!hasFiles(e)) return; e.stopPropagation(); depth.current += 1; setOver(true); };
+    const onLeave = (e) => { if (!hasFiles(e)) return; e.stopPropagation(); depth.current = Math.max(0, depth.current - 1); if (!depth.current) setOver(false); };
+    const onOver = (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); };
+    const onDrop = (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); e.stopPropagation();
+      depth.current = 0; setOver(false);
+      const files = [...e.dataTransfer.files];
+      takePhoto(files.find((f) => f.type.startsWith('image/')) || files[0]);
+    };
+    const onPaste = (e) => {
+      const it = [...(e.clipboardData?.items || [])].find((x) => x.kind === 'file' && x.type.startsWith('image/'));
+      if (!it) return; // plain text pastes (the name field) are left alone
+      e.preventDefault(); e.stopPropagation();
+      takePhoto(it.getAsFile());
+    };
+    const o = { capture: true };
+    window.addEventListener('dragenter', onEnter, o);
+    window.addEventListener('dragleave', onLeave, o);
+    window.addEventListener('dragover', onOver, o);
+    window.addEventListener('drop', onDrop, o);
+    window.addEventListener('paste', onPaste, o);
+    return () => {
+      window.removeEventListener('dragenter', onEnter, o);
+      window.removeEventListener('dragleave', onLeave, o);
+      window.removeEventListener('dragover', onOver, o);
+      window.removeEventListener('drop', onDrop, o);
+      window.removeEventListener('paste', onPaste, o);
+    };
+  }); // eslint-disable-line
 
   const save = (e) => {
     e.preventDefault();
@@ -80,11 +120,11 @@ function AccountCard() {
 
           <div className="lbl" style={{ marginTop: 14 }}>
             <span className="row-wrap" style={{ gap: 5, color: 'var(--muted)' }}><Icon name="image" size={13} />Profile photo</span>
-            <div className="photo-pick">
+            <div className="photo-pick" style={over ? { outline: '2px dashed var(--terra)', outlineOffset: 6, borderRadius: 14, background: 'var(--terra-soft)' } : undefined}>
               <input ref={fileRef} type="file" accept="image/*" onChange={pickPhoto} className="sr-only" tabIndex={-1} aria-hidden="true" />
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => fileRef.current && fileRef.current.click()}><Icon name="upload" size={15} />{draft.image ? 'Change photo' : 'Upload photo'}</button>
               {draft.image && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setDraft({ ...draft, image: '' }); setPhotoErr(''); }}>Remove</button>}
-              <span className="hint" style={{ margin: 0 }}>{photoErr || (editingOther ? `Photo shown for ${target.name}.` : 'Shown instead of your initial.')}</span>
+              <span className="hint" style={{ margin: 0 }}>{photoErr || (editingOther ? `Photo shown for ${target.name}.` : 'Shown instead of your initial.') + ' Drop or paste (Ctrl+V) an image here.'}</span>
             </div>
           </div>
 
