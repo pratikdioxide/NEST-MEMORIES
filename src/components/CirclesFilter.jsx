@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon';
 import { circleVars, splitCircles } from '../core/circleColors';
+import { ASHISH_ID } from '../core/store';
 
 /* Circle filter for All photos. A button that opens one panel: an "All" pill, then People and Other chips
    (picture or colour dot, name, how many photos), and a pencil to edit the circles.
@@ -23,12 +24,17 @@ function useSheet() {
   return sheet;
 }
 
-export default function CirclesFilter({ circles, value, onChange, countOf, total, onEdit, className = '' }) {
+export default function CirclesFilter({ circles, ashishCircles = [], value, onChange, countOf, total, onEdit, className = '' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const sheet = useSheet();
-  const cur = circles.find((c) => c.id === value) || null;
-  const { people, other } = splitCircles(circles);
+  const known = [...circles, ...ashishCircles];
+  const cur = known.find((c) => c.id === value) || null;
+  /* Same as the Timeline: "All" shows every circle; once Ashish (or one of his circles) is picked, only HIS circles are listed. */
+  const builtin = circles.find((c) => c.builtin) || null;
+  const ashMode = Boolean(builtin) && (value === ASHISH_ID || ashishCircles.some((c) => c.id === value));
+  const panelCircles = ashMode ? ashishCircles : circles.filter((c) => !c.builtin);
+  const { people, other } = splitCircles(panelCircles);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -41,9 +47,9 @@ export default function CirclesFilter({ circles, value, onChange, countOf, total
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
   }, [open, sheet]);
 
-  const pick = (id) => { onChange(id); setOpen(false); };
-  const Chip = ({ c }) => (
-    <button type="button" role="option" aria-selected={value === c.id} className={`cf-chip ${value === c.id ? 'on' : ''}`} onClick={() => pick(c.id)}>
+  const pick = (id) => { onChange(id); if (id !== ASHISH_ID) setOpen(false); }; // picking Ashish keeps the panel open so his circles show
+  const Chip = ({ c, on }) => (
+    <button type="button" role="option" aria-selected={value === c.id} className={`cf-chip ${value === c.id || on ? 'on' : ''}`} onClick={() => pick(c.id)}>
       <Avatar c={c} /><span className="cf-nm">{c.name}</span><b>{countOf(c)}</b>
     </button>
   );
@@ -53,15 +59,16 @@ export default function CirclesFilter({ circles, value, onChange, countOf, total
       <button type="button" role="option" aria-selected={value === 'all'} className={`cf-chip cf-all ${value === 'all' ? 'on' : ''}`} onClick={() => pick('all')}>
         <span className="cf-dot all" aria-hidden="true" /><span className="cf-nm">All</span><b>{total}</b>
       </button>
+      {builtin && <Chip c={builtin} on={ashMode} />}
       {[['People', people], ['Other', other]].map(([label, list]) => list.length > 0 && (
         <section key={label} className="cf-sec" aria-label={label}>
           <h4 className="cf-grp">{label}<em>{list.length}</em></h4>
           <div className="cf-grid">{list.map((c) => <Chip key={c.id} c={c} />)}</div>
         </section>
       ))}
-      <div className="cf-foot">
+      {!ashMode && <div className="cf-foot">
         <button type="button" className="cf-edit" onClick={() => { setOpen(false); onEdit(); }} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={16} /></button>
-      </div>
+      </div>}
     </div>
   );
 

@@ -35,7 +35,7 @@ export default function PhotosPage() {
 }
 
 function PhotosContent() {
-  const { photos, albumMap, photoMap, circles, photoCircles, favPhotoIds, actions } = useLibrary();
+  const { photos, albumMap, photoMap, circles, ashishCircles, photoCircles, favPhotoIds, actions } = useLibrary();
   const me = useSession();
   const { get: profileOf } = useProfiles();
   const editable = (p) => me?.role === 'admin' || ownerOf(p) === me?.id; // shared-with-you items are view-only
@@ -43,7 +43,7 @@ function PhotosContent() {
   const [year, setYear] = useState('all');
   const [source, setSource] = useState('all');
   const [circleSel, setCircleId] = useState('all');
-  const circleId = circleSel === 'all' || circles.some((c) => c.id === circleSel) ? circleSel : 'all'; // a deleted circle falls back to All
+  const circleId = circleSel === 'all' || [...circles, ...(ashishCircles || [])].some((c) => c.id === circleSel) ? circleSel : 'all'; // a deleted circle falls back to All
   /* The search card shrinks to an icon once you scroll down or start selecting; tap the icon to bring it back. */
   const [scrolled, setScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -90,10 +90,10 @@ function PhotosContent() {
 
   /* What each photo can be found by: its event, circles, who added it, caption, file name and date. */
   const texts = useMemo(() => {
-    const names = new Map(circles.map((c) => [c.id, c.name]));
+    const names = new Map([...circles, ...(ashishCircles || [])].map((c) => [c.id, c.name]));
     const ctx = { albumMap, photoCircles, circleName: (id) => names.get(id) || '', ownerName: (p) => profileOf(ownerOf(p))?.name || '' };
     return new Map(all.map((p) => [p.id, photoSearchText(p, ctx)]));
-  }, [all, albumMap, photoCircles, circles, profileOf]);
+  }, [all, albumMap, photoCircles, circles, ashishCircles, profileOf]);
   const terms = useMemo(() => searchTerms(dq), [dq]);
 
   const filtered = useMemo(() => all.filter((p) => {
@@ -188,7 +188,7 @@ function PhotosContent() {
           options={[{ value: 'all', label: 'All years', hint: all.length }, ...years.map((y) => ({ value: y, label: String(y), hint: all.filter((p) => yearOf(p.takenAt) === y).length }))]}
         />
         <Dropdown className="ap-dd-src" label="Source" icon="layers" value={source} onChange={setSource} options={filters} />
-        <CirclesFilter className="ap-dd-circ" circles={circles} value={circleId} onChange={setCircleId} countOf={(c) => circleCounts.get(c.id) || 0} total={all.length} onEdit={() => setManage(true)} />
+        <CirclesFilter className="ap-dd-circ" circles={circles} ashishCircles={ashishCircles || []} value={circleId} onChange={setCircleId} countOf={(c) => circleCounts.get(c.id) || 0} total={all.length} onEdit={() => setManage(true)} />
         <button type="button" className={`btn btn-sm ap-select ${selecting ? 'is-on' : ''}`} onClick={() => (selecting ? stop() : setSelecting(true))}>
           <Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
         </button>
