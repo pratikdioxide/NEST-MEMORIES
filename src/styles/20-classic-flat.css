@@ -15,6 +15,6 @@
   /* 16-favourites-search-otd.css lets the page scroll at <=1080px; on phones the home is one fixed screen instead */
   html:has(.home), body:has(.home) { overflow: hidden; height: 100%; overscroll-behavior: none; }
   .page:has(> .home) { overflow: hidden; }
-  /* "On this day" and "<Month> highlights" titles: 0.9rem -> 0.63rem (30% smaller) */
-  .otd-title { font-size: 0.63rem; top: 18px; }
+  /* "On this day" and "<Month> highlights" titles: 1.3rem -> 0.91rem (30% smaller; `.otd .otd-title` beats `.card-a h2`) */
+  .otd .otd-title { font-size: 0.91rem; top: 18px; }
 }

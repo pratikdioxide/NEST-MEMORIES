@@ -154,7 +154,7 @@
 .otd { padding: 0; overflow: hidden; }
 .otd-show { min-height: 0; height: 100%; border-radius: inherit; }
 .otd-shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent 45%); }
-.otd-title { position: absolute; z-index: 3; top: 22px; left: 18px; right: 52px; margin: 0; pointer-events: none; color: #fff; font-family: var(--font-display), Georgia, serif; font-weight: 800; font-size: 1.05rem; line-height: 1.05; letter-spacing: -0.02em; }
+.otd .otd-title { position: absolute; z-index: 3; top: 22px; left: 18px; right: 52px; margin: 0; pointer-events: none; color: #fff; font-family: var(--font-display), Georgia, serif; font-weight: 800; font-size: 0.91rem; line-height: 1.05; letter-spacing: -0.02em; }
 .otd-empty { position: relative; height: 100%; border-radius: inherit; }
 .otd-empty .icon { opacity: 0.6; }
 .otd-empty .otd-title { color: var(--text); }
@@ -174,7 +174,7 @@
   .home-main .stage { height: min(52vh, 380px); }
   .home-side { gap: 10px; }
   .home-side .otd { height: 170px; }
-  .otd-title { top: 20px; left: 12px; right: 12px; font-size: 0.63rem; }
+  .otd .otd-title { top: 20px; left: 12px; right: 12px; font-size: 0.91rem; }
   .otd-count { display: none; }
 }
 
@@ -349,7 +349,7 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
   /* the two boxes in one row, then the Lobby box full width */
   .home-side { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .home-side .otd, .home-side .otd-bottom { height: clamp(104px, 18dvh, 150px); } /* the 2 small slideshows: taller */
-  .otd-title { top: 20px; font-size: 0.63rem; }
+  .otd .otd-title { top: 20px; font-size: 0.91rem; }
   .otd-dots { top: 9px; }
   .home-side .lobbybox { order: 3; grid-column: 1 / -1; padding: 8px 14px; gap: 10px; }
   .lobbybox-fan { width: 70px; height: 46px; margin-right: 0; }

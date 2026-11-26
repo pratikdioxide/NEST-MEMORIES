@@ -13,7 +13,9 @@
 .sk-stage .sk-bar { background: color-mix(in srgb, var(--text) 9%, var(--surface-3)); }
 
 /* ---------- home ---------- */
-.sk-home .stage, .sk-home .recent, .sk-home .lobbybox { animation: none; }
+.sk-home .stage, .sk-home .recent, .sk-home .lobbybox, .sk-home .sk-otd { animation: none; }
+.sk-home .sk-otd { display: block; }
+.sk-home .sk-otd-t { position: absolute; top: 22px; left: 16px; width: 52%; height: 14px; border-radius: 6px; background: color-mix(in srgb, var(--text) 10%, var(--surface-3)); }
 .sk-home .stage-title { display: grid; gap: 0.2em; align-content: start; }
 .sk-home .stage-title .sk-bar { height: 0.82em; border-radius: 0.3em; }
 .sk-home .stage-title .sk-bar:first-child { width: min(70%, 520px); }
