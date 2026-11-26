@@ -1,0 +1,11 @@
+/* Classic flat finish: no lift, zoom, tilt or sliding hover effects. Colour/border changes only. */
+.btn:hover, .lobbybox:hover, .tile:hover, .ecard:hover, .tl-card:hover, .ap-cell:hover, .cm-btn:hover, .cl-random:hover,
+.icon-pick button:hover, .tl-open:hover, .ecard-edit:hover, .cpc-mi:hover, .fav-heart:hover, .fav-heart.on-tile:hover,
+.fav-star:hover, .fav-star.on-ecard:hover, .tl-card .fav-star.on-tl:hover, .sb-userrow .sb-out:hover, .lg-go:hover:not(:disabled),
+.album-cover:hover { transform: none; }
+.lobby-tile:hover img, .lobby-tile:hover .lobby-hit img, .ecard:hover .ecard-media img, button.collage-cell:hover img,
+.ap-cell:hover img, .lobbybox:hover .lobbybox-arrow, .tl-open:hover .icon { transform: none; }
+.btn:hover, .lobbybox:hover, .tile:hover, .ecard:hover, .tl-card:hover, .ap-cell:hover, .tl-open:hover, .cm-row:hover { box-shadow: none; }
+.ecard:hover, .tl-card:hover, .tile:hover, .lobbybox:hover, .cm-row:hover { border-color: var(--line-strong); }
+.logo:hover { transform: none; }
+@media (hover: hover) { .logo:hover { transform: none; } }
