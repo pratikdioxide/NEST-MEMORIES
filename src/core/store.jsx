@@ -218,9 +218,10 @@ export function StoreProvider({ children }) {
     /* Which circles each event / photo shows in. "All" is not stored: everything is always in it. */
     const albumCircles = new Map(); // albumId -> Set(circleId)
     const put = (m, k, id) => { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(id); };
-    for (const c of state.circles) for (const aid of c.albumIds || []) put(albumCircles, aid, c.id);
+    const allCircles = admin ? [...state.circles, ...(state.ashishCircles || [])] : state.circles; // the admin also counts Ashish's own circles
+    for (const c of allCircles) for (const aid of c.albumIds || []) put(albumCircles, aid, c.id);
     for (const a of visible.albums) if (ownerOf(a) === 'ashish') put(albumCircles, a.id, ASHISH_ID); // the built-in Ashish circle holds everything he adds
-    const known = new Set(state.circles.map((c) => c.id));
+    const known = new Set(allCircles.map((c) => c.id));
     const photoCircles = new Map(); // photoId -> Set(circleId): its own circles plus the ones it gets from its event
     for (const p of visible.photos) {
       const set = new Set((p.circleIds || []).filter((id) => known.has(id)));
@@ -229,7 +230,7 @@ export function StoreProvider({ children }) {
       photoCircles.set(p.id, set);
     }
     return { photoMap, albumMap, byAlbum, lobby, commentCount, sorted, events, years, albumCircles, photoCircles };
-  }, [visible, state.circles]);
+  }, [visible, state.circles, state.ashishCircles, admin]);
 
   /* Hearts (photos) and stars (events / random days): only the ones this person can still see. Kept apart so a heart does not redo everything above. */
   const favs = useMemo(() => {
@@ -446,7 +447,7 @@ export function StoreProvider({ children }) {
   const shownCircles = useMemo(() => (admin
     ? state.circles.map((c) => (c.id === ASHISH_ID ? { ...c, name: ashishName, icon: ashishImage || c.icon } : c))
     : state.circles.filter((c) => c.id !== ASHISH_ID)), [admin, state.circles, ashishImage, ashishName]);
-  const value = useMemo(() => ({ ...state, circles: shownCircles, albums: visible.albums, photos: visible.photos, comments: visible.comments, ...derived, ...favs, actions, refresh: () => load(true) }), [state, shownCircles, visible, derived, favs, actions, load]);
+  const value = useMemo(() => ({ ...state, circles: shownCircles, ashishCircles: admin ? (state.ashishCircles || []) : [], albums: visible.albums, photos: visible.photos, comments: visible.comments, ...derived, ...favs, actions, refresh: () => load(true) }), [state, admin, shownCircles, visible, derived, favs, actions, load]);
   return (
     <Ctx.Provider value={value}>
       {children}

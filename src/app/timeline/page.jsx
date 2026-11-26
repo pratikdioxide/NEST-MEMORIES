@@ -13,7 +13,7 @@ import Dropdown from '../../components/Dropdown';
 import UserCircle from '../../components/UserCircle';
 import { FavStar } from '../../components/FavButtons';
 import { downloadZip } from '../../core/zip';
-import { useLibrary } from '../../core/store';
+import { useLibrary, ASHISH_ID } from '../../core/store';
 import { useUI } from '../../core/ui';
 import { useSession } from '../../core/session';
 import { useProfiles } from '../../core/profiles';
@@ -195,7 +195,7 @@ export default function TimelinePage() {
 }
 
 function TimelineContent() {
-  const { years: allYears, albums, photos, albumMap, circles, byAlbum, photoCircles, actions } = useLibrary();
+  const { years: allYears, albums, photos, albumMap, circles, ashishCircles, byAlbum, photoCircles, actions } = useLibrary();
   const session = useSession();
   const { get } = useProfiles();
   const [active, setActive] = useState(null);
@@ -212,8 +212,13 @@ function TimelineContent() {
   const pick = (id) => setCircleId(id);
   const toggleGrp = (k) => setGrpOpen((o) => ({ ...o, [k]: !o[k] }));
 
-  const circle = circles.find((c) => c.id === circleId) || null;
-  const { people: pplAll, other: othAll } = splitCircles(circles);
+  const allKnown = useMemo(() => [...circles, ...(ashishCircles || [])], [circles, ashishCircles]);
+  const circle = allKnown.find((c) => c.id === circleId) || null;
+  /* Admin side: once Ashish (or one of his circles) is picked, People / Other list HIS circles instead of the admin's own (read-only). */
+  const ashMode = session?.role === 'admin' && (circleId === ASHISH_ID || (ashishCircles || []).some((c) => c.id === circleId));
+  const builtin = circles.find((c) => c.builtin) || null;
+  const panelCircles = ashMode ? (ashishCircles || []) : circles;
+  const { people: pplAll, other: othAll } = splitCircles(panelCircles);
   const qn = circQ.trim().toLowerCase();
   const pplList = pplAll.filter((c) => c.name.toLowerCase().includes(qn));
   const othList = othAll.filter((c) => c.name.toLowerCase().includes(qn));
@@ -222,7 +227,7 @@ function TimelineContent() {
     const mine = albums.filter((a) => ownerOf(a) === 'ashish').map((a) => a.id);
     const m = new Map();
     const part = new Map(); // circleId -> Map(albumId -> Set(photoId)) for events that are only partly in the circle
-    for (const c of circles) {
+    for (const c of allKnown) {
       const whole = new Set(c.builtin ? [...c.albumIds, ...mine] : c.albumIds);
       const some = new Map();
       for (const a of albums) {
@@ -234,7 +239,7 @@ function TimelineContent() {
       part.set(c.id, some);
     }
     return { idsOf: m, partial: part };
-  }, [circles, albums, byAlbum, photoCircles]);
+  }, [allKnown, albums, byAlbum, photoCircles]);
   const onlyFor = (a) => (circle ? partial.get(circle.id)?.get(a.id) || null : null);
   useEffect(() => { if (circleId !== 'all' && !circle) setCircleId('all'); }, [circleId, circle]);
 
@@ -327,17 +332,17 @@ function TimelineContent() {
           <i /><span className="circ-nm">{circle ? circle.name : 'All'}</span><b>{circle ? countOf(circle) : totalAll}</b>
           <Icon name="down" size={16} strokeWidth={2.4} className="circ-chev" />
         </button>
-        <button type="button" className="circ-mnew" onClick={() => { setCircOpen(false); startNew(); }}><Icon name="plus" size={16} strokeWidth={2.5} />New</button>
+        {!ashMode && <button type="button" className="circ-mnew" onClick={() => { setCircOpen(false); startNew(); }}><Icon name="plus" size={16} strokeWidth={2.5} />New</button>}
       </div>
       <div className={`circ-bar ${circOpen ? 'open' : ''}`} role="tablist" aria-label="Circles">
         <div className="circ-head">
           <span>Circles</span>
-          <button type="button" className="icon-btn tiny" onClick={() => { setCircOpen(false); setManage(true); }} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={14} /></button>
+          {!ashMode && <button type="button" className="icon-btn tiny" onClick={() => { setCircOpen(false); setManage(true); }} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={14} /></button>}
         </div>
         <button type="button" role="tab" aria-selected={circleId === 'all'} className={`circ-chip ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => { setCircleId('all'); setCircOpen(false); }}>
           <i /><span className="circ-nm">All</span><b>{totalAll}</b>
         </button>
-        {[['People', pplList], ['Other', othList]].map(([label, list]) => (list.length > 0 || !circQ) && (
+        {[['People', ashMode && builtin && !circQ ? [builtin, ...pplList] : pplList], ['Other', othList]].map(([label, list]) => (list.length > 0 || !circQ) && (
           <Fragment key={label}>
             <span className="circ-grp">{label}<em>{list.length}</em></span>
             {list.map((c) => (
@@ -347,25 +352,25 @@ function TimelineContent() {
             ))}
           </Fragment>
         ))}
-        <button type="button" className="circ-chip circ-new" onClick={() => startNew()}><Icon name="plus" size={14} strokeWidth={2.6} />New circle</button>
+        {!ashMode && <button type="button" className="circ-chip circ-new" onClick={() => startNew()}><Icon name="plus" size={14} strokeWidth={2.6} />New circle</button>}
       </div>
-      <div className="circ-addcard">
+      {!ashMode && <div className="circ-addcard">
         <button type="button" className="circ-add" onClick={() => startNew()}><Icon name="plus" size={18} strokeWidth={2.4} />New circle</button>
-      </div>
+      </div>}
       <section className="cpc" aria-label="Circles">
         <header className="cpc-head">
           <div>
             <h3>Circles</h3>
-            <p>{plural(circles.length + 1, 'view')}</p>
+            <p>{plural(panelCircles.length + 1, 'view')}</p>
           </div>
-          <button type="button" className="cpc-edit" onClick={() => setManage(true)} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={15} /></button>
+          {!ashMode && <button type="button" className="cpc-edit" onClick={() => setManage(true)} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={15} /></button>}
         </header>
-        {circles.length > 6 && (
+        {panelCircles.length > 6 && (
           <input className="cpc-search" type="search" value={circQ} onChange={(e) => setCircQ(e.target.value)} placeholder="Find a circle" aria-label="Find a circle" />
         )}
         <div className="cpc-body" role="tablist" aria-label="Circles">
           {(() => {
-            const me = !circQ.trim() ? (pplList.find((c) => c.builtin) || null) : null; /* only the built-in Ashish circle (admin side) sits beside "All"; other accounts' own circles never do */
+            const me = !circQ.trim() ? builtin : null; /* only the built-in Ashish circle (admin side) sits beside "All"; other accounts' own circles never do */
             return (
               <>
                 {!circQ.trim() && (
@@ -375,7 +380,7 @@ function TimelineContent() {
                       <span className="cpc-allt"><strong>All</strong></span>
                     </button>
                     {me && (
-                      <button type="button" role="tab" aria-selected={circleId === me.id} className={`cpc-tile all ${circleId === me.id ? 'on' : ''}`} style={circleVars(me)} onClick={() => pick(me.id)} title={`${me.name} · ${plural(countOf(me), 'post')}`}>
+                      <button type="button" role="tab" aria-selected={circleId === me.id} className={`cpc-tile all ${circleId === me.id || ashMode ? 'on' : ''}`} style={circleVars(me)} onClick={() => pick(me.id)} title={`${me.name} · ${plural(countOf(me), 'post')}`}>
                         <span className={`cpc-ico ${me.icon ? 'has-img' : ''}`}>
                           {me.icon ? <img src={me.icon} alt="" draggable={false} /> : <span className="cpc-ltr">{me.name.trim().slice(0, 1).toUpperCase() || '•'}</span>}
                           <b className="cpc-n">{countOf(me)}</b>
@@ -391,10 +396,10 @@ function TimelineContent() {
                       <button type="button" className="cpc-grp-t" aria-expanded={!!(grpOpen[kind] || circQ.trim())} onClick={() => toggleGrp(kind)} title={grpOpen[kind] ? `Hide ${label}` : `Show ${label}`}>
                         <Icon name="right" size={12} strokeWidth={2.8} className="cpc-chev" /><span>{label}</span><em>{list.length}</em>
                       </button>
-                      <button type="button" className="cpc-grp-add" onClick={() => startNew(kind)} aria-label={`New ${kind === 'person' ? 'person' : 'other'} circle`} title={`New circle in ${label}`}><Icon name="plus" size={13} strokeWidth={2.8} /></button>
+                      {!ashMode && <button type="button" className="cpc-grp-add" onClick={() => startNew(kind)} aria-label={`New ${kind === 'person' ? 'person' : 'other'} circle`} title={`New circle in ${label}`}><Icon name="plus" size={13} strokeWidth={2.8} /></button>}
                     </h4>
                     {list.length === 0
-                      ? (grpOpen[kind] || circQ.trim()) && <p className="cpc-empty">{kind === 'person' ? 'Add someone with +' : 'Nothing here yet'}</p>
+                      ? (grpOpen[kind] || circQ.trim()) && <p className="cpc-empty">{kind === 'person' && !ashMode ? 'Add someone with +' : 'Nothing here yet'}</p>
                       : (grpOpen[kind] || circQ.trim())
                         ? (
                           <div className="cpc-grid in">
@@ -427,7 +432,7 @@ function TimelineContent() {
           })()}
           {circQ.trim() && pplList.length + othList.length === 0 && <p className="cpc-none">No circle called “{circQ.trim()}”.</p>}
         </div>
-        <button type="button" className="cpc-new" onClick={() => startNew()}><Icon name="plus" size={16} strokeWidth={2.5} />New circle</button>
+        {!ashMode && <button type="button" className="cpc-new" onClick={() => startNew()}><Icon name="plus" size={16} strokeWidth={2.5} />New circle</button>}
       </section>
       </div>
       <div className="tl-main">

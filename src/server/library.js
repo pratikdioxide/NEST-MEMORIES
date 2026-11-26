@@ -24,7 +24,7 @@ const circle = (r) => { const o = { id: r.id, name: r.name, tint: r.tint, albumI
 
 export async function loadLibrary(me) {
   const admin = USERS[me]?.role === 'admin';
-  const [a, p, c, ci, fv] = await Promise.all([
+  const [a, p, c, ci, fv, ac] = await Promise.all([
     admin ? query('select * from albums') : query('select * from albums where owner = $1', [me]),
     admin
       ? query('select * from photos')
@@ -36,9 +36,11 @@ export async function loadLibrary(me) {
           (target_type = 'photo' and target_id in (select id from photos where owner = $1 or album_id in (select id from albums where owner = $1) or shared_with @> jsonb_build_array($1::text)))`, [me]),
     query('select * from circles where owner = $1', [me]),
     query('select kind, target_id from favourites where owner = $1', [me]), // hearts and stars are personal: each person has their own
+    /* the admin can also look at the other person's own circles (read-only: edits still only touch the signed-in user's rows) */
+    admin ? query("select * from circles where owner <> $1 and id <> 'c-ashish'", [me]) : Promise.resolve({ rows: [] }),
   ]);
   const favs = { photos: fv.rows.filter((r) => r.kind === 'photo').map((r) => r.target_id), albums: fv.rows.filter((r) => r.kind === 'album').map((r) => r.target_id) };
-  return { albums: a.rows.map(album), photos: p.rows.map(photo), comments: c.rows.map(comment), circles: ci.rows.map(circle), favs };
+  return { albums: a.rows.map(album), photos: p.rows.map(photo), comments: c.rows.map(comment), circles: ci.rows.map(circle), ...(admin ? { ashishCircles: ac.rows.map(circle) } : {}), favs };
 }
 
 /* A counter that goes up whenever the library changes, so the browser can ask "anything new?" with one tiny query instead of downloading everything. */
