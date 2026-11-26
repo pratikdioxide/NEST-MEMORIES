@@ -149,13 +149,37 @@ export async function uploadMedia(file, onPct, opts = {}) {
   const p = video ? await prepareVideo(file) : await prepareImage(file);
   const mainShare = p.thumb ? 0.92 : 1;
   const extra = (video ? `&video=1&w=${p.w || 0}&h=${p.h || 0}&dur=${p.duration || 0}` : '') + asQ;
-  const tgMsgId = await sendBlob(p.main, p.name, p.mime, (x) => onPct && onPct(x * mainShare), extra);
-  let thumbMsgId = null;
-  if (p.thumb) {
-    try { thumbMsgId = await sendBlob(p.thumb, 'preview.jpg', 'image/jpeg', undefined, asQ); } catch (e) { thumbMsgId = null; }
-  }
+  // The small preview travels at the same time as the main file (it used to wait until the main file was finished).
+  const thumbJob = p.thumb ? sendBlob(p.thumb, 'preview.jpg', 'image/jpeg', undefined, asQ).catch(() => null) : Promise.resolve(null);
+  let tgMsgId;
+  try {
+    tgMsgId = await sendBlob(p.main, p.name, p.mime, (x) => onPct && onPct(x * mainShare), extra);
+  } catch (e) { thumbJob.catch(() => {}); throw e; }
+  const thumbMsgId = await thumbJob;
   onPct && onPct(100);
   return { tgMsgId, thumbMsgId, kind: video ? 'video' : 'image', mime: p.mime, name: p.name, size: p.main.size, w: p.w, h: p.h, duration: p.duration ?? null };
+}
+
+/* Uploads several files at once (default 3 at a time; more would only trip Telegram's rate limits). Results come back in the same order as `files`:
+   { ok: true, value } or { ok: false, error }. onState(i, 'live' | 'done' | 'fail') and onPct(i, 0-100) report each file. */
+export async function uploadMany(files, { limit = 3, as, onState, onPct } = {}) {
+  const res = new Array(files.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++;
+      onState && onState(i, 'live');
+      try {
+        res[i] = { ok: true, value: await uploadMedia(files[i], (x) => onPct && onPct(i, Math.round(x)), as ? { as } : {}) };
+        onState && onState(i, 'done');
+      } catch (e) {
+        res[i] = { ok: false, error: (e && e.message) || 'Upload failed.' };
+        onState && onState(i, 'fail');
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, files.length) }, worker));
+  return res;
 }
 
 /* Uploads a preview image on its own (used to give an existing video the poster it was missing). Returns the message id. */

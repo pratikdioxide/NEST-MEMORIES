@@ -5,7 +5,7 @@ import Icon from './Icon';
 import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
 import { fmtDate, plural, todayISO } from '../core/utils';
-import { MAX_BYTES, isImage, isVideo, uploadMedia } from '../core/media';
+import { MAX_BYTES, isImage, isVideo, uploadMany } from '../core/media';
 import { SOURCE_LABEL, detectTakenAt, makeTaken, quickGuess } from '../core/photoDate';
 import CirclePicker from './CirclePicker';
 import { notify } from '../core/toast';
@@ -24,7 +24,8 @@ export default function UploadDialog() {
   const [circleSel, setCircleSel] = useState(() => new Set()); // circles besides All (All is always on)
   const [allDate, setAllDate] = useState('');
   const [busy, setBusy] = useState(0);
-  const [pct, setPct] = useState(0);
+  const [fst, setFst] = useState([]); // per file: wait | live | done | fail
+  const [fpct, setFpct] = useState([]); // per file: 0-100
   const warn = (text, type = 'error') => notify({ key: 'upload', type, title: type === 'error' ? 'Couldn’t add files' : 'Some files skipped', text });
   const [over, setOver] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -92,15 +93,22 @@ export default function UploadDialog() {
   const canSubmit = files.length > 0 && !busy && !detecting && files.every((f) => f.date) && (kind !== 'event' || albumId) && (kind !== 'new' || (title.trim() && evDate));
 
   const submit = async () => {
+    setBusy(files.length);
+    setFst(files.map(() => 'wait'));
+    setFpct(files.map(() => 0));
+    const res = await uploadMany(files.map((f) => f.file), {
+      onState: (i, st) => setFst((c) => c.map((x, k) => (k === i ? st : x))),
+      onPct: (i, p) => setFpct((c) => (c[i] === p ? c : c.map((x, k) => (k === i ? p : x)))),
+    });
     const out = [];
     let lastErr = '';
-    for (let i = 0; i < files.length; i++) {
-      setBusy(i + 1);
-      setPct(0);
-      try { out.push({ ...(await uploadMedia(files[i].file, setPct)), takenAt: makeTaken(files[i].date, files[i].time), caption: files[i].caption.trim() }); } catch (e) { lastErr = e.message || 'Upload failed.'; }
-    }
+    res.forEach((r, i) => {
+      if (r.ok) out.push({ ...r.value, takenAt: makeTaken(files[i].date, files[i].time), caption: files[i].caption.trim() });
+      else lastErr = r.error;
+    });
     setBusy(0);
-    setPct(0);
+    setFst([]);
+    setFpct([]);
     if (!out.length) { warn(lastErr || 'None of those files could be uploaded. Try again.'); return; }
     const dest = kind === 'event' ? { kind, albumId } : kind === 'new' ? { kind, title: title.trim(), date: evDate } : kind === 'day' ? { kind, title: dayName.trim() } : { kind };
     const { albumId: id, albumIds } = actions.uploadPhotos(out, dest, { circleIds: [...circleSel] });
@@ -110,8 +118,9 @@ export default function UploadDialog() {
 
   const mb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const totalSize = files.reduce((a, f) => a + f.file.size, 0);
-  const stateOf = (i) => (busy ? (i + 1 < busy ? 'done' : i + 1 === busy ? 'live' : 'wait') : '');
-  const overall = busy && files.length ? Math.min(100, Math.round(((busy - 1 + pct / 100) / files.length) * 100)) : 0;
+  const stateOf = (i) => (busy ? fst[i] || 'wait' : '');
+  const finished = fst.filter((x) => x === 'done' || x === 'fail').length;
+  const overall = busy && files.length ? Math.min(100, Math.round(files.reduce((a, _, i) => a + (fst[i] === 'done' || fst[i] === 'fail' ? 100 : fpct[i] || 0), 0) / files.length)) : 0;
 
   const options = [
     { id: 'event', label: 'Existing event', icon: 'folder' },
@@ -169,7 +178,7 @@ export default function UploadDialog() {
                       <span className="up-info">
                         <span className="up-name" title={f.file.name}>{f.file.name}</span>
                         <span className={`up-src ${f.source === 'exif' || f.source === 'video' || f.source === 'name' ? 'is-found' : ''}`}>
-                          {stateOf(i) === 'done' ? 'Done' : stateOf(i) === 'live' ? `Uploading ${pct}%` : stateOf(i) === 'wait' ? 'Waiting' : f.detecting ? 'Looking for the date…' : SOURCE_LABEL[f.source]}
+                          {stateOf(i) === 'done' ? 'Done' : stateOf(i) === 'fail' ? 'Failed' : stateOf(i) === 'live' ? `Uploading ${fpct[i] || 0}%` : stateOf(i) === 'wait' ? 'Waiting' : f.detecting ? 'Looking for the date…' : SOURCE_LABEL[f.source]}
                           {!busy && f.edited && <button type="button" onClick={() => resetWhen(f.id)}>Undo</button>}
                         </span>
                       </span>
@@ -180,7 +189,7 @@ export default function UploadDialog() {
                       <button type="button" className="up-rm" disabled={Boolean(busy)} onClick={() => remove(f.id)} aria-label={`Remove ${f.file.name}`}><Icon name="close" size={13} strokeWidth={3} /></button>
                       <input className="field up-cap" value={f.caption} maxLength={2000} placeholder="Caption (optional)" aria-label={`Caption for ${f.file.name}`} disabled={Boolean(busy)}
                         onChange={(e) => setFiles((cur) => cur.map((x) => (x.id === f.id ? { ...x, caption: e.target.value } : x)))} />
-                      {stateOf(i) === 'live' && <span className="up-fbar" style={{ width: `${pct}%` }} aria-hidden="true" />}
+                      {stateOf(i) === 'live' && <span className="up-fbar" style={{ width: `${fpct[i] || 0}%` }} aria-hidden="true" />}
                     </li>
                   ))}
                 </ul>
@@ -246,7 +255,7 @@ export default function UploadDialog() {
           )}
           <button type="button" className="btn btn-ghost" onClick={requestClose} disabled={Boolean(busy)}>Cancel</button>
           <button type="button" className="btn btn-orange" disabled={!canSubmit} onClick={submit}>
-            {busy ? `Uploading ${busy} of ${files.length} · ${pct}%` : files.length ? `Add ${files.length} ${files.length === 1 ? 'file' : 'files'}` : 'Add photos'}
+            {busy ? `Uploading ${Math.min(files.length, finished + 1)} of ${files.length} · ${overall}%` : files.length ? `Add ${files.length} ${files.length === 1 ? 'file' : 'files'}` : 'Add photos'}
           </button>
         </div>
       </div>
