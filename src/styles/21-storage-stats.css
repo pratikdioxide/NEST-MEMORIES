@@ -75,3 +75,8 @@
 @media (max-width: 640px) {
   .manage-grid > .m-account2 { zoom: 0.9; }
 }
+
+/* Favourites → starred events: exactly 4 cards per row on PC (phones and tablets keep the automatic fit). */
+@media (min-width: 1024px) {
+  .fav-page .yb-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
