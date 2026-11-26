@@ -78,16 +78,17 @@ function tiffDate(dv, base) {
     };
     const ifd0 = readIfd(base + u32(base + 4));
     const sub = ifd0[0x8769] ? readIfd(base + ifd0[0x8769].raw) : {};
-    for (const s of [ascii(sub[0x9003]), ascii(sub[0x9004]), ascii(ifd0[0x0132])]) { // taken, digitized, file changed
-      const m = /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2})/.exec(s);
-      if (m && validYMD(Number(m[1]), Number(m[2]), Number(m[3]))) return { date: `${m[1]}-${m[2]}-${m[3]}`, time: `${m[4]}:${m[5]}` };
+    // taken, digitized (both real); "file changed" is only the day a program last saved the photo, so it counts as weak
+    const tries = [[ascii(sub[0x9003]), false], [ascii(sub[0x9004]), false], [ascii(ifd0[0x0132]), true]];
+    for (const [s, weak] of tries) {
+      const m = /^(\d{4})[:\-](\d{2})[:\-](\d{2})[ T](\d{2}):(\d{2})/.exec(s);
+      if (m && validYMD(Number(m[1]), Number(m[2]), Number(m[3]))) return { date: `${m[1]}-${m[2]}-${m[3]}`, time: `${m[4]}:${m[5]}`, weak };
     }
   } catch (e) { /* damaged EXIF: ignore */ }
   return null;
 }
 
-async function exifDate(file) {
-  const buf = await file.slice(0, 2 * 1024 * 1024).arrayBuffer();
+async function exifFrom(buf, allowBare) {
   const u8 = new Uint8Array(buf);
   const dv = new DataView(buf);
   const find = (sig, from = 0) => {
@@ -98,16 +99,39 @@ async function exifDate(file) {
     return -1;
   };
   const ascii = (s) => [...s].map((c) => c.charCodeAt(0));
+  let weakHit = null;
+  const take = (h) => { if (!h) return null; if (!h.weak) return h; weakHit = weakHit || h; return null; };
   const marks = [[[...ascii('Exif'), 0, 0], 6], [ascii('eXIf'), 4], [ascii('EXIF'), 8]];
   for (const [sig, skip] of marks) {
     let at = -1, tries = 0;
-    while (tries++ < 4 && (at = find(sig, at + 1)) >= 0) {
-      let hit = tiffDate(dv, at + skip);
-      if (!hit && skip === 8) hit = tiffDate(dv, at + skip + 6); // WebP: the chunk may carry the "Exif\0\0" prefix
+    while (tries++ < 6 && (at = find(sig, at + 1)) >= 0) {
+      let hit = take(tiffDate(dv, at + skip));
+      if (!hit && skip === 8) hit = take(tiffDate(dv, at + skip + 6)); // WebP: the chunk may carry the "Exif\0\0" prefix
       if (hit) return hit;
     }
   }
-  return null;
+  if (allowBare) { // HEIC / TIFF / RAW that keep the photo info without the "Exif" label: look for the TIFF header itself
+    for (const sig of [[0x4d, 0x4d, 0, 0x2a], [0x49, 0x49, 0x2a, 0]]) {
+      let at = -1, tries = 0;
+      while (tries++ < 12 && (at = find(sig, at + 1)) >= 0) {
+        const hit = take(tiffDate(dv, at));
+        if (hit) return hit;
+      }
+    }
+  }
+  return weakHit;
+}
+
+async function exifDate(file) {
+  const head = await file.slice(0, 2 * 1024 * 1024).arrayBuffer();
+  let hit = await exifFrom(head, true);
+  if ((!hit || hit.weak) && file.size > 3 * 1024 * 1024) { // some HEIC / camera files keep the info at the very end
+    try {
+      const tail = await exifFrom(await file.slice(file.size - 512 * 1024, file.size).arrayBuffer(), false);
+      if (tail && (!hit || !tail.weak)) hit = tail;
+    } catch (e) { /* ignore */ }
+  }
+  return hit;
 }
 
 /* ---------- MP4 / MOV creation time ---------- */
@@ -126,7 +150,16 @@ async function videoDate(file) {
     if (size < head) return null;
     if (type === 'moov') {
       if (size > 64 * 1024 * 1024) return null;
-      const m = new DataView(await file.slice(pos + head, pos + size).arrayBuffer());
+      const moovBuf = await file.slice(pos + head, pos + size).arrayBuffer();
+      const m = new DataView(moovBuf);
+      { // iPhone / QuickTime keep the exact local time, e.g. 2023-04-15T14:30:12+0530: the clock reading is what we want
+        const txt = new TextDecoder('latin1').decode(new Uint8Array(moovBuf));
+        const k = txt.indexOf('com.apple.quicktime.creationdate');
+        if (k >= 0) {
+          const a = /(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):\d{2}/.exec(txt.slice(k, k + 400));
+          if (a && validYMD(Number(a[1]), Number(a[2]), Number(a[3]))) return { date: `${a[1]}-${a[2]}-${a[3]}`, time: `${a[4]}:${a[5]}` };
+        }
+      }
       let o = 0;
       while (o + 8 <= m.byteLength) {
         const s = m.getUint32(o);
@@ -160,8 +193,12 @@ export function quickGuess(file) {
 /* The real answer: reads the start of the file (and the "moov" box of a video). Never throws. */
 export async function detectTakenAt(file) {
   try {
-    const hit = isVideoFile(file) ? await videoDate(file) : /^image\/(gif|svg)/.test(file.type || '') ? null : await exifDate(file);
-    if (hit) return { ...hit, source: isVideoFile(file) ? 'video' : 'exif' };
+    const video = isVideoFile(file);
+    const hit = video ? await videoDate(file) : /^image\/(gif|svg)/.test(file.type || '') ? null : await exifDate(file);
+    if (hit && !hit.weak) return { date: hit.date, time: hit.time, source: video ? 'video' : 'exif' };
+    const n = dateFromFilename(file.name); // a date in the name beats the day a program re-saved the photo
+    if (n) return { date: n.date, time: n.time || (hit ? hit.time : '12:00'), source: 'name' };
+    if (hit) return { date: hit.date, time: hit.time, source: 'exif' };
   } catch (e) { /* fall through to the guesses */ }
   return quickGuess(file);
 }
