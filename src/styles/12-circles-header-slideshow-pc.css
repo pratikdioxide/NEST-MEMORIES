@@ -371,6 +371,7 @@
 }
 
 /* ---- Circles panel: All + Ashish in one row, count badge on the icon's top-right ---- */
+.cpc-grid.cpc-toprow.solo { grid-template-columns: minmax(0, 1fr); }
 .cpc-grid.cpc-toprow { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 6px 4px 2px; }
 .cpc-toprow .cpc-tile.all { grid-template-columns: auto minmax(0, 1fr); gap: 9px; padding: 6px 8px 6px 6px; border-radius: 999px; }
 .cpc-toprow .cpc-tile.all .cpc-ico { width: 30px; height: 30px; }

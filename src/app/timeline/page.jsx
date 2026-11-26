@@ -365,11 +365,11 @@ function TimelineContent() {
         )}
         <div className="cpc-body" role="tablist" aria-label="Circles">
           {(() => {
-            const me = !circQ.trim() ? (pplList.find((c) => c.builtin) || pplList[0] || null) : null; /* Ashish sits beside "All" */
+            const me = !circQ.trim() ? (pplList.find((c) => c.builtin) || null) : null; /* only the built-in Ashish circle (admin side) sits beside "All"; other accounts' own circles never do */
             return (
               <>
                 {!circQ.trim() && (
-                  <div className="cpc-grid cpc-all cpc-toprow">
+                  <div className={`cpc-grid cpc-all cpc-toprow ${me ? '' : 'solo'}`}>
                     <button type="button" role="tab" aria-selected={circleId === 'all'} className={`cpc-tile all ${circleId === 'all' ? 'on' : ''}`} style={{ '--c': 'var(--terra)' }} onClick={() => pick('all')} title="Everything">
                       <span className="cpc-ico all"><Icon name="grid" size={18} strokeWidth={2.1} /><b className="cpc-n">{totalAll}</b></span>
                       <span className="cpc-allt"><strong>All</strong></span>
