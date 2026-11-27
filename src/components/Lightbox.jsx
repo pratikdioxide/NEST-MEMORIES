@@ -110,9 +110,15 @@ export default function Lightbox() {
                 <FavHeart id={photo.id} on={favPhotoIds.has(photo.id)} toggle={actions.toggleFavPhoto} label className="lb-act" size={19} />
                 <DownloadButton photos={[photo]} className="lb-act" />
                 <CopyButton photo={photo} className="lb-act" />
-                {canEdit && album && album.cover !== photo.id && (
-                  <button type="button" className="lb-act" onClick={() => actions.updateAlbum(album.id, { cover: photo.id })}><Icon name="star" size={19} /><span>Cover</span></button>
-                )}
+                {canEdit && album && (() => {
+                  const isCover = album.cover === photo.id;
+                  return (
+                    <button type="button" className={`lb-act lb-cover${isCover ? ' on' : ''}`} aria-pressed={isCover} title={isCover ? 'This is the cover' : 'Make this the cover'}
+                      onClick={() => { if (!isCover) actions.updateAlbum(album.id, { cover: photo.id }); }}>
+                      <Icon name="star" size={19} /><span>Cover</span>
+                    </button>
+                  );
+                })()}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)}><Icon name="calendar" size={19} /><span>Date</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setMoving(true)}><Icon name="folder" size={19} /><span>Move</span></button>}
                 {canEdit && <button type="button" className="lb-act danger" onClick={() => { if (window.confirm('Delete this photo?')) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={19} /><span>Delete</span></button>}

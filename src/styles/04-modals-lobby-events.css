@@ -41,6 +41,9 @@
 .lb-act .icon { opacity: 0.9; }
 .lb-act span, .fav-heart.lb-act span { color: inherit; white-space: nowrap; }
 .fav-heart.lb-act.on, .fav-heart.lb-act.on .icon { color: #ef4444; }
+.lb-act.lb-cover.on, .lb-act.lb-cover.on .icon { color: #e7a100; }
+.lb-act.lb-cover.on { cursor: default; border-color: color-mix(in srgb, #e7a100 45%, var(--line)); background: color-mix(in srgb, #e7a100 14%, var(--surface-2)); }
+.lb-act.lb-cover.on .icon { fill: currentColor; opacity: 1; }
 .lb-act.danger { color: #ff6b5e; }
 .lb-act.danger:hover { background: color-mix(in srgb, #ff6b5e 14%, var(--surface-2)); border-color: color-mix(in srgb, #ff6b5e 45%, var(--line)); }
 .lb-comments { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -351,4 +354,3 @@ button.collage-cell:hover img { transform: scale(1.05); }
 .lobby-tile:hover .lobby-add, .lobby-add:focus-visible { opacity: 1; transform: scale(1); }
 .lobby-add:hover { background: var(--terra); color: #fff; }
 @media (hover: none) { .lobby-add { opacity: 1; transform: none; } }
-
