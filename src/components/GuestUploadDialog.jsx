@@ -131,7 +131,6 @@ export default function GuestUploadDialog({ who, onClose }) {
         </div>
 
         <div className="modal-body up-body up-solo">
-          <p className="hint">Original files are kept. Available GPS and place metadata are read automatically; coordinates may be sent to OpenStreetMap to find a place name. Locations are private to people who can view the media. Check Settings for scan and optional AI status.</p>
           {done > 0 ? (
             <div className="gup-done" role="status">
               <span className="gup-done-tick"><Icon name="check" size={30} strokeWidth={3} /></span>
