@@ -86,6 +86,51 @@ Anything you post in the private channel from the Telegram app (photos, videos, 
 - **Videos.** Browser uploads tell Telegram they are streamable videos (so it makes its own preview). A video posted in Telegram without a preview shows its first frame; if the browser can't play a clip (for example an iPhone HEVC file) the viewer offers the download instead. iPhone `.mov` files are served as `video/mp4` so Chrome plays them.
 - Database: one new column, `photos.circle_ids` (added automatically on first start). New edit actions: `setPhotosDate`, `circlePhotos`.
 
+## Media locations (photos and videos)
+
+**Location-only:** capture dates and the existing date-detection flow are unchanged.
+
+### What runs automatically
+
+- On startup, schema migrations add location fields and queue **every existing photo/video**, including Telegram imports. New browser uploads, guest uploads and direct Telegram imports enter the same queue.
+- Browser uploads read GPS/XMP/IPTC from the **original before creating a preview**. New original photos are now retained, rather than replacing them with resized JPEGs, so the more complete server reader and future rescans can still see their metadata. This can use more storage/bandwidth. Preview images remain small and metadata-free.
+- The server uses bundled **ExifTool** to read EXIF GPS, XMP GPS, QuickTime/iPhone/Android location tags (including ISO 6709), and embedded IPTC/XMP city/state/country fields. It supports photo and video formats recognized by ExifTool. Linux needs Perl (available on normal Render Node images); no global `exiftool` installation is needed. Node 20-compatible `exiftool-vendored` is pinned to the 35.x major.
+- A single background job per process downloads one original into a temporary directory, reads it, deletes the temporary copy, and persists the result. Database leases prevent two instances from claiming the same item; abandoned work is reclaimed after ten minutes. Jobs get three automatic attempts with a fifteen-minute retry delay. A normal restart resumes the queue.
+- GPS coordinates are reverse-geocoded through **OpenStreetMap Nominatim**, with a database-backed cache and a global lock limiting requests to no more than one per 1.1 seconds across instances. Text-only metadata stays text-only; coordinates are not invented from place names.
+- If explicitly enabled, **Google Vision landmark detection** is the final fallback. It receives an existing small preview (a poster for a video), not the whole original. Only high-confidence landmark matches are used, and they stay labelled **suggested** until the user confirms them. This does not inspect every frame of a video and cannot reliably locate arbitrary scenery.
+
+### Controls and choosing an album location
+
+- **Settings → Media locations** (admin): live counts, pause/resume, and retry unknown/failed files. Pausing lets the current file finish. `LOCATION_WORKER=off` disables scanning entirely; restart after changing environment settings.
+- **Edit photo** (one item or a selection): view/correct/clear location, select a location from the selected media, or read a **matching Google Photos sidecar JSON**. Sidecar import reads only `geoDataExif`/`geoData` coordinates, never dates. It is an explicit per-item/group choice, not automatic filename matching. Original GPS wins over edited Google geoData; all-zero Takeout placeholders are ignored.
+- **Edit event / random day**: choose the group's location from any of its images/videos (preview choices plus a dropdown), or enter it manually. This does not overwrite individual media locations or adjust dates when only location was edited. The same editor is available on Events cards and album pages.
+- **Album pages**: filter images/videos by their detected location or “No location found”, and use **Choose album location from photos**. Saved album locations appear on event cards and album headers. Media locations appear in the viewer and place names are searchable.
+- Clearing a location is intentional and is not undone by the backfill. A manual correction revokes an in-flight job's lease; supplying coordinates without a name queues only a place-name lookup using those supplied coordinates.
+
+### Environment and privacy
+
+```dotenv
+# Automatic metadata scan / old-media backfill (defaults to on)
+# LOCATION_WORKER=off
+# Coordinate-to-name requests to Nominatim (defaults to on)
+# LOCATION_GEOCODING=off
+# Recommended: identify your deployment and an operator contact to the public service
+# LOCATION_USER_AGENT=NestMemories/2.0 (https://your-app.example; contact: you@example.com)
+# Optional maximum original download size, bytes; defaults to Telegram's 2 GB limit
+# LOCATION_MAX_BYTES=2147483648
+# Optional paid external AI fallback; OFF unless both are set
+# LOCATION_LANDMARKS=on
+# GOOGLE_VISION_API_KEY=
+```
+
+Location is sensitive. It is visible to the **same users who can view the media**, not to the public. Reverse geocoding sends GPS coordinates to Nominatim; optional landmark recognition sends previews to Google and may incur API charges. Disable these integrations if that is unsuitable. Place names © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Respect the public service's usage policy; a very large archive should use a dedicated geocoding service rather than the public endpoint.
+
+**Downloads of originals can contain GPS.** The private preview has no EXIF, but this feature does not scrub metadata from original downloads. Share an intentionally stripped copy outside the app if needed. GPS/AI matches can be wrong or edited and are not proof of where something happened.
+
+Old browser uploads may already be resized/stripped, and Telegram removes metadata from compressed photos. **Deleted metadata cannot be recovered from the stored copy.** Upload an original as a Telegram document, supply a matching sidecar, use an optional landmark suggestion, or select a place manually. The app never substitutes uploader IP, upload date, another photo's GPS or a guessed filename location. If no usable evidence exists, the result is **unknown**.
+
+Run `npm test` for location parsing, real JPEG/XMP/MOV extraction, idempotent migrations, PostgreSQL queue leases/retries, and date-preservation tests. `npm run build` checks the Next.js production bundle. Live Telegram/Nominatim/Google integration still requires your deployment credentials and network access.
+
 ## Design
 
 A quiet archive rather than a bold poster: warm paper background (`--bg`), soft cream cards with hairline borders, a serif display face (Playfair Display) for headings, a handwritten face (Caveat) for dates and notes, and Figtree for body copy. Accent colour is terracotta. The page pattern is a faint line-art repeat kept at 5% opacity (`public/bg-pattern.svg`).

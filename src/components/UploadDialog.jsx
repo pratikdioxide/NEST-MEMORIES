@@ -145,6 +145,7 @@ export default function UploadDialog() {
         </div>
 
         <div className="modal-body up-body">
+          <p className="hint">Original files are kept. Available GPS and place metadata are read automatically; coordinates may be sent to OpenStreetMap to find a place name. Locations are private to people who can view the media. Check Settings for scan and optional AI status.</p>
           <section className="up-main" aria-label="Files">
             <h3 className="up-step"><span>1</span>Choose files</h3>
             <div className={`drop ${over ? 'over' : ''} ${files.length ? 'compact' : ''}`}>

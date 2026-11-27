@@ -1,3 +1,6 @@
+import exifr from 'exifr';
+import { locationFromTags } from './location.mjs';
+
 /* Browser side of uploads: make a small preview, then push the file to /api/media/upload (which stores it in Telegram). */
 
 export const MAX_BYTES = 2 * 1024 * 1024 * 1024; // Telegram's limit per file
@@ -23,19 +26,15 @@ async function loadImage(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-/* Photo: a resized copy (max 2560px) as the stored file, plus a 320px preview. GIFs are kept as they are. */
+/* Keep the original photo so server-side extraction can inspect ALL metadata, not only
+   the subset the browser understands. Canvas is used only for the private preview. */
 export async function prepareImage(file) {
   try {
     const img = await loadImage(file);
-    const W = img.naturalWidth, H = img.naturalHeight;
-    const thumb = await toBlob(drawScaled(img, W, H, 320).canvas, 'image/jpeg', 0.72);
-    if (file.type === 'image/gif') return { main: file, mime: 'image/gif', name: file.name, w: W, h: H, thumb };
-    const { canvas, w, h } = drawScaled(img, W, H, 2560);
-    const main = await toBlob(canvas, 'image/jpeg', 0.86);
-    if (!main) throw new Error('encode');
-    return { main, mime: 'image/jpeg', name: file.name.replace(/\.[^.]+$/, '') + '.jpg', w, h, thumb };
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const thumb = await toBlob(drawScaled(img, w, h, 320).canvas, 'image/jpeg', 0.72);
+    return { main: file, mime: file.type || 'image/jpeg', name: file.name, w, h, thumb };
   } catch (e) {
-    // e.g. a HEIC the browser can't decode: store it untouched, without a preview
     return { main: file, mime: file.type || 'image/jpeg', name: file.name, w: 1600, h: 1200, thumb: null };
   }
 }
@@ -136,7 +135,7 @@ async function sendBlob(blob, name, mime, onPct, extra = '') {
     } while (offset < total);
     if (!result.msgId) throw new Error('Upload failed.');
     onPct && onPct(100);
-    return result.msgId;
+    return result;
   } finally {
     if (poll) clearInterval(poll);
   }
@@ -146,18 +145,23 @@ async function sendBlob(blob, name, mime, onPct, extra = '') {
 export async function uploadMedia(file, onPct, opts = {}) {
   const video = isVideo(file);
   const asQ = opts.as ? `&as=${encodeURIComponent(opts.as)}` : ''; // secret login-page upload: no session, goes to this person's lobby
+  // Read the ORIGINAL before canvas resizing strips EXIF/XMP/IPTC.
+  let originalLocation = null;
+  if (!video) {
+    try { originalLocation = locationFromTags(await exifr.parse(file, { tiff: true, exif: true, gps: true, xmp: true, iptc: true, translateValues: false }) || {}); } catch (_) {}
+  }
   const p = video ? await prepareVideo(file) : await prepareImage(file);
   const mainShare = p.thumb ? 0.92 : 1;
   const extra = (video ? `&video=1&w=${p.w || 0}&h=${p.h || 0}&dur=${p.duration || 0}` : '') + asQ;
   // The small preview travels at the same time as the main file (it used to wait until the main file was finished).
-  const thumbJob = p.thumb ? sendBlob(p.thumb, 'preview.jpg', 'image/jpeg', undefined, asQ).catch(() => null) : Promise.resolve(null);
-  let tgMsgId;
+  const thumbJob = p.thumb ? sendBlob(p.thumb, 'preview.jpg', 'image/jpeg', undefined, asQ).then((r) => r.msgId).catch(() => null) : Promise.resolve(null);
+  let uploaded;
   try {
-    tgMsgId = await sendBlob(p.main, p.name, p.mime, (x) => onPct && onPct(x * mainShare), extra);
+    uploaded = await sendBlob(p.main, p.name, p.mime, (x) => onPct && onPct(x * mainShare), extra);
   } catch (e) { thumbJob.catch(() => {}); throw e; }
   const thumbMsgId = await thumbJob;
   onPct && onPct(100);
-  return { tgMsgId, thumbMsgId, kind: video ? 'video' : 'image', mime: p.mime, name: p.name, size: p.main.size, w: p.w, h: p.h, duration: p.duration ?? null };
+  return { tgMsgId: uploaded.msgId, location: uploaded.location?.latitude != null ? uploaded.location : originalLocation || uploaded.location || null, thumbMsgId, kind: video ? 'video' : 'image', mime: p.mime, name: p.name, size: p.main.size, w: p.w, h: p.h, duration: p.duration ?? null };
 }
 
 /* Uploads several files at once (default 3 at a time; more would only trip Telegram's rate limits). Results come back in the same order as `files`:
@@ -183,4 +187,4 @@ export async function uploadMany(files, { limit = 3, as, onState, onPct } = {}) 
 }
 
 /* Uploads a preview image on its own (used to give an existing video the poster it was missing). Returns the message id. */
-export const uploadThumb = (blob) => sendBlob(blob, 'preview.jpg', 'image/jpeg');
+export const uploadThumb = (blob) => sendBlob(blob, 'preview.jpg', 'image/jpeg').then((r) => r.msgId);
