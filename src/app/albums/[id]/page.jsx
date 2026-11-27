@@ -7,6 +7,8 @@ import Icon from '../../../components/Icon';
 import AlbumSkeleton from '../../../components/skeletons/AlbumSkeleton';
 import PhotoImg from '../../../components/PhotoImg';
 import PhotoGrid from '../../../components/PhotoGrid';
+import LocationBadge from '../../../components/LocationBadge';
+import { locationKey, locationLabel } from '../../../core/location.mjs';
 import CommentBox from '../../../components/CommentBox';
 import EventEditModal from '../../../components/EventEditModal';
 import PhotoEditDialog from '../../../components/PhotoEditDialog';
@@ -31,6 +33,7 @@ export default function AlbumPage() {
   const me = useSession();
   const { openViewer, openUpload } = useUI();
   const album = albumMap.get(id);
+  const [locationFilter, setLocationFilter] = useState('');
   const [editing, setEditing] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState(() => new Set());
@@ -65,7 +68,7 @@ export default function AlbumPage() {
     pop.style.transformOrigin = `${Math.max(0, b.left + b.width / 2 - left)}px ${up ? 'bottom' : 'top'}`;
   }, [menu]);
   const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
-  const orderIds = useMemo(() => (byAlbum.get(id) || []).map((p) => p.id), [byAlbum, id]);
+  const orderIds = useMemo(() => (byAlbum.get(id) || []).filter((p) => !locationFilter || (locationFilter === '__unknown' ? !p.location : locationKey(p.location) === locationFilter)).map((p) => p.id), [byAlbum, id, locationFilter]);
   const range = useRangeSelect({ order: orderIds, sel, setSel, canPick: (pid) => { const ph = photoMap.get(pid); return Boolean(ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)); } }); // Shift-click selects everything between two photos
 
   if (!album) {
@@ -87,7 +90,9 @@ export default function AlbumPage() {
   const i = sorted.findIndex((a) => a.id === id);
   const newer = i > 0 ? sorted[i - 1] : null;
   const older = i < sorted.length - 1 ? sorted[i + 1] : null;
-  const ids = photos.map((p) => p.id);
+  const locations = [...new Map(photos.filter((p) => p.location).map((p) => [locationKey(p.location), p.location])).entries()];
+  const visiblePhotos = locationFilter ? photos.filter((p) => locationFilter === '__unknown' ? !p.location : locationKey(p.location) === locationFilter) : photos;
+  const ids = visiblePhotos.map((p) => p.id);
   const isEvent = album.type === 'event';
   const isNewest = sorted.length > 0 && sorted[0].id === album.id;
   return (
@@ -101,6 +106,7 @@ export default function AlbumPage() {
         <div className="album-info">
           <>
               <h1>{album.title}</h1>
+              <LocationBadge location={album.location} />
               <div className="album-chips">
                 <span className="chip"><Icon name="calendar" size={13} />{fmtRange(album.date, album.endDate)}</span>
                 {imageCount > 0 && <span className="chip"><Icon name="image" size={13} />{plural(imageCount, 'photo')}</span>}
@@ -146,7 +152,20 @@ export default function AlbumPage() {
       </div>
 
       {photos.length ? (
-        <PhotoGrid photos={photos} onOpen={(n) => openViewer(ids, n, { albumId: id })} selecting={selecting} selected={sel} onSelect={(ph) => { setSelecting(true); setSel(new Set([ph.id])); }} onEdit={(ph) => setEditor([ph.id])} onMove={(ph) => setMover([ph.id])} onToggle={(pid, shift) => { const ph = photoMap.get(pid); if (ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)) range.pick(pid, shift); }} />
+        <>
+          <div className="row-wrap" style={{ gap: 12, margin: '16px 0' }}>
+            <label className="lbl" style={{ minWidth: 0, maxWidth: '100%', flex: '1 1 260px' }}>Locations in this album
+              <select className="field" value={locationFilter} onChange={(e) => { setLocationFilter(e.target.value); setSel(new Set()); }}>
+                <option value="">All locations</option>
+                {locations.map(([key, loc]) => <option key={key} value={key}>{locationLabel(loc)}{loc.source === 'landmark' ? ' (suggested)' : ''}</option>)}
+                <option value="__unknown">No location found</option>
+              </select>
+            </label>
+            {(me?.role === 'admin' || ownerOf(album) === me?.id) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Choose album location from photos</button>}
+          </div>
+          {locationFilter && <p className="hint">Showing {visiblePhotos.length} of {photos.length} items. Location filters do not change your media.</p>}
+          <PhotoGrid photos={visiblePhotos} onOpen={(n) => openViewer(ids, n, { albumId: id })} selecting={selecting} selected={sel} onSelect={(ph) => { setSelecting(true); setSel(new Set([ph.id])); }} onEdit={(ph) => setEditor([ph.id])} onMove={(ph) => setMover([ph.id])} onToggle={(pid, shift) => { const ph = photoMap.get(pid); if (ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)) range.pick(pid, shift); }} />
+        </>
       ) : (
         <div className="empty-inline"><NestIllustration className="empty-art sm" /><p>No photos here yet.</p><button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload({ albumId: id })}>Add photos</button></div>
       )}

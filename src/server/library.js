@@ -1,6 +1,7 @@
 /* Reads and writes the library in Neon. The client sends the same small actions its reducer uses ("ops"). */
 import { query, tx } from './db';
 import { ignoreMessages } from './telegram';
+import { normalizeLocation } from '../core/location.mjs';
 import { USERS } from '../core/users';
 
 const g = globalThis;
@@ -9,10 +10,10 @@ const int = (v, d = 0) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : 
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v);
 
 /* ---------- row -> client shapes ---------- */
-const album = (r) => ({ id: r.id, type: r.type, title: r.title, date: r.date, endDate: r.end_date, description: r.description, cover: r.cover, tint: r.tint, owner: r.owner });
+const album = (r) => ({ id: r.id, type: r.type, title: r.title, date: r.date, endDate: r.end_date, description: r.description, cover: r.cover, tint: r.tint, owner: r.owner, location: r.location || null });
 /* Slim shape: no URLs (the browser builds /api/media/<id> itself) and no empty fields. `th: 1` means a preview image exists. */
 const photo = (r) => {
-  const o = { id: r.id, albumId: r.album_id, kind: r.kind, mime: r.mime, name: r.name, size: Number(r.size), w: r.w, h: r.h, duration: r.duration, takenAt: r.taken_at, caption: r.caption, owner: r.owner };
+  const o = { id: r.id, albumId: r.album_id, kind: r.kind, mime: r.mime, name: r.name, size: Number(r.size), w: r.w, h: r.h, duration: r.duration, takenAt: r.taken_at, caption: r.caption, owner: r.owner, location: r.location || null, locationStatus: r.location_status };
   if (r.thumb_msg_id) o.th = 1;
   if (r.shared_from) o.sharedFrom = r.shared_from;
   if (Array.isArray(r.shared_with) && r.shared_with.length) o.sharedWith = r.shared_with;
@@ -91,8 +92,8 @@ export async function photosForZip(me, ids) {
 }
 
 /* ---------- patches (only these fields can be changed) ---------- */
-const ALBUM_COLS = { title: 'title', type: 'type', date: 'date', endDate: 'end_date', description: 'description', cover: 'cover', tint: 'tint' };
-const PHOTO_COLS = { caption: 'caption', albumId: 'album_id', takenAt: 'taken_at', circleIds: 'circle_ids', duration: 'duration' };
+const ALBUM_COLS = { location: 'location', title: 'title', type: 'type', date: 'date', endDate: 'end_date', description: 'description', cover: 'cover', tint: 'tint' };
+const PHOTO_COLS = { location: 'location', caption: 'caption', albumId: 'album_id', takenAt: 'taken_at', circleIds: 'circle_ids', duration: 'duration' };
 const CIRCLE_COLS = { name: 'name', tint: 'tint', albumIds: 'album_ids', icon: 'icon', color: 'color', kind: 'kind' };
 
 const cleanColor = (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}(,#[0-9a-fA-F]{6})?$/.test(v) ? v : '');
@@ -110,6 +111,7 @@ function setClause(patch, cols, from) {
     else if (k === 'color') v = cleanColor(v); // custom colour / gradient: "#rrggbb" or "#rrggbb,#rrggbb"; empty clears it
     else if (k === 'icon') v = typeof v === 'string' && v.startsWith('data:image/') ? str(v, 60000) : ''; // small data-URL; empty clears it
     else if (k === 'kind') v = v === 'person' ? 'person' : 'other'; // which part of the circles panel it sits in
+    else if (k === 'location') v = JSON.stringify(normalizeLocation(v));
     else if (k === 'title') v = str(v, 200);
     else if (k === 'description') v = str(v, 4000);
     else if (k === 'caption') v = str(v, 2000);
@@ -167,12 +169,22 @@ async function apply(c, me, admin, op) {
         const taken = isDate(p.takenAt) ? str(p.takenAt, 40) : new Date().toISOString(); // the date the person confirmed, not the upload time
         const circles = Array.isArray(p.circleIds) ? [...new Set(p.circleIds.map((x) => str(x, 80)))].slice(0, 200) : [];
         await c.query(
-          `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, circle_ids)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) on conflict (id) do nothing`,
+          `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, circle_ids, location)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) on conflict (id) do nothing`,
           [str(p.id, 80), p.albumId ? str(p.albumId, 80) : null, p.kind === 'video' ? 'video' : 'image', str(p.mime, 100), str(p.name, 300), int(p.size), Math.max(1, int(p.w, 1)), Math.max(1, int(p.h, 1)),
-            Number.isFinite(Number(p.duration)) ? Number(p.duration) : null, tg, int(p.thumbMsgId) > 0 ? int(p.thumbMsgId) : null, taken, str(p.caption, 2000), me, JSON.stringify(circles)]
+            Number.isFinite(Number(p.duration)) ? Number(p.duration) : null, tg, int(p.thumbMsgId) > 0 ? int(p.thumbMsgId) : null, taken, str(p.caption, 2000), me, JSON.stringify(circles), JSON.stringify(normalizeLocation(p.location))]
         );
       }
+      break;
+    }
+    case 'setPhotosLocation': {
+      const ids = [...new Set((Array.isArray(op.ids) ? op.ids : []).map((x) => str(x, 80)))].slice(0, 500);
+      if (!ids.length) break;
+      const location = normalizeLocation(op.location);
+      const status = location?.latitude != null && !location.name ? 'queued' : 'manual';
+      await c.query(`update photos set location = $2::jsonb, location_status = $3, location_attempts = 0,
+        location_retry_at = null, location_lease = null, location_error = null, location_checked_at = now()
+        where id = any($1) and ${mine()}`, [ids, JSON.stringify(location), status]);
       break;
     }
     case 'setPhotosDate': { // one day for a whole group; every photo keeps its own time of day so the order inside the day stays
@@ -250,6 +262,13 @@ async function apply(c, me, admin, op) {
       break;
     }
     case 'updatePhoto': {
+      if (op.patch && Object.hasOwn(op.patch, 'location')) {
+        const location = normalizeLocation(op.patch.location);
+        // A supplied point can still get a place name, but the old worker's lease is revoked.
+        const status = location?.latitude != null && !location.name ? 'queued' : 'manual';
+        await c.query(`update photos set location_status = $2, location_checked_at = now(), location_error = null,
+          location_attempts = 0, location_retry_at = null, location_lease = null where id = $1 and ${mine()}`, [str(op.id, 80), status]);
+      }
       const { sets, vals } = setClause(op.patch, PHOTO_COLS, 2);
       if (sets.length) await c.query(`update photos set ${sets.join(', ')} where id = $1 and ${mine()}`, [str(op.id, 80), ...vals]);
       break;

@@ -30,7 +30,7 @@ export async function POST(req) {
       id: uid('p'), albumId: null, kind: f.kind === 'video' ? 'video' : 'image', mime: String(f.mime || '').slice(0, 100), name: String(f.name || 'file').slice(0, 300),
       size: Number(f.size) || 0, w: Number(f.w) || 1, h: Number(f.h) || 1, duration: Number.isFinite(Number(f.duration)) ? Number(f.duration) : null,
       tgMsgId: tg, thumbMsgId: Number.isFinite(th) && th > 0 && isOwnRecent(th) ? th : null,
-      takenAt: f.takenAt, caption: String(f.caption || '').slice(0, 2000), circleIds: [],
+      location: f.location, takenAt: f.takenAt, caption: String(f.caption || '').slice(0, 2000), circleIds: [],
     });
   }
   if (!photos.length) return fail('Those files were not recognised. Try uploading again.', 400);

@@ -8,6 +8,8 @@ import { COOKIE, readSession } from '../../../../core/auth';
 import { USERS } from '../../../../core/users';
 import { clearProgress, setProgress, telegramConfigured, uploadFromDisk } from '../../../../server/telegram';
 
+import { readLocationFromDisk } from '../../../../server/locationMetadata.mjs';
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -64,10 +66,15 @@ export async function PUT(req) {
 
     if (!size) return NextResponse.json({ error: 'That file is empty.' }, { status: 400 });
     setProgress(uploadId, 0);
+    let location = null;
+    if (name !== 'preview.jpg' && !name.startsWith('nest-preview-')) {
+      try { location = await readLocationFromDisk(tmp); }
+      catch (e) { console.warn('[location] upload metadata:', e.message); }
+    }
     const msgId = await uploadFromDisk({ path: tmp, name, size, uploadId, video });
     fs.unlink(tmp, () => {});
     clearProgress(uploadId);
-    return NextResponse.json({ msgId, size });
+    return NextResponse.json({ msgId, size, location });
   } catch (e) {
     console.error('upload failed:', e);
     if (last || e.status === 413) { fs.unlink(tmp, () => {}); clearProgress(uploadId); }
