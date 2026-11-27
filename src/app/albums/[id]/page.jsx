@@ -81,6 +81,9 @@ export default function AlbumPage() {
 
   const photos = byAlbum.get(id) || [];
   const cover = photos.find((p) => p.id === album.cover) || photos[0];
+  const videoCount = photos.filter((p) => p.kind === 'video').length;
+  const imageCount = photos.length - videoCount;
+  const countText = [imageCount > 0 && plural(imageCount, 'photo'), videoCount > 0 && plural(videoCount, 'video')].filter(Boolean).join(' · ');
   const i = sorted.findIndex((a) => a.id === id);
   const newer = i > 0 ? sorted[i - 1] : null;
   const older = i < sorted.length - 1 ? sorted[i + 1] : null;
@@ -100,7 +103,9 @@ export default function AlbumPage() {
               <h1>{album.title}</h1>
               <div className="album-chips">
                 <span className="chip"><Icon name="calendar" size={13} />{fmtRange(album.date, album.endDate)}</span>
-                <span className="chip"><Icon name="image" size={13} />{plural(photos.length, 'photo')}</span>
+                {imageCount > 0 && <span className="chip"><Icon name="image" size={13} />{plural(imageCount, 'photo')}</span>}
+                {videoCount > 0 && <span className="chip"><Icon name="video" size={13} />{plural(videoCount, 'video')}</span>}
+                {photos.length === 0 && <span className="chip"><Icon name="image" size={13} />{plural(0, 'photo')}</span>}
                 {isNewest && <span className="chip chip-sun">Latest</span>}
                 <OwnerBadge item={album} className="chip-owner" />
               </div>
@@ -137,7 +142,7 @@ export default function AlbumPage() {
 
       <div className="album-section-head">
         <h2>{isEvent ? 'The event' : 'The day'}</h2>
-        <span style={{ color: 'var(--muted)', fontSize: 13 }}>{photos.length ? `${plural(photos.length, 'photo')} · ${fmtDate(album.date)}` : ''}</span>
+        <span style={{ color: 'var(--muted)', fontSize: 13 }}>{photos.length ? `${countText} · ${fmtDate(album.date)}` : ''}</span>
       </div>
 
       {photos.length ? (
