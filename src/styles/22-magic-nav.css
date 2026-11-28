@@ -125,66 +125,64 @@
   .pill-add-dot { width: 46px; height: 46px; margin-top: -14px; }
 }
 
-/* ======================== PC: ADD MEMORIES BUTTON ========================
-   Dotted-border "add" style like the timeline New-circle button (.circ-new):
-   a dashed accent outline at rest, then a SOLID theme-inverted fill on hover
-   (never a translucent / colour-mixed background).
-     Light theme -> solid dark fill + light text (no white background)
-     Dark theme  -> pure white fill + dark text
-   On the Home page the hover is forced to a pure, solid fill so it is never
-   transparent or colour-mixed. */
+/* ======================== PC: SIDEBAR BUTTONS ============================
+   Theme-aware, strictly black / white:
+     Light theme -> black (var(--text)) fill, white text
+     Dark theme  -> white (var(--text)) fill, black text
+
+   1. "Add memories" = same dashed-border button as the Timeline "New circle"
+      (.cpc-new): dashed outline + transparent at rest, SOLID black/white fill
+      only on hover.
+   2. Page links (Home, Timeline, Events ...): transparent at rest, a soft
+      translucent black/white wash on hover (not a full fill), and the
+      SELECTED page is a solid black/white pill (no dotted border).
+   Selectors are prefixed with .sidebar so they win over the older
+   [data-theme='dark'] .sb-add / .sb-item.is-active rules in 05 / 07.
+   ========================================================================= */
 @media (min-width: 901px) {
-  .sb-add {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    width: 100%;
-    padding: 11px 16px;
-    border: 1.6px dashed var(--terra); border-radius: 14px;
-    background: transparent; color: var(--terra);
-    font: inherit; font-weight: 700; font-size: 14px; line-height: 1;
-    text-decoration: none; cursor: pointer;
+  /* ---------- Add memories: dashed, fills only on hover ---------- */
+  .sidebar .sb-profile .sb-add {
+    border: 1.5px dashed var(--line-strong);
+    background: transparent; color: var(--muted);
     box-shadow: none;
     transition: background-color 0.16s var(--ease), color 0.16s var(--ease), border-color 0.16s var(--ease), transform 0.12s var(--ease);
   }
-  /* hover (light theme): solid dark fill + light text — never a white/translucent fill */
-  .sb-add:hover { background: var(--terra); color: var(--ink); border-color: var(--terra); transform: none; }
-  .sb-add:active { transform: scale(0.98); }
-  .sb-add:focus-visible { outline: 2px solid var(--terra); outline-offset: 2px; }
-
-  /* hover (dark theme): pure white fill + dark text */
-  [data-theme='dark'] .sb-add:hover { background: #ffffff; color: #000000; border-color: #ffffff; }
-
-  /* Home page: guarantee a pure, solid hover fill (no transparency / colour-mix) */
-  body:has(.home) .sb-add:hover { background: var(--terra); color: var(--ink); border-color: var(--terra); }
-  [data-theme='dark'] body:has(.home) .sb-add:hover { background: #ffffff; color: #000000; border-color: #ffffff; }
-
-  /* ---------- sidebar page buttons ----------
-     Inactive pages: clean, borderless, transparent (no dashed outline).
-     The SELECTED page shows a dashed --terra ring at rest; every page fills
-     solid + theme-inverted on hover/click:
-       light theme -> solid dark fill + light text (no white/translucent fill)
-       dark theme  -> pure white fill + black text */
-  .sb-item {
-    border: 1.6px solid transparent;   /* reserves space; invisible until selected/hovered */
-    background: transparent; color: var(--terra);
-    box-shadow: none;
-    transition: background-color 0.16s var(--ease), color 0.16s var(--ease), border-color 0.16s var(--ease), transform 0.12s var(--ease);
+  .sidebar .sb-profile .sb-add .icon { color: var(--muted); transition: color 0.16s var(--ease); }
+  .sidebar .sb-profile .sb-add:hover {
+    background: var(--text); color: var(--ink); border-color: var(--text);
   }
-  .sb-item .icon { color: var(--terra); }
-  /* selected page only: dashed accent ring at rest (transparent fill so the ring shows) */
-  .sb-item.is-active { border: 1.6px dashed var(--terra); }
-  /* hover / click: solid theme-inverted fill */
-  .sb-item:hover { background: var(--terra); color: var(--ink); border-color: var(--terra); }
-  .sb-item:hover .icon { color: var(--ink); }
-  .sb-item:active { transform: scale(0.98); }
-  .sb-item:focus-visible { outline: 2px solid var(--terra); outline-offset: 2px; }
+  .sidebar .sb-profile .sb-add:hover .icon { color: var(--ink); }
+  .sidebar .sb-profile .sb-add:active { transform: scale(0.98); }
+  .sidebar .sb-profile .sb-add:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
-  /* dark theme hover: pure white fill + black text */
-  [data-theme='dark'] .sb-item:hover { background: #ffffff; color: #000000; border-color: #ffffff; }
-  [data-theme='dark'] .sb-item:hover .icon { color: #000000; }
+  /* ---------- Page links: transparent -> translucent hover -> solid selected ---------- */
+  .sidebar .sb-card .sb-item:not(.sb-add) {
+    border: 0;
+    background: transparent; color: var(--muted);
+    box-shadow: none;
+    transition: background-color 0.16s var(--ease), color 0.16s var(--ease), transform 0.12s var(--ease);
+  }
+  .sidebar .sb-card .sb-item:not(.sb-add) .icon { color: var(--muted); transition: color 0.16s var(--ease); }
 
-  /* Home page: guarantee a pure, solid hover fill (never transparent / colour-mixed) */
-  body:has(.home) .sb-item:hover { background: var(--terra); color: var(--ink); border-color: var(--terra); }
-  [data-theme='dark'] body:has(.home) .sb-item:hover { background: #ffffff; color: #000000; border-color: #ffffff; }
+  /* hover: translucent wash of the text colour (black in light theme, white in dark theme) */
+  .sidebar .sb-card .sb-item:not(.sb-add):hover {
+    background: color-mix(in srgb, var(--text) 10%, transparent);
+    color: var(--text);
+  }
+  .sidebar .sb-card .sb-item:not(.sb-add):hover .icon { color: var(--text); }
+  .sidebar .sb-card .sb-item:not(.sb-add):active { transform: scale(0.98); }
+  .sidebar .sb-card .sb-item:not(.sb-add):focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+  /* selected page: solid black (light) / white (dark) pill, no dotted border */
+  .sidebar .sb-card .sb-item.is-active:not(.sb-add),
+  .sidebar .sb-card .sb-item.is-active:not(.sb-add):hover {
+    background: var(--text); color: var(--ink); border: 0; font-weight: 700;
+  }
+  .sidebar .sb-card .sb-item.is-active:not(.sb-add) .icon,
+  .sidebar .sb-card .sb-item.is-active:not(.sb-add):hover .icon { color: var(--ink); }
+
+  /* Lobby count badge stays readable on the solid selected pill */
+  .sidebar .sb-card .sb-item.is-active .sb-badge { background: var(--ink); color: var(--text); }
 }
 
 /* ============================ ACCESSIBILITY ============================ */
