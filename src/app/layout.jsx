@@ -17,6 +17,7 @@ import '../styles/17-circles-filter.css';
 import '../styles/18-photos-rail-search.css';
 import '../styles/20-classic-flat.css';
 import '../styles/21-storage-stats.css';
+import '../styles/22-magic-nav.css';
 import '../components/skeletons/skeleton.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';

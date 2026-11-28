@@ -38,6 +38,8 @@ export default function Nav() {
   const { loaded } = useProfiles();
   const isActive = (href) => (href === '/' ? path === '/' : path.startsWith(href));
   const eventsActive = isActive('/events') || path.startsWith('/albums');
+  // Magic pill: which slot the sliding highlight sits on (favourites / lobby / settings have no pill slot).
+  const pillActive = isActive('/') ? 'home' : isActive('/timeline') ? 'timeline' : eventsActive ? 'events' : isActive('/photos') ? 'photos' : 'none';
 
   return (
     <>
@@ -105,14 +107,15 @@ export default function Nav() {
         </div>
       </header>
 
-      <nav className="pill" aria-label="Main">
-        <Link href="/" className={`pill-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}><Icon name="home" size={20} /><span>Home</span></Link>
-        <Link href="/timeline" className={`pill-item ${isActive('/timeline') ? 'is-active' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}><Icon name="timeline" size={20} /><span>Timeline</span></Link>
-        <button type="button" className="pill-item pill-add" onClick={() => openUpload({})} aria-label="Add photos">
-          <span className="pill-add-dot"><Icon name="plus" size={22} strokeWidth={2.4} /></span>
+      <nav className="pill" data-active={pillActive} aria-label="Main">
+        <span className="magic-active" aria-hidden="true" />
+        <Link href="/" className={`pill-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}><Icon name="home" size={21} /><span>Home</span></Link>
+        <Link href="/timeline" className={`pill-item ${isActive('/timeline') ? 'is-active' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}><Icon name="timeline" size={21} /><span>Timeline</span></Link>
+        <button type="button" className="pill-item pill-add" onClick={() => openUpload({})} aria-label="Add memories" title="Add memories">
+          <span className="pill-add-dot"><Icon name="plus" size={24} strokeWidth={2.4} /></span>
         </button>
-        <Link href="/events" className={`pill-item ${eventsActive ? 'is-active' : ''}`} aria-current={eventsActive ? 'page' : undefined}><Icon name="sparkle" size={20} /><span>Events</span></Link>
-        <Link href="/photos" className={`pill-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}><Icon name="grid" size={20} /><span>Photos</span></Link>
+        <Link href="/events" className={`pill-item ${eventsActive ? 'is-active' : ''}`} aria-current={eventsActive ? 'page' : undefined}><Icon name="sparkle" size={21} /><span>Events</span></Link>
+        <Link href="/photos" className={`pill-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}><Icon name="grid" size={21} /><span>Photos</span></Link>
       </nav>
     </>
   );
