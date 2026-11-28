@@ -46,7 +46,10 @@ export default function AlbumPage() {
     if (!menu) return;
     const onDown = (e) => { if (!menuRef.current?.contains(e.target) && !popRef.current?.contains(e.target)) setMenu(false); };
     const onKey = (e) => { if (e.key === 'Escape') setMenu(false); };
-    const close = () => setMenu(false);
+    const close = (e) => {
+      if (e.type === 'scroll' && e.target instanceof Node && popRef.current?.contains(e.target)) return;
+      setMenu(false);
+    };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     window.addEventListener('resize', close);
@@ -66,7 +69,7 @@ export default function AlbumPage() {
     pop.style.top = up ? `${Math.max(pad, b.top - 8 - h)}px` : `${b.bottom + 8}px`;
     pop.style.maxHeight = `${Math.max(140, up ? above - 8 : below - 8)}px`;
     pop.style.transformOrigin = `${Math.max(0, b.left + b.width / 2 - left)}px ${up ? 'bottom' : 'top'}`;
-  }, [menu]);
+  }, [menu, locationFilter]);
   const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
   const orderIds = useMemo(() => (byAlbum.get(id) || []).filter((p) => !locationFilter || (locationFilter === '__unknown' ? !p.location : locationKey(p.location) === locationFilter)).map((p) => p.id), [byAlbum, id, locationFilter]);
   const range = useRangeSelect({ order: orderIds, sel, setSel, canPick: (pid) => { const ph = photoMap.get(pid); return Boolean(ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)); } }); // Shift-click selects everything between two photos
@@ -106,7 +109,6 @@ export default function AlbumPage() {
         <div className="album-info">
           <>
               <h1>{album.title}</h1>
-              <LocationBadge location={album.location} />
               <div className="album-chips">
                 <span className="chip"><Icon name="calendar" size={13} />{fmtRange(album.date, album.endDate)}</span>
                 {imageCount > 0 && <span className="chip"><Icon name="image" size={13} />{plural(imageCount, 'photo')}</span>}
@@ -117,18 +119,33 @@ export default function AlbumPage() {
               </div>
               {album.description && <p className="album-desc">{album.description}</p>}
               <div className="album-actions">
-                <button type="button" className="btn btn-primary" disabled={!photos.length} onClick={() => openViewer(ids, 0, { albumId: id })}><Icon name="play" size={14} />Open gallery</button>
+                <button type="button" className="btn btn-primary" disabled={!visiblePhotos.length} onClick={() => openViewer(ids, 0, { albumId: id })}><Icon name="play" size={14} />Open gallery</button>
                 <FavStar label id={id} on={favAlbumIds.has(id)} toggle={actions.toggleFavAlbum} className="btn btn-ghost" size={17} />
                 <div className="amenu" ref={menuRef}>
                   <button type="button" className={`btn btn-ghost amenu-btn ${menu || selecting ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" onClick={() => setMenu((o) => !o)}>
                     <Icon name="more" size={20} />
                   </button>
                   {menu && createPortal(
-                    <div className="amenu-pop" role="menu" ref={popRef}>
+                    <div className="amenu-pop" role="menu" ref={popRef} style={{ width: 'min(340px, calc(100vw - 32px))' }}>
                       <button type="button" role="menuitem" className="amenu-item" onClick={() => { setMenu(false); openUpload({ albumId: id }); }}><Icon name="plus" size={18} strokeWidth={2.3} /><span>Add photos</span></button>
                       <button type="button" role="menuitem" className="amenu-item" disabled={!photos.length} onClick={() => { setMenu(false); downloadZip(album.title, photos.map((p) => ({ id: p.id, folder: '' }))); }}><Icon name="zip" size={17} /><span>Download all as zip</span></button>
                       <button type="button" role="menuitem" className="amenu-item" onClick={() => { setMenu(false); setEditing(true); }}><Icon name="edit" size={17} /><span>Edit {isEvent ? 'event' : 'day'}</span></button>
                       <button type="button" role="menuitem" className="amenu-item" disabled={!photos.length} onClick={() => { setMenu(false); if (selecting) stop(); else setSelecting(true); }}><Icon name={selecting ? 'close' : 'check'} size={17} strokeWidth={2.3} /><span>{selecting ? 'Done selecting' : 'Select photos'}</span></button>
+                      <div role="separator" style={{ borderTop: '1px solid var(--line)', margin: '6px 0' }} />
+                      <div role="none" style={{ padding: '6px 12px', minWidth: 0 }}>
+                        <span className="lbl-t">Album location</span>
+                        <LocationBadge location={album.location} />
+                        {!album.location && <p className="hint">No album location selected.</p>}
+                        <label className="lbl">Locations in this album
+                          <select className="field" value={locationFilter} onChange={(e) => { setLocationFilter(e.target.value); setSel(new Set()); range.forget(); }}>
+                            <option value="">All locations</option>
+                            {locations.map(([key, loc]) => <option key={key} value={key}>{locationLabel(loc)}{loc.source === 'landmark' ? ' (suggested)' : ''}</option>)}
+                            <option value="__unknown">No location found</option>
+                          </select>
+                        </label>
+                        {locationFilter && <p className="hint" role="status">Showing {visiblePhotos.length} of {photos.length} items.</p>}
+                      </div>
+                      {(me?.role === 'admin' || ownerOf(album) === me?.id) && <button type="button" role="menuitem" className="amenu-item" onClick={() => { setMenu(false); setEditing(true); }}><Icon name="image" size={17} /><span>Choose album location from photos</span></button>}
                     </div>,
                     document.body,
                   )}
@@ -138,7 +155,7 @@ export default function AlbumPage() {
         </div>
 
         {cover && (
-          <button type="button" className="album-cover" onClick={() => openViewer(ids, photos.indexOf(cover), { albumId: id })} aria-label="Open cover photo">
+          <button type="button" className="album-cover" onClick={() => openViewer(photos.map((p) => p.id), photos.indexOf(cover), { albumId: id })} aria-label="Open cover photo">
             <FavStar inline id={id} on={favAlbumIds.has(id)} toggle={actions.toggleFavAlbum} className="on-cover" size={18} />
             <span className="ph"><PhotoImg photo={cover} full still eager badge="none" /></span>
             <figcaption><span>{fmtDate(album.date, false)}</span><span>{isEvent ? 'event' : 'day'}</span></figcaption>
@@ -153,17 +170,6 @@ export default function AlbumPage() {
 
       {photos.length ? (
         <>
-          <div className="row-wrap" style={{ gap: 12, margin: '16px 0' }}>
-            <label className="lbl" style={{ minWidth: 0, maxWidth: '100%', flex: '1 1 260px' }}>Locations in this album
-              <select className="field" value={locationFilter} onChange={(e) => { setLocationFilter(e.target.value); setSel(new Set()); }}>
-                <option value="">All locations</option>
-                {locations.map(([key, loc]) => <option key={key} value={key}>{locationLabel(loc)}{loc.source === 'landmark' ? ' (suggested)' : ''}</option>)}
-                <option value="__unknown">No location found</option>
-              </select>
-            </label>
-            {(me?.role === 'admin' || ownerOf(album) === me?.id) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Choose album location from photos</button>}
-          </div>
-          {locationFilter && <p className="hint">Showing {visiblePhotos.length} of {photos.length} items. Location filters do not change your media.</p>}
           <PhotoGrid photos={visiblePhotos} onOpen={(n) => openViewer(ids, n, { albumId: id })} selecting={selecting} selected={sel} onSelect={(ph) => { setSelecting(true); setSel(new Set([ph.id])); }} onEdit={(ph) => setEditor([ph.id])} onMove={(ph) => setMover([ph.id])} onToggle={(pid, shift) => { const ph = photoMap.get(pid); if (ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)) range.pick(pid, shift); }} />
         </>
       ) : (
@@ -179,7 +185,7 @@ export default function AlbumPage() {
         <SelBar
           count={sel.size}
           allOn={sel.size > 0}
-          onToggleAll={() => setSel(sel.size ? new Set() : new Set(photos.filter((x) => me?.role === 'admin' || ownerOf(x) === me?.id).map((x) => x.id)))}
+          onToggleAll={() => setSel(sel.size ? new Set() : new Set(visiblePhotos.filter((x) => me?.role === 'admin' || ownerOf(x) === me?.id).map((x) => x.id)))}
           onClose={stop}
           primary={<>
             <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Move to…</button>
