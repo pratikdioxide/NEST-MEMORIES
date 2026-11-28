@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Icon from '../../components/Icon';
 import TimelineSkeleton from '../../components/skeletons/TimelineSkeleton';
 import Collage from '../../components/Collage';
+import CommentBox from '../../components/CommentBox';
 import Windowed from '../../components/Windowed';
 import CircleDialog, { circleVars } from '../../components/CircleDialog';
 import { splitCircles } from '../../core/circleColors';
@@ -39,6 +40,28 @@ function Post({ album, side, index, authorFor, only, narrow }) {
   const images = list.length - videos;
   const starred = favAlbumIds.has(album.id);
 
+  /* Comment dropdown: the comment pill opens the thread right inside the card (no page change).
+     Smart open: it slides down, then scrolls itself into view if it would be cut off; it focuses the input only when
+     there are no comments yet; Esc or a tap outside closes it (unless a half-written comment is sitting in the box). */
+  const [cOpen, setCOpen] = useState(false);
+  const [cMounted, setCMounted] = useState(false); // stays mounted after the first open so a draft survives closing
+  const [cKey, setCKey] = useState(0);
+  const cPanel = useRef(null);
+  const toggleComments = () => {
+    if (cOpen) { setCOpen(false); return; }
+    setCMounted(true); setCOpen(true); setCKey((k) => k + 1);
+  };
+  useEffect(() => {
+    if (!cOpen) return undefined;
+    const t = setTimeout(() => cPanel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 300);
+    const draft = () => !!cPanel.current?.querySelector('input')?.value.trim();
+    const away = (e) => { if (!cardRef.current?.contains(e.target) && !draft()) setCOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape' && !draft()) setCOpen(false); };
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => { clearTimeout(t); document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+  }, [cOpen]);
+
   /* The star stays hidden until you hover the card (PC) or tap it (phone); a starred card always shows it. */
   const [showStar, setShowStar] = useState(false);
   const cardRef = useRef(null);
@@ -50,6 +73,7 @@ function Post({ album, side, index, authorFor, only, narrow }) {
   }, [showStar]);
   const onCardClick = (e) => {
     if (typeof window === 'undefined' || !window.matchMedia('(hover: none)').matches) return; // PC uses hover
+    if (e.target.closest('.tl-cmts')) return; // taps inside the comment dropdown are not star taps
     if (e.target.closest('a, button, [role="button"]')) { setShowStar(true); return; }
     setShowStar((s) => !s);
   };
@@ -79,11 +103,18 @@ function Post({ album, side, index, authorFor, only, narrow }) {
       </div>
 
       <footer className="tl-actions">
-        <Link href={`/albums/${album.id}#comments`} className="tl-pill" title={comments ? plural(comments, 'comment') : 'Add a comment'} aria-label={comments ? plural(comments, 'comment') : 'Add a comment'}><Icon name="chat" size={15} />{comments}</Link>
+        <button type="button" className={`tl-pill tl-cmt ${cOpen ? 'on' : ''}`} onClick={toggleComments} aria-expanded={cOpen} aria-controls={`tlc-${album.id}`}
+          title={comments ? plural(comments, 'comment') : 'Add a comment'} aria-label={comments ? plural(comments, 'comment') : 'Add a comment'}><Icon name="chat" size={15} />{comments}<i className="tl-caret" aria-hidden="true" /></button>
         {images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={15} />{images}</span>}
         {videos > 0 && <span className="tl-pill tl-count tl-vid" title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="video" size={16} />{videos}</span>}
         <Link href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
       </footer>
+
+      <div ref={cPanel} id={`tlc-${album.id}`} className={`tl-cmts ${cOpen ? 'open' : ''}`} role="region" aria-label={`Comments on ${album.title}`} aria-hidden={!cOpen}>
+        <div className="tl-cmts-in">
+          {cMounted && <CommentBox compact targetType="album" targetId={album.id} placeholder="Add a comment" focusKey={cOpen ? cKey : undefined} />}
+        </div>
+      </div>
     </article>
   );
 }
