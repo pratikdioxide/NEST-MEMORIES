@@ -7,6 +7,7 @@ import PhotoImg from './PhotoImg';
 import CommentBox from './CommentBox';
 import PhotoEditDialog from './PhotoEditDialog';
 import MoveDialog from './MoveDialog';
+import { CircleAvatar } from './CirclePicker';
 import { CopyButton, DownloadButton } from './PhotoActions';
 import { FavHeart } from './FavButtons';
 import { useLibrary } from '../core/store';
@@ -103,10 +104,9 @@ export default function Lightbox() {
                   : <span className="chip"><Icon name="calendar" size={14} />{fmtDate(photo.takenAt)}</span>}
                 {album && <Link href={`/albums/${album.id}`} className="chip chip-link" onClick={closeViewer}><Icon name="folder" size={14} />{album.title}</Link>}
                 {!album && <span className="chip"><Icon name="lobby" size={14} />In the lobby</span>}
-                {circles.filter((c) => photoCircles.get(photo.id)?.has(c.id)).map((c) => <span key={c.id} className="chip"><Icon name="layers" size={13} />{c.name}</span>)}
+                {circles.filter((c) => photoCircles.get(photo.id)?.has(c.id)).map((c) => <span key={c.id} className="chip lb-circle"><CircleAvatar c={c} />{c.name}</span>)}
               </div>
               <LocationBadge location={photo.location} status={photo.locationStatus} empty />
-              {canEdit && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>Edit location</button>}
               <input className="field" key={photo.id} defaultValue={photo.caption} placeholder={canEdit ? 'Add a caption' : ''} aria-label="Caption" readOnly={!canEdit}
                 onBlur={(e) => e.target.value !== photo.caption && actions.updatePhoto(photo.id, { caption: e.target.value.trim() })} />
               <div className="lb-actions" role="toolbar" aria-label="Photo actions">
@@ -124,6 +124,7 @@ export default function Lightbox() {
                 })()}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)}><Icon name="calendar" size={19} /><span>Date</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setMoving(true)}><Icon name="folder" size={19} /><span>Move</span></button>}
+                {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)} title="Edit location"><Icon name="edit" size={19} /><span>Edit</span></button>}
                 {canEdit && <button type="button" className="lb-act danger" onClick={() => { if (window.confirm('Delete this photo?')) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={19} /><span>Delete</span></button>}
               </div>
               <div className="lb-comments">

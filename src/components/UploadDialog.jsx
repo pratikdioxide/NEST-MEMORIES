@@ -123,10 +123,10 @@ export default function UploadDialog() {
   const overall = busy && files.length ? Math.min(100, Math.round(files.reduce((a, _, i) => a + (fst[i] === 'done' || fst[i] === 'fail' ? 100 : fpct[i] || 0), 0) / files.length)) : 0;
 
   const options = [
-    { id: 'event', label: 'Existing event', icon: 'folder' },
-    { id: 'new', label: 'New event', icon: 'sparkle' },
     { id: 'day', label: 'Random upload', icon: 'calendar' },
     { id: 'lobby', label: 'Lobby', icon: 'lobby' },
+    { id: 'new', label: 'New event', icon: 'sparkle' },
+    { id: 'event', label: 'Existing event', icon: 'folder' },
   ];
 
   return (
@@ -228,8 +228,8 @@ export default function UploadDialog() {
                 <input className="field" value={dayName} maxLength={200} onChange={(e) => setDayName(e.target.value)} placeholder="e.g. Sunday at the lake" />
               </label>
             )}
-            {kind === 'day' && (
-              <p className="hint">{files.length ? (dayCount > 1 ? `Each photo goes to the day it was taken: ${plural(dayCount, 'day')} (${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}).` : `They go to ${fmtDate(dates[0])}.`) : 'Each photo goes to the day it was taken. You can change a date above.'}</p>
+            {kind === 'day' && files.length > 0 && (
+              <p className="hint">{(dayCount > 1 ? `Each photo goes to the day it was taken: ${plural(dayCount, 'day')} (${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}).` : `They go to ${fmtDate(dates[0])}.`)}</p>
             )}
             {kind === 'event' && albumId && (() => {
               const al = events.find((a) => a.id === albumId);
@@ -243,7 +243,7 @@ export default function UploadDialog() {
           </fieldset>
 
           <CirclePicker circles={circles} on={circleSel} onToggle={toggleCircle}
-            note={kind === 'new' ? 'The new event will show in these circles. Everything always shows in All.' : 'These photos will show in these circles. Everything always shows in All.'} />
+            note={false} />
           </aside>
         </div>
 

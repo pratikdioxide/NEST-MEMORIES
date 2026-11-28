@@ -19,6 +19,7 @@ import '../styles/20-classic-flat.css';
 import '../styles/21-storage-stats.css';
 import '../styles/22-magic-nav.css';
 import '../styles/23-bottom-dock.css';
+import '../styles/24-circle-picker-dropdown.css';
 import '../components/skeletons/skeleton.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';
