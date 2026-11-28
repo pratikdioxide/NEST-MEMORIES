@@ -354,3 +354,10 @@ button.collage-cell:hover img { transform: scale(1.05); }
 .lobby-tile:hover .lobby-add, .lobby-add:focus-visible { opacity: 1; transform: scale(1); }
 .lobby-add:hover { background: var(--terra); color: #fff; }
 @media (hover: none) { .lobby-add { opacity: 1; transform: none; } }
+
+/* Sticky note with the Telegram channel commands (admin only) */
+.tg-note { display: block; width: 100%; max-width: 280px; margin-top: 16px; padding: 12px 14px 12px; background: #fff2a8; color: #3a3300; border-radius: 3px 3px 12px 3px; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.18), inset 0 -10px 14px -12px rgba(0, 0, 0, 0.18); transform: rotate(-1.2deg); font-size: 0.84rem; line-height: 1.4; }
+.tg-note b { display: block; margin-bottom: 4px; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.tg-note p { margin: 2px 0; color: inherit; }
+.tg-note code { padding: 1px 5px; border-radius: 4px; background: rgba(0, 0, 0, 0.1); font-weight: 700; color: inherit; }
+@media (max-width: 640px) { .tg-note { max-width: none; transform: none; margin-top: 12px; } }

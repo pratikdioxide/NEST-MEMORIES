@@ -122,6 +122,15 @@ function LobbyContent() {
               </button>
             )}
           </div>
+          {admin && (
+            <aside className="tg-note" aria-label="Telegram channel commands">
+              <b>Channel commands</b>
+              <p><code>#in</code> next uploads go to Ashish</p>
+              <p><code>#out</code> back to your lobby</p>
+              <p><code>#check</code> show current mode</p>
+              <p><code>#ashish</code> in a caption: that one to Ashish</p>
+            </aside>
+          )}
         </div>
       </header>
 
