@@ -96,7 +96,7 @@ export default function Nav() {
         </div>
       </aside>
 
-      {/* Mobile / tablet: top strip with the user menu, bottom pill with five slots */}
+      {/* Mobile / tablet: top strip with the user menu, bottom dock with five slots */}
       <header className="topbar">
         <Link href="/" className="brand" aria-label="Nest home">
           <LogoBadge />
@@ -107,15 +107,23 @@ export default function Nav() {
         </div>
       </header>
 
-      <nav className="pill" data-active={pillActive} aria-label="Main">
-        <span className="magic-active" aria-hidden="true" />
-        <Link href="/" className={`pill-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}><Icon name="home" size={21} /><span>Home</span></Link>
-        <Link href="/timeline" className={`pill-item ${isActive('/timeline') ? 'is-active' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}><Icon name="timeline" size={21} /><span>Timeline</span></Link>
-        <button type="button" className="pill-item pill-add" onClick={() => openUpload({})} aria-label="Add memories" title="Add memories">
-          <span className="pill-add-dot"><Icon name="plus" size={24} strokeWidth={2.4} /></span>
+      <nav className="dock" data-active={pillActive} aria-label="Main">
+        <span className="dock-lens" aria-hidden="true" />
+        <Link href="/" className={`dock-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}>
+          <span className="dock-ico"><Icon name="home" size={22} /></span><span className="dock-label">Home</span>
+        </Link>
+        <Link href="/timeline" className={`dock-item ${isActive('/timeline') ? 'is-active' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}>
+          <span className="dock-ico"><Icon name="timeline" size={22} /></span><span className="dock-label">Timeline</span>
+        </Link>
+        <button type="button" className="dock-item dock-add" onClick={() => openUpload({})} aria-label="Add memories" title="Add memories">
+          <span className="dock-add-btn"><Icon name="plus" size={24} strokeWidth={2.4} /></span>
         </button>
-        <Link href="/events" className={`pill-item ${eventsActive ? 'is-active' : ''}`} aria-current={eventsActive ? 'page' : undefined}><Icon name="sparkle" size={21} /><span>Events</span></Link>
-        <Link href="/photos" className={`pill-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}><Icon name="grid" size={21} /><span>Photos</span></Link>
+        <Link href="/events" className={`dock-item ${eventsActive ? 'is-active' : ''}`} aria-current={eventsActive ? 'page' : undefined}>
+          <span className="dock-ico"><Icon name="sparkle" size={22} /></span><span className="dock-label">Events</span>
+        </Link>
+        <Link href="/photos" className={`dock-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}>
+          <span className="dock-ico"><Icon name="grid" size={22} /></span><span className="dock-label">Photos</span>
+        </Link>
       </nav>
     </>
   );

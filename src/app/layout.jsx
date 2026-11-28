@@ -18,6 +18,7 @@ import '../styles/18-photos-rail-search.css';
 import '../styles/20-classic-flat.css';
 import '../styles/21-storage-stats.css';
 import '../styles/22-magic-nav.css';
+import '../styles/23-bottom-dock.css';
 import '../components/skeletons/skeleton.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';
