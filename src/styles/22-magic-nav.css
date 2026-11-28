@@ -156,6 +156,31 @@
   /* Home page: guarantee a pure, solid hover fill (no transparency / colour-mix) */
   body:has(.home) .sb-add:hover { background: var(--terra); color: var(--ink); border-color: var(--terra); }
   [data-theme='dark'] body:has(.home) .sb-add:hover { background: #ffffff; color: #000000; border-color: #ffffff; }
+
+  /* ---------- sidebar page buttons: same dotted-border + theme-inverted fill ----------
+     At rest: dashed --terra outline, transparent fill, accent text/icon.
+     Hover / selected (click): solid theme-inverted fill —
+       light theme -> solid dark fill + light text (no white/translucent fill)
+       dark theme  -> pure white fill + black text */
+  .sb-item {
+    border: 1.6px dashed var(--terra);
+    background: transparent; color: var(--terra);
+    box-shadow: none;
+    transition: background-color 0.16s var(--ease), color 0.16s var(--ease), border-color 0.16s var(--ease), transform 0.12s var(--ease);
+  }
+  .sb-item .icon { color: var(--terra); }
+  .sb-item:hover, .sb-item.is-active { background: var(--terra); color: var(--ink); border-color: var(--terra); }
+  .sb-item:hover .icon, .sb-item.is-active .icon { color: var(--ink); }
+  .sb-item:active { transform: scale(0.98); }
+  .sb-item:focus-visible { outline: 2px solid var(--terra); outline-offset: 2px; }
+
+  /* dark theme: pure white fill + black text */
+  [data-theme='dark'] .sb-item:hover, [data-theme='dark'] .sb-item.is-active { background: #ffffff; color: #000000; border-color: #ffffff; }
+  [data-theme='dark'] .sb-item:hover .icon, [data-theme='dark'] .sb-item.is-active .icon { color: #000000; }
+
+  /* Home page: guarantee a pure, solid fill (never transparent / colour-mixed) */
+  body:has(.home) .sb-item:hover, body:has(.home) .sb-item.is-active { background: var(--terra); color: var(--ink); border-color: var(--terra); }
+  [data-theme='dark'] body:has(.home) .sb-item:hover, [data-theme='dark'] body:has(.home) .sb-item.is-active { background: #ffffff; color: #000000; border-color: #ffffff; }
 }
 
 /* ============================ ACCESSIBILITY ============================ */
