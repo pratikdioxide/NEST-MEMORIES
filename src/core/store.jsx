@@ -49,7 +49,14 @@ function reducer(state, a) {
     }
     case 'movePhotos': {
       const ids = new Set(a.ids);
-      return { ...state, photos: state.photos.map((p) => (ids.has(p.id) ? { ...p, albumId: a.albumId } : p)) };
+      const photos = state.photos.map((p) => (ids.has(p.id) ? { ...p, albumId: a.albumId } : p));
+      let albums = state.albums;
+      const al = a.albumId && albums.find((x) => x.id === a.albumId);
+      if (al && USERS[ownerOf(al)]?.role === 'admin') { // the admin filed only Ashish's items into his own event: the event goes to Ashish too
+        const owners = new Set(photos.filter((p) => p.albumId === al.id).map((p) => ownerOf(p)));
+        if (owners.size === 1 && !owners.has(ownerOf(al))) albums = albums.map((x) => (x.id === al.id ? { ...x, createdBy: x.createdBy || x.owner, owner: [...owners][0] } : x));
+      }
+      return { ...state, photos, albums };
     }
     case 'deletePhotos': {
       const ids = new Set(a.ids);

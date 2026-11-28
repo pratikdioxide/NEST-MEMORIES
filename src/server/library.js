@@ -122,6 +122,25 @@ function setClause(patch, cols, from) {
   return { sets, vals };
 }
 
+/* A normal user may only file photos into an event / day they own (the admin may use any). */
+async function canFile(c, me, admin, albumId) {
+  if (!albumId || admin) return true;
+  const { rows } = await c.query('select 1 from albums where id = $1 and owner = $2', [albumId, me]);
+  return Boolean(rows[0]);
+}
+
+/* When the admin files Ashish's photos / videos into an event or random day that is still the admin's and holds nothing of the admin's,
+   the event / day goes to Ashish too (he owns the photos, so he must see them as an event, not in his lobby). Mixed events stay as they are. */
+async function handOverIfTheirs(c, albumId) {
+  if (!albumId) return;
+  const { rows: a } = await c.query('select owner from albums where id = $1', [albumId]);
+  if (!a[0] || USERS[a[0].owner]?.role !== 'admin') return;
+  const { rows: p } = await c.query('select distinct owner from photos where album_id = $1', [albumId]);
+  const owners = p.map((r) => r.owner);
+  if (owners.length !== 1 || owners[0] === a[0].owner) return; // empty, the admin's own, or a mix of people
+  await c.query('update albums set created_by = coalesce(created_by, owner), owner = $2 where id = $1', [albumId, owners[0]]);
+}
+
 /* Applies one op. `owns` limits updates and deletes to the user's own rows unless they are the admin. Returns Telegram message ids to delete. */
 async function apply(c, me, admin, op) {
   const mine = (alias = '') => `(${admin ? 'true' : `${alias}owner = '${me}'`})`; // me is one of the two fixed user ids
@@ -166,6 +185,7 @@ async function apply(c, me, admin, op) {
       for (const p of (op.photos || []).slice(0, 100)) {
         const tg = int(p.tgMsgId);
         if (!p.id || tg <= 0) continue;
+        if (!(await canFile(c, me, admin, p.albumId ? str(p.albumId, 80) : null))) p.albumId = null; // not their event: lands in their lobby
         const taken = isDate(p.takenAt) ? str(p.takenAt, 40) : new Date().toISOString(); // the date the person confirmed, not the upload time
         const circles = Array.isArray(p.circleIds) ? [...new Set(p.circleIds.map((x) => str(x, 80)))].slice(0, 200) : [];
         await c.query(
@@ -208,7 +228,10 @@ async function apply(c, me, admin, op) {
     }
     case 'movePhotos': {
       const ids = (op.ids || []).map((x) => str(x, 80)).slice(0, 500);
-      if (ids.length) await c.query(`update photos set album_id = $2 where id = any($1) and ${mine()}`, [ids, op.albumId ? str(op.albumId, 80) : null]);
+      const target = op.albumId ? str(op.albumId, 80) : null;
+      if (!ids.length || !(await canFile(c, me, admin, target))) break;
+      await c.query(`update photos set album_id = $2 where id = any($1) and ${mine()}`, [ids, target]);
+      if (admin) await handOverIfTheirs(c, target);
       break;
     }
     case 'deletePhotos': {
@@ -262,6 +285,11 @@ async function apply(c, me, admin, op) {
       break;
     }
     case 'updatePhoto': {
+      if (op.patch && Object.hasOwn(op.patch, 'albumId')) {
+        const target = op.patch.albumId ? str(op.patch.albumId, 80) : null;
+        if (!(await canFile(c, me, admin, target))) op.patch = { ...op.patch, albumId: undefined }; // not their event: ignore the move
+        else if (admin && target) op.after = target;
+      }
       if (op.patch && Object.hasOwn(op.patch, 'location')) {
         const location = normalizeLocation(op.patch.location);
         // A supplied point can still get a place name, but the old worker's lease is revoked.
@@ -271,6 +299,7 @@ async function apply(c, me, admin, op) {
       }
       const { sets, vals } = setClause(op.patch, PHOTO_COLS, 2);
       if (sets.length) await c.query(`update photos set ${sets.join(', ')} where id = $1 and ${mine()}`, [str(op.id, 80), ...vals]);
+      if (op.after) await handOverIfTheirs(c, op.after);
       break;
     }
     case 'addCircle': {
