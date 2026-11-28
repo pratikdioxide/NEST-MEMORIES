@@ -16,7 +16,7 @@ import { dbConfigured, query } from './db';
 import { bumpVersion } from './library';
 import { USERS } from '../core/users';
 import { dateFromFilename, detectTakenAt, localParts, setDateZone } from '../core/photoDate';
-import { describeMessage, fetchAfter, getTelegram, isIgnored, isOwnRecent, latestMessageId, previewBuffer, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
+import { describeMessage, fetchAfter, getTelegram, isIgnored, isOwnRecent, latestMessageId, previewBuffer, sendText, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
 
 const g = globalThis;
 const ST = (g.__nestSync = g.__nestSync || { started: false, cursor: null, running: null, timer: null, last: null });
@@ -47,7 +47,7 @@ const modeCommand = (m) => {
   if (m?.media) return null;
   const t = String(m?.message || '').trim();
   if (t.length > 40) return null;
-  const x = /^#(in|out)(?![\p{L}\p{N}_])/iu.exec(t);
+  const x = /^#(in|out|check)(?![\p{L}\p{N}_])/iu.exec(t);
   return x ? x[1].toLowerCase() : null;
 };
 async function loadMode() {
@@ -176,7 +176,15 @@ async function run() {
       const id = Number(m.id);
       if (!info) {
         const cmd = modeCommand(m);
-        if (cmd) { try { await setMode(cmd); } catch (e) { console.error('[sync] could not save mode:', e.message); stop = true; break; } }
+        if (cmd) {
+          try { if (cmd !== 'check') await setMode(cmd); } catch (e) { console.error('[sync] could not save mode:', e.message); stop = true; break; }
+          // Answer in the channel, but only for fresh commands (not old ones replayed while catching up after a restart).
+          if (Date.now() / 1000 - (Number(m.date) || 0) < 600) {
+            const where = ST.mode === 'in' ? `${OTHER()}'s lobby` : `${OWNER()}'s lobby`;
+            const text = cmd === 'check' ? `Mode: ${ST.mode.toUpperCase()}. Uploads go to ${where}.` : `Switched to ${cmd.toUpperCase()}. Uploads now go to ${where}.`;
+            sendText(text).catch((e) => console.error('[sync] could not send reply:', e.message));
+          }
+        }
       }
       if (info && !known.has(id) && !isIgnored(id)) {
         if (isOwnRecent(id)) { stop = true; break; } // our own upload; its database row is still on the way, look again next time

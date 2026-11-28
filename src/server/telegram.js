@@ -253,6 +253,12 @@ export const isOwnRecent = (id) => {
   return true;
 };
 
+/* Post a short text message into the channel (used for #in / #out / #check replies). */
+export async function sendText(text) {
+  const { client, peer } = await getTelegram();
+  await client.sendMessage(peer, { message: String(text).slice(0, 500) });
+}
+
 export async function latestMessageId() {
   const { client, peer } = await getTelegram();
   const list = await client.getMessages(peer, { limit: 1 });
