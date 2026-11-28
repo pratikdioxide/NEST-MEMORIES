@@ -67,7 +67,9 @@ function Slideshow({ photos, onOpen, title, name }) {
    1) "On this day": photos taken on today's date in any year (max 10, favourites first). Nothing on this exact day -> the closest dates.
    2) "<Month> highlights": random photos from this month in every year (max 15), favourites of the month always included. */
 export default function OnThisDay() {
-  const { photos, albums, favPhotoIds, favAlbumIds } = useLibrary();
+  const { photos: allMedia, albums, favPhotoIds, favAlbumIds } = useLibrary();
+  /* pictures only: videos (and their previews) never show in these two boxes */
+  const photos = useMemo(() => allMedia.filter((p) => p.kind !== 'video'), [allMedia]);
   const { openViewer } = useUI();
   const [seed, setSeed] = useState(() => { const d = new Date(); return d.getFullYear() * 400 + (d.getMonth() + 1) * 32 + d.getDate(); });
   useEffect(() => setSeed(Math.floor(Math.random() * 1e9)), []); // a fresh random mix on every visit (after mount, so server and browser agree)

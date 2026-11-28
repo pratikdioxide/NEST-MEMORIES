@@ -52,5 +52,15 @@
 }
 .fav-star.btn:hover, .fav-heart.btn:hover { transform: translateY(-1px); box-shadow: var(--shadow); }
 .fav-star.btn:active, .fav-heart.btn:active { transform: translateY(0); box-shadow: var(--shadow-sm); }
-.fav-star.btn.on { border-color: color-mix(in srgb, #e7a100 55%, var(--line-strong)); background: color-mix(in srgb, #e7a100 12%, var(--surface)); }
 .fav-heart.btn.on { border-color: color-mix(in srgb, #ef4444 55%, var(--line-strong)); background: color-mix(in srgb, #ef4444 12%, var(--surface)); }
+
+/* Starred button: "star badge" style. A round badge holds the star; it turns gold with a white star when starred. */
+.fav-star.btn { padding: 0 20px 0 8px; gap: 10px; }
+.fav-star.btn .fav-badge {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--surface-3); color: var(--muted);
+  transition: background-color 0.3s var(--ease), color 0.3s var(--ease), transform 0.35s cubic-bezier(0.34, 1.45, 0.5, 1);
+}
+.fav-star.btn:hover .fav-badge { transform: scale(1.12) rotate(-10deg); }
+.fav-star.btn.on .fav-badge { background: #f7bd22; color: #ffffff; }
+@media (prefers-reduced-motion: reduce) { .fav-star.btn .fav-badge { transition-duration: 0.001ms; } }

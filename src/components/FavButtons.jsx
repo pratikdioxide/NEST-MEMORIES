@@ -34,5 +34,5 @@ export const FavStar = memo(function FavStar({ id, on, toggle, inline = false, c
   const text = label ? <span>{on ? 'Starred' : 'Star'}</span> : null;
   return inline
     ? <span role="button" tabIndex={0} {...props} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') flip(e); }}>{icon}</span>
-    : <button type="button" {...props}>{icon}{text}</button>;
+    : <button type="button" {...props}>{label ? <span className="fav-badge">{icon}</span> : icon}{text}</button>;
 });
