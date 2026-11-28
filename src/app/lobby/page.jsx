@@ -105,7 +105,7 @@ function LobbyContent() {
         <div>
           <p className="eyebrow">Waiting room</p>
           <h1>Lobby</h1>
-          <p>{admin ? 'Photos and videos that don’t belong to an event yet, including anything you post straight into the Telegram channel.' : 'Photos that don’t belong to an event yet. They wait here until you give them a home.'}</p>
+          {!admin && <p>Photos that don’t belong to an event yet. They wait here until you give them a home.</p>}
           <div className="lobby-actions">
             <button type="button" className="btn btn-primary" onClick={() => openUpload({ dest: 'lobby' })}><Icon name="plus" size={17} strokeWidth={2.3} />Add to lobby</button>
             <button type="button" className={`btn ${selecting ? 'btn-sun' : 'btn-ghost'}`} disabled={!selectable.length} onClick={() => (selecting ? stop() : setSelecting(true))}>
@@ -122,16 +122,16 @@ function LobbyContent() {
               </button>
             )}
           </div>
-          {admin && (
-            <aside className="tg-note" aria-label="Telegram channel commands">
-              <b>Channel commands</b>
-              <p><code>#in</code> next uploads go to Ashish</p>
-              <p><code>#out</code> back to your lobby</p>
-              <p><code>#check</code> show current mode</p>
-              <p><code>#ashish</code> in a caption: that one to Ashish</p>
-            </aside>
-          )}
         </div>
+        {admin && (
+          <aside className="tg-note" aria-label="Telegram channel commands">
+            <b>Channel commands</b>
+            <p><code>#in</code> next uploads go to Ashish</p>
+            <p><code>#out</code> back to your lobby</p>
+            <p><code>#check</code> show current mode</p>
+            <p><code>#ashish</code> in a caption: that one to Ashish</p>
+          </aside>
+        )}
       </header>
 
       {lobby.length === 0 ? (
