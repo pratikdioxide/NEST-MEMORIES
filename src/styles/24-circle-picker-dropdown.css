@@ -3,8 +3,10 @@
    Reuses the circle filter look from 17-circles-filter.css so it matches every page.
    ===================================================================== */
 .cpick .cpick-head { margin-bottom: 9px; }
-.cpick .cpick-btn { width: 100%; justify-content: flex-start; }
-.cpick .cpick-btn .dd-chev { margin-left: auto; transition: transform 0.25s var(--ease); }
+/* closed: a small button that sizes to its content, exactly like the circle dropdown on the Timeline */
+.cpick { display: block; }
+.cpick .cpick-btn { width: auto; max-width: 100%; }
+.cpick .cpick-btn strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cpick-stack { display: inline-flex; align-items: center; }
 .cpick-stack > * { box-shadow: 0 0 0 2px var(--surface-2); }
 .cpick-stack > * + * { margin-left: -7px; }
