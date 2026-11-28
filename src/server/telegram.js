@@ -254,9 +254,16 @@ export const isOwnRecent = (id) => {
 };
 
 /* Post a short text message into the channel (used for #in / #out / #check replies). */
-export async function sendText(text) {
+export async function sendText(text, strong) {
   const { client, peer } = await getTelegram();
-  await client.sendMessage(peer, { message: String(text).slice(0, 500) });
+  const message = String(text).slice(0, 500);
+  const entities = [new Api.MessageEntityBlockquote({ offset: 0, length: message.length })]; // the whole reply sits in a quote
+  const at = strong ? message.indexOf(strong) : -1;
+  if (at >= 0) { // the lobby name is bold and underlined
+    entities.push(new Api.MessageEntityBold({ offset: at, length: strong.length }));
+    entities.push(new Api.MessageEntityUnderline({ offset: at, length: strong.length }));
+  }
+  await client.sendMessage(peer, { message, formattingEntities: entities });
 }
 
 export async function latestMessageId() {

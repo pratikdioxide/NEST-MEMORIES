@@ -180,9 +180,10 @@ async function run() {
           try { if (cmd !== 'check') await setMode(cmd); } catch (e) { console.error('[sync] could not save mode:', e.message); stop = true; break; }
           // Answer in the channel, but only for fresh commands (not old ones replayed while catching up after a restart).
           if (Date.now() / 1000 - (Number(m.date) || 0) < 600) {
-            const where = ST.mode === 'in' ? `${OTHER()}'s lobby` : `${OWNER()}'s lobby`;
+            const who = ST.mode === 'in' ? OTHER() : OWNER();
+            const where = `${who.charAt(0).toUpperCase()}${who.slice(1)}'s lobby`;
             const text = cmd === 'check' ? `Mode: ${ST.mode.toUpperCase()}. Uploads go to ${where}.` : `Switched to ${cmd.toUpperCase()}. Uploads now go to ${where}.`;
-            sendText(text).catch((e) => console.error('[sync] could not send reply:', e.message));
+            sendText(text, where).catch((e) => console.error('[sync] could not send reply:', e.message));
           }
         }
       }
