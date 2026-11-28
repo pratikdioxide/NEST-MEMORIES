@@ -378,7 +378,7 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
 /* zoom shrinks the text, padding and photo height together; --mid is stretched so the dot and dashed connector stay on the line */
 .tl-cols.narrow .tl-card { zoom: 0.9; --mid: calc(34px / 0.9); }
 /* =====================================================================
-   Timeline: inline comment dropdown (opens inside the card from the comment pill)
+   Timeline: comment dropdown (a floating panel outside the card, opened from the comment pill)
    ===================================================================== */
 /* the pill: solid black / white while its dropdown is open, with a small caret */
 .tl-cmt.on { background: var(--text); color: var(--ink); }
@@ -387,12 +387,36 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
 .tl-caret { flex: none; width: 5px; height: 5px; margin: -2px 0 0 1px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg); transition: transform 0.25s var(--ease); }
 .tl-cmt.on .tl-caret { margin-top: 2px; transform: rotate(-135deg); }
 
-/* the dropdown: grid-rows 0fr -> 1fr gives a smooth slide to the content's real height; hidden = not focusable */
-.tl-cmts { display: grid; grid-template-rows: 0fr; margin-top: 0; visibility: hidden; transition: grid-template-rows 0.28s var(--ease), margin-top 0.28s var(--ease), visibility 0s linear 0.28s; }
-.tl-cmts.open { grid-template-rows: 1fr; margin-top: 10px; visibility: visible; transition-delay: 0s; }
-.tl-cmts-in { min-height: 0; overflow: hidden; }
+/* the dropdown: a floating panel on <body>, outside the card (position is set from the icon by the timeline page) */
+.tl-pop {
+  position: fixed; z-index: 80; display: flex; flex-direction: column; box-sizing: border-box;
+  padding: 10px; border: 1px solid var(--line-strong); border-radius: 16px;
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg), 0 0 0 1px rgba(0, 0, 0, 0.02);
+  transform-origin: var(--ax, 50%) 0; animation: tl-pop-in 0.22s var(--ease) both;
+}
+.tl-pop[hidden] { display: none; }
+.tl-pop.above { transform-origin: var(--ax, 50%) 100%; animation-name: tl-pop-in-up; }
+[data-theme='dark'] .tl-pop { background: #0b0b0b; box-shadow: 0 18px 40px -14px rgba(0, 0, 0, 0.85); }
+/* little arrow pointing at the icon */
+.tl-pop::before { content: ''; position: absolute; left: calc(var(--ax, 50%) - 6px); width: 11px; height: 11px; background: var(--surface); border: 1px solid var(--line-strong); transform: rotate(45deg); }
+[data-theme='dark'] .tl-pop::before { background: #0b0b0b; }
+.tl-pop.below::before { top: -7px; border-right: 0; border-bottom: 0; }
+.tl-pop.above::before { bottom: -7px; border-left: 0; border-top: 0; }
+@keyframes tl-pop-in { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes tl-pop-in-up { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
+.tl-pop-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 2px 8px; }
+.tl-pop-head strong { font-size: 12.5px; font-weight: 800; letter-spacing: 0.01em; }
+.tl-pop-head b { min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 10.5px; font-weight: 800; line-height: 18px; text-align: center; }
+.tl-pop-x { display: grid; place-items: center; width: 24px; height: 24px; margin-left: auto; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; transition: background-color 0.15s, color 0.15s; }
+.tl-pop-x:hover { background: var(--surface-2); color: var(--text); }
 
-.comments.compact { gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+/* the comment box inside the popover: list scrolls, the input stays visible */
+.tl-pop .comments.compact { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 0; border: 0; background: none; }
+.tl-pop .comments.compact .comment-list { flex: 1 1 auto; min-height: 0; max-height: none; }
+.tl-pop .comments.compact .comment-form { flex: none; }
+.tl-pop .comments.compact .comment-form input { background: var(--surface-2); }
+
+.comments.compact { gap: 8px; }
 .comments.compact .comments-empty { margin: 0; font-size: 12px; text-align: center; }
 .comments.compact .comment-list { gap: 9px; max-height: 210px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .comments.compact .comment { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; }
@@ -411,7 +435,9 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
   .tl-cmt { gap: 4px; padding: 4px 8px; font-size: 11px; }
   .tl-cmt .icon { width: 13px; height: 13px; }
   .tl-caret { width: 4px; height: 4px; }
-  .comments.compact { gap: 6px; padding: 8px; border-radius: 12px; }
+  .comments.compact { gap: 6px; }
+  .tl-pop { padding: 8px; border-radius: 14px; }
+  .tl-pop-head { padding-bottom: 6px; }
   .comments.compact .comment-list { gap: 7px; max-height: 170px; }
   .comments.compact .comment { grid-template-columns: 24px minmax(0, 1fr) auto; gap: 7px; }
   .comments.compact .ucircle.sm { width: 24px; height: 24px; font-size: 11px; }
@@ -422,4 +448,4 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
   .comments.compact .comment-form input { height: 32px; padding: 0 12px; font-size: 16px; }
   .comments.compact .comment-form .btn { height: 32px; padding: 0 12px; font-size: 12px; }
 }
-@media (prefers-reduced-motion: reduce) { .tl-cmts, .tl-caret { transition-duration: 0.001ms !important; } }
+@media (prefers-reduced-motion: reduce) { .tl-pop { animation: none; } .tl-caret { transition-duration: 0.001ms !important; } }

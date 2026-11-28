@@ -1,5 +1,6 @@
 'use client';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import Icon from '../../components/Icon';
 import TimelineSkeleton from '../../components/skeletons/TimelineSkeleton';
@@ -40,26 +41,55 @@ function Post({ album, side, index, authorFor, only, narrow }) {
   const images = list.length - videos;
   const starred = favAlbumIds.has(album.id);
 
-  /* Comment dropdown: the comment pill opens the thread right inside the card (no page change).
-     Smart open: it slides down, then scrolls itself into view if it would be cut off; it focuses the input only when
-     there are no comments yet; Esc or a tap outside closes it (unless a half-written comment is sitting in the box). */
+  /* Comment dropdown: the comment pill opens a floating panel OUTSIDE the card (rendered on <body>, so the card and the
+     timeline never move). Smart open: it drops below the icon, flips above when there is no room, stays inside the screen
+     (on a phone it also keeps clear of the bottom bar), follows the icon while you scroll, and only focuses the input when
+     there are no comments yet. Esc or a tap outside closes it, unless a half-written comment is in the box. */
   const [cOpen, setCOpen] = useState(false);
   const [cMounted, setCMounted] = useState(false); // stays mounted after the first open so a draft survives closing
   const [cKey, setCKey] = useState(0);
+  const [cPos, setCPos] = useState(null);
+  const cBtn = useRef(null);
   const cPanel = useRef(null);
   const toggleComments = () => {
     if (cOpen) { setCOpen(false); return; }
     setCMounted(true); setCOpen(true); setCKey((k) => k + 1);
   };
+  useLayoutEffect(() => {
+    if (!cOpen) return undefined;
+    let raf = 0;
+    const place = () => {
+      const btn = cBtn.current;
+      if (!btn) return;
+      const r = btn.getBoundingClientRect();
+      const vv = window.visualViewport;
+      const vw = window.innerWidth, vh = vv ? vv.height : window.innerHeight;
+      const reserveBottom = vw <= 900 ? 100 : 12; // phone: the bottom bar sits there
+      if (r.bottom < 0 || r.top > vh) { setCOpen(false); return; } // the icon scrolled out of sight
+      const w = Math.min(340, vw - 24);
+      const left = Math.min(Math.max(12, r.left), vw - w - 12);
+      const roomBelow = vh - r.bottom - reserveBottom - 8, roomAbove = r.top - 12 - 8;
+      const want = Math.min(cPanel.current?.scrollHeight || 260, 380);
+      const below = roomBelow >= want || roomBelow >= roomAbove;
+      const maxH = Math.max(150, Math.min(below ? roomBelow : roomAbove, 420));
+      setCPos({ left, width: w, maxH, below, ax: Math.min(Math.max(r.left + r.width / 2 - left, 20), w - 20),
+        ...(below ? { top: r.bottom + 8 } : { bottom: vh - r.top + 8 }) });
+    };
+    const queue = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(place); };
+    place();
+    window.addEventListener('scroll', queue, true);
+    window.addEventListener('resize', queue);
+    window.visualViewport?.addEventListener('resize', queue);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('scroll', queue, true); window.removeEventListener('resize', queue); window.visualViewport?.removeEventListener('resize', queue); };
+  }, [cOpen]);
   useEffect(() => {
     if (!cOpen) return undefined;
-    const t = setTimeout(() => cPanel.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 300);
     const draft = () => !!cPanel.current?.querySelector('input')?.value.trim();
-    const away = (e) => { if (!cardRef.current?.contains(e.target) && !draft()) setCOpen(false); };
-    const esc = (e) => { if (e.key === 'Escape' && !draft()) setCOpen(false); };
+    const away = (e) => { if (!cPanel.current?.contains(e.target) && !cBtn.current?.contains(e.target) && !draft()) setCOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape' && !draft()) { setCOpen(false); cBtn.current?.focus(); } };
     document.addEventListener('pointerdown', away);
     document.addEventListener('keydown', esc);
-    return () => { clearTimeout(t); document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
   }, [cOpen]);
 
   /* The star stays hidden until you hover the card (PC) or tap it (phone); a starred card always shows it. */
@@ -73,7 +103,6 @@ function Post({ album, side, index, authorFor, only, narrow }) {
   }, [showStar]);
   const onCardClick = (e) => {
     if (typeof window === 'undefined' || !window.matchMedia('(hover: none)').matches) return; // PC uses hover
-    if (e.target.closest('.tl-cmts')) return; // taps inside the comment dropdown are not star taps
     if (e.target.closest('a, button, [role="button"]')) { setShowStar(true); return; }
     setShowStar((s) => !s);
   };
@@ -103,18 +132,25 @@ function Post({ album, side, index, authorFor, only, narrow }) {
       </div>
 
       <footer className="tl-actions">
-        <button type="button" className={`tl-pill tl-cmt ${cOpen ? 'on' : ''}`} onClick={toggleComments} aria-expanded={cOpen} aria-controls={`tlc-${album.id}`}
+        <button ref={cBtn} type="button" className={`tl-pill tl-cmt ${cOpen ? 'on' : ''}`} onClick={toggleComments} aria-expanded={cOpen} aria-haspopup="dialog" aria-controls={`tlc-${album.id}`}
           title={comments ? plural(comments, 'comment') : 'Add a comment'} aria-label={comments ? plural(comments, 'comment') : 'Add a comment'}><Icon name="chat" size={15} />{comments}<i className="tl-caret" aria-hidden="true" /></button>
         {images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={15} />{images}</span>}
         {videos > 0 && <span className="tl-pill tl-count tl-vid" title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="video" size={16} />{videos}</span>}
         <Link href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
       </footer>
 
-      <div ref={cPanel} id={`tlc-${album.id}`} className={`tl-cmts ${cOpen ? 'open' : ''}`} role="region" aria-label={`Comments on ${album.title}`} aria-hidden={!cOpen}>
-        <div className="tl-cmts-in">
-          {cMounted && <CommentBox compact targetType="album" targetId={album.id} placeholder="Add a comment" focusKey={cOpen ? cKey : undefined} />}
-        </div>
-      </div>
+      {cMounted && typeof document !== 'undefined' && createPortal(
+        <div ref={cPanel} id={`tlc-${album.id}`} role="dialog" aria-label={`Comments on ${album.title}`} hidden={!cOpen}
+          className={`tl-pop ${cPos?.below === false ? 'above' : 'below'}`}
+          style={cPos ? { left: cPos.left, width: cPos.width, maxHeight: cPos.maxH, top: cPos.top, bottom: cPos.bottom, '--ax': `${cPos.ax}px` } : { left: 12, top: 0, visibility: 'hidden' }}>
+          <div className="tl-pop-head">
+            <strong>Comments</strong>{comments > 0 && <b>{comments}</b>}
+            <button type="button" className="tl-pop-x" onClick={() => setCOpen(false)} aria-label="Close comments"><Icon name="close" size={14} /></button>
+          </div>
+          <CommentBox compact targetType="album" targetId={album.id} placeholder="Add a comment" focusKey={cOpen ? cKey : undefined} />
+        </div>,
+        document.body
+      )}
     </article>
   );
 }
