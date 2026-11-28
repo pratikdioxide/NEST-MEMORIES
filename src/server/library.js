@@ -10,7 +10,7 @@ const int = (v, d = 0) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : 
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v);
 
 /* ---------- row -> client shapes ---------- */
-const album = (r) => ({ id: r.id, type: r.type, title: r.title, date: r.date, endDate: r.end_date, description: r.description, cover: r.cover, tint: r.tint, owner: r.owner, location: r.location || null });
+const album = (r) => ({ id: r.id, type: r.type, title: r.title, date: r.date, endDate: r.end_date, description: r.description, cover: r.cover, tint: r.tint, owner: r.owner, createdBy: r.created_by || r.owner, location: r.location || null });
 /* Slim shape: no URLs (the browser builds /api/media/<id> itself) and no empty fields. `th: 1` means a preview image exists. */
 const photo = (r) => {
   const o = { id: r.id, albumId: r.album_id, kind: r.kind, mime: r.mime, name: r.name, size: Number(r.size), w: r.w, h: r.h, duration: r.duration, takenAt: r.taken_at, caption: r.caption, owner: r.owner, location: r.location || null, locationStatus: r.location_status };
@@ -249,7 +249,7 @@ async function apply(c, me, admin, op) {
       const id = str(op.id, 80);
       const { rows } = await c.query('select owner from albums where id = $1', [id]);
       if (!rows[0] || rows[0].owner === to) break;
-      await c.query('update albums set owner = $2 where id = $1', [id, to]);
+      await c.query('update albums set created_by = coalesce(created_by, owner), owner = $2 where id = $1', [id, to]); // remember who made it
       await c.query(
         'update photos set shared_from = case when $3::boolean then owner else null end, owner = $2 where album_id = $1 and owner <> $2',
         [id, to, USERS[to].role !== 'admin']

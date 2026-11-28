@@ -1,7 +1,7 @@
 'use client';
 import { useSession } from '../core/session';
 import { useProfiles } from '../core/profiles';
-import { ownerOf } from '../core/users';
+import { ownerOf, USERS } from '../core/users';
 
 /* A round avatar for one of the two users: their uploaded photo, or the first letter of their name. `user` can be a user id or a user object. */
 const face = (u) => (u.image ? <img src={u.image} alt="" draggable={false} /> : u.initial);
@@ -19,9 +19,10 @@ export default function UserCircle({ user, size = 'md', className = '' }) {
 export function OwnerBadge({ item, className = '', compact = false, bookmark = false }) {
   const me = useSession();
   const { get } = useProfiles();
-  if (!me || me.role !== 'admin') return null;
-  const owner = ownerOf(item);
-  if (owner === me.id) return null;
+  if (!me) return null;
+  const creator = item?.createdBy; // an event made by Pratik and handed to Ashish still shows Pratik as its creator
+  const owner = me.role === 'admin' ? ownerOf(item) : (creator && creator !== me.id && USERS[creator] ? creator : null);
+  if (!owner || owner === me.id) return null;
   const u = get(owner);
   if (!u) return null;
   /* Bookmark ribbon: black tab hanging from the top edge, the name stacked letter by letter. */

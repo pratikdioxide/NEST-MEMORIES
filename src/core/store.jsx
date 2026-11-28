@@ -65,7 +65,7 @@ function reducer(state, a) {
       const toAdmin = USERS[a.userId]?.role === 'admin';
       return {
         ...state,
-        albums: state.albums.map((al) => (al.id === a.id ? { ...al, owner: a.userId } : al)),
+        albums: state.albums.map((al) => (al.id === a.id ? { ...al, createdBy: al.createdBy || al.owner, owner: a.userId } : al)),
         photos: state.photos.map((p) => (p.albumId === a.id && ownerOf(p) !== a.userId ? { ...p, sharedFrom: toAdmin ? null : ownerOf(p), owner: a.userId } : p)),
       };
     }
