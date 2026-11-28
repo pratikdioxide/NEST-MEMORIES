@@ -99,9 +99,7 @@ export default function Lightbox() {
           {tab === 'photo' || !album ? (
             <div className="lb-panel">
               <div className="lb-meta">
-                {canEdit
-                  ? <button type="button" className="chip chip-link lb-edit-date" onClick={() => setEditing(true)} title="Edit date, circles or location"><Icon name="calendar" size={14} />{fmtDate(photo.takenAt)}<Icon name="edit" size={12} /></button>
-                  : <span className="chip"><Icon name="calendar" size={14} />{fmtDate(photo.takenAt)}</span>}
+                <span className="chip"><Icon name="calendar" size={14} />{fmtDate(photo.takenAt)}</span>
                 {album && <Link href={`/albums/${album.id}`} className="chip chip-link" onClick={closeViewer}><Icon name="folder" size={14} />{album.title}</Link>}
                 {!album && <span className="chip"><Icon name="lobby" size={14} />In the lobby</span>}
                 {circles.filter((c) => photoCircles.get(photo.id)?.has(c.id)).map((c) => <span key={c.id} className="chip lb-circle"><CircleAvatar c={c} />{c.name}</span>)}
