@@ -126,29 +126,36 @@
 }
 
 /* ======================== PC: ADD MEMORIES BUTTON ========================
-   Mirrors the timeline "Add circle" button (.circ-add) exactly, including the
-   theme-aware hover inversion: dark bg / light text in light mode,
-   light bg / dark text in dark mode. */
+   Dotted-border "add" style like the timeline New-circle button (.circ-new):
+   a dashed accent outline at rest, then a SOLID theme-inverted fill on hover
+   (never a translucent / colour-mixed background).
+     Light theme -> solid dark fill + light text (no white background)
+     Dark theme  -> pure white fill + dark text
+   On the Home page the hover is forced to a pure, solid fill so it is never
+   transparent or colour-mixed. */
 @media (min-width: 901px) {
   .sb-add {
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
     width: 100%;
     padding: 11px 16px;
-    border: 0; border-radius: 999px;
-    background: var(--terra); color: var(--ink);
+    border: 1.6px dashed var(--terra); border-radius: 14px;
+    background: transparent; color: var(--terra);
     font: inherit; font-weight: 700; font-size: 14px; line-height: 1;
     text-decoration: none; cursor: pointer;
     box-shadow: none;
-    transition: background-color 0.16s var(--ease), color 0.16s var(--ease), transform 0.12s var(--ease);
+    transition: background-color 0.16s var(--ease), color 0.16s var(--ease), border-color 0.16s var(--ease), transform 0.12s var(--ease);
   }
-  .sb-add .icon, .sb-add:hover .icon { color: var(--ink); }
-  .sb-add:hover { background: color-mix(in srgb, var(--terra) 90%, #000); color: var(--ink); transform: none; }
+  /* hover (light theme): solid dark fill + light text — never a white/translucent fill */
+  .sb-add:hover { background: var(--terra); color: var(--ink); border-color: var(--terra); transform: none; }
   .sb-add:active { transform: scale(0.98); }
   .sb-add:focus-visible { outline: 2px solid var(--terra); outline-offset: 2px; }
 
-  [data-theme='dark'] .sb-add { background: var(--terra); color: var(--ink); }
-  [data-theme='dark'] .sb-add .icon, [data-theme='dark'] .sb-add:hover .icon { color: var(--ink); }
-  [data-theme='dark'] .sb-add:hover { background: #d9d9d9; color: var(--ink); }
+  /* hover (dark theme): pure white fill + dark text */
+  [data-theme='dark'] .sb-add:hover { background: #ffffff; color: #000000; border-color: #ffffff; }
+
+  /* Home page: guarantee a pure, solid hover fill (no transparency / colour-mix) */
+  body:has(.home) .sb-add:hover { background: var(--terra); color: var(--ink); border-color: var(--terra); }
+  [data-theme='dark'] body:has(.home) .sb-add:hover { background: #ffffff; color: #000000; border-color: #ffffff; }
 }
 
 /* ============================ ACCESSIBILITY ============================ */
