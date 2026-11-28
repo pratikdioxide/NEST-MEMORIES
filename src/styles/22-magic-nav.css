@@ -1,0 +1,160 @@
+/* =====================================================================
+   Magic Navigation Menu (mobile bottom pill) + unified "Add memories" button.
+   Loaded last so it overrides the flat docked bar from 09-timeline-pc-bottombar.css.
+   Strictly monochrome: accent = var(--terra), text-on-accent = var(--ink).
+   Light  -> terra #111 / ink #fff   (hover: darker bg, light text)
+   Dark   -> terra #fff / ink #000   (hover: light bg #d9d9d9, dark text)
+   ===================================================================== */
+
+/* ============================ MOBILE PILL ============================= */
+@media (max-width: 900px) {
+  /* Floating pill, restored from the flat dock in 09. Five equal slots. */
+  .pill {
+    position: fixed; z-index: 70;
+    left: 50%; bottom: max(16px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: min(460px, calc(100% - 26px));
+    height: 64px;
+    display: flex; align-items: stretch;
+    padding: 0;
+    gap: 0;
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.5), 0 2px 10px rgba(0, 0, 0, 0.18);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+    overflow: visible;
+  }
+  [data-theme='dark'] .pill {
+    background: color-mix(in srgb, #0c0c0c 92%, transparent);
+    border-color: var(--line-strong);
+    box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.8), 0 2px 12px rgba(0, 0, 0, 0.5);
+  }
+
+  /* kill any sloped/under-line indicators from earlier sheets */
+  .pill::before, .pill-item::before, .pill-item:not(.pill-add)::before,
+  .pill-item.is-active::after { display: none !important; content: none; }
+
+  .pill-item {
+    position: relative;
+    flex: 1 1 0; min-width: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px;
+    border: 0; border-radius: 0; background: none;
+    color: var(--muted);
+    font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em;
+    text-decoration: none; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: color 0.28s var(--ease), transform 0.34s cubic-bezier(0.34, 1.56, 0.4, 1);
+    transform: translateY(0);
+  }
+  .pill-item .icon {
+    width: 22px; height: 22px;
+    transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.4, 1), background-color 0.28s, color 0.28s, box-shadow 0.28s;
+  }
+  .pill-item span { transition: color 0.28s var(--ease), font-weight 0.2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+  /* ACTIVE TAB: lift the icon up into a raised circular button */
+  .pill-item.is-active { color: var(--text); transform: translateY(-13px); }
+  .pill-item.is-active span { font-weight: 800; }
+  .pill-item.is-active .icon {
+    width: 47px; height: 47px;
+    background: var(--terra); color: var(--ink);
+    border-radius: 50%;
+    padding: 0; margin: 0;
+    box-shadow: 0 10px 18px -5px rgba(0, 0, 0, 0.55);
+  }
+  [data-theme='dark'] .pill-item.is-active .icon { box-shadow: 0 10px 18px -5px rgba(0, 0, 0, 0.85); }
+
+  /* SLIDING INDICATOR: a soft accent pill that glides to the active slot */
+  .magic-active {
+    position: absolute; top: 0; bottom: 0; left: 0;
+    width: 20%;
+    background: color-mix(in srgb, var(--terra) 13%, transparent);
+    border-radius: 999px;
+    opacity: 0; pointer-events: none;
+    transform: translateX(0);
+    transition: transform 0.42s cubic-bezier(0.34, 1.56, 0.4, 1), opacity 0.28s var(--ease);
+  }
+  .pill[data-active='home'] .magic-active     { transform: translateX(0);   opacity: 1; }
+  .pill[data-active='timeline'] .magic-active { transform: translateX(100%); opacity: 1; }
+  .pill[data-active='events'] .magic-active   { transform: translateX(300%); opacity: 1; }
+  .pill[data-active='photos'] .magic-active   { transform: translateX(400%); opacity: 1; }
+  .pill[data-active='none'] .magic-active     { opacity: 0; }
+
+  /* CENTER ADD: a permanent raised circle (the FAB of the magic menu) */
+  .pill-add {
+    flex: 1 1 0;
+    position: relative;
+    background: none; border-radius: 0; padding: 0; min-height: 0;
+    justify-self: stretch;
+  }
+  .pill-add-dot {
+    position: relative;
+    width: 56px; height: 56px;
+    margin-top: -22px;            /* lift the circle above the bar */
+    border-radius: 50%;
+    background: var(--terra); color: var(--ink);
+    display: grid; place-items: center;
+    box-shadow: 0 12px 22px -6px rgba(0, 0, 0, 0.6), 0 0 0 5px color-mix(in srgb, var(--surface) 94%, transparent);
+    transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.4, 1), background-color 0.2s, box-shadow 0.2s;
+  }
+  [data-theme='dark'] .pill-add-dot {
+    box-shadow: 0 12px 22px -6px rgba(0, 0, 0, 0.9), 0 0 0 5px color-mix(in srgb, #0c0c0c 92%, transparent);
+  }
+  .pill-add:hover .pill-add-dot { transform: translateY(-3px) scale(1.05); }
+  .pill-add:active .pill-add-dot { transform: scale(0.9); }
+  .pill-add:focus-visible { outline: none; }
+  .pill-add:focus-visible .pill-add-dot { outline: 2px solid var(--text); outline-offset: 3px; }
+
+  /* keep page content clear of the floating pill (incl. the lifted circle) */
+  .page { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 380px) {
+  .pill { height: 60px; }
+  .pill-item { font-size: 9.5px; }
+  .pill-add-dot { width: 52px; height: 52px; margin-top: -20px; }
+  .pill-item.is-active .icon { width: 44px; height: 44px; }
+}
+@media (max-width: 900px) and (max-height: 480px) and (orientation: landscape) {
+  .pill { height: 52px; }
+  .pill-item span { display: none; }
+  .pill-item.is-active { transform: translateY(-6px); }
+  .pill-add-dot { width: 46px; height: 46px; margin-top: -14px; }
+}
+
+/* ======================== PC: ADD MEMORIES BUTTON ========================
+   Mirrors the timeline "Add circle" button (.circ-add) exactly, including the
+   theme-aware hover inversion: dark bg / light text in light mode,
+   light bg / dark text in dark mode. */
+@media (min-width: 901px) {
+  .sb-add {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%;
+    padding: 11px 16px;
+    border: 0; border-radius: 999px;
+    background: var(--terra); color: var(--ink);
+    font: inherit; font-weight: 700; font-size: 14px; line-height: 1;
+    text-decoration: none; cursor: pointer;
+    box-shadow: none;
+    transition: background-color 0.16s var(--ease), color 0.16s var(--ease), transform 0.12s var(--ease);
+  }
+  .sb-add .icon, .sb-add:hover .icon { color: var(--ink); }
+  .sb-add:hover { background: color-mix(in srgb, var(--terra) 90%, #000); color: var(--ink); transform: none; }
+  .sb-add:active { transform: scale(0.98); }
+  .sb-add:focus-visible { outline: 2px solid var(--terra); outline-offset: 2px; }
+
+  [data-theme='dark'] .sb-add { background: var(--terra); color: var(--ink); }
+  [data-theme='dark'] .sb-add .icon, [data-theme='dark'] .sb-add:hover .icon { color: var(--ink); }
+  [data-theme='dark'] .sb-add:hover { background: #d9d9d9; color: var(--ink); }
+}
+
+/* ============================ ACCESSIBILITY ============================ */
+@media (prefers-reduced-motion: reduce) {
+  .pill-item, .pill-item .icon, .magic-active, .pill-add-dot,
+  .pill[data-active] .magic-active {
+    transition-duration: 0.001ms !important;
+  }
+}
