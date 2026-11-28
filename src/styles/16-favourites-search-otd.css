@@ -425,6 +425,8 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
 .comments.compact .comment-head time { font-size: 10.5px; }
 .comments.compact .comment-body p { font-size: 12.5px; line-height: 1.35; }
 .comments.compact .comment .icon-btn.tiny { width: 22px; height: 22px; }
+/* delete (trash) button: turns red on hover / focus so it clearly reads as delete */
+.comment .icon-btn:hover, .comment .icon-btn:focus-visible { color: #e5484d; background: color-mix(in srgb, #e5484d 12%, transparent); }
 .comments.compact .comment-form { gap: 6px; }
 .comments.compact .comment-form input { height: 34px; padding: 0 14px; font-size: 13px; background: var(--surface); }
 .comments.compact .comment-form .btn { height: 34px; padding: 0 14px; font-size: 12.5px; }

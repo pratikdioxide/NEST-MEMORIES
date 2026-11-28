@@ -50,7 +50,7 @@ export default function CommentBox({ targetType, targetId, placeholder = 'Write 
                 <div className="comment-head"><strong>{shown}</strong><time dateTime={c.at}>{fmtDate(c.at)}</time></div>
                 <p>{c.text}</p>
               </div>
-              <button type="button" className="icon-btn tiny" onClick={() => actions.deleteComment(c.id)} aria-label="Delete comment"><Icon name="close" size={14} /></button>
+              <button type="button" className="icon-btn tiny" onClick={() => actions.deleteComment(c.id)} aria-label="Delete comment" title="Delete comment"><Icon name="trash" size={compact ? 14 : 15} /></button>
             </li>
             );
           })}
