@@ -366,7 +366,7 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
 
 /* ---------- timeline: nicer video marks ---------- */
 /* on the photos: a white play button + length, instead of a bare triangle */
-.tl-media .vid-badge { left: 7px; bottom: 7px; gap: 5px; padding: 3px 9px 3px 3px; background: rgba(0, 0, 0, 0.58); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); font-size: 11px; letter-spacing: 0.02em; }
+.tl-media .vid-badge { left: 7px; bottom: 7px; gap: 8px; padding: 4px 11px 4px 7px; background: rgba(0, 0, 0, 0.58); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); font-size: 11px; letter-spacing: 0.02em; }
 .tl-media .vid-badge svg { box-sizing: border-box; width: 19px; height: 19px; padding: 4px 3px 4px 5px; border-radius: 50%; background: #fff; color: #111; }
 .tl-media .vid-badge svg:only-child { margin-right: -6px; }
 /* in the card footer: a camera icon in a soft rose chip */
