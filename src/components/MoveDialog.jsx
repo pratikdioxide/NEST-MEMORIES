@@ -11,7 +11,7 @@ import { takenDate } from '../core/photoDate';
 /* "Add to…" dialog: file lobby photos into an existing event, a random day, or a brand-new event. */
 export default function MoveDialog({ ids, onClose, onDone }) {
   const { events, albums, photoMap, circles, actions } = useLibrary();
-  const [mode, setMode] = useState(events.length ? 'event' : 'day');
+  const [mode, setMode] = useState('day');
   const [albumId, setAlbumId] = useState(events[0]?.id || '');
   const [date, setDate] = useState(''); // empty = use the date the photos were taken
   const [circleSel, setCircleSel] = useState(() => new Set());
@@ -54,10 +54,10 @@ export default function MoveDialog({ ids, onClose, onDone }) {
   };
 
   const modes = [
-    { id: 'event', label: 'Event', icon: 'folder' },
     { id: 'day', label: 'Random day', icon: 'calendar' },
-    { id: 'new', label: 'New event', icon: 'sparkle' },
     { id: 'lobby', label: 'Lobby', icon: 'lobby' },
+    { id: 'new', label: 'New event', icon: 'sparkle' },
+    { id: 'event', label: 'Event', icon: 'folder' },
   ];
 
   return createPortal(
