@@ -1,128 +1,144 @@
 /* =====================================================================
-   Magic Navigation Menu (mobile bottom pill) + unified "Add memories" button.
+   Magic Navigation Menu (mobile bottom bar)
+   A solid rounded bar with five equal slots. The open page's icon rides up into a
+   raised circle that slides (with a small spring) to whichever slot you open, and
+   the page name fades in underneath. The circle has a ring in the page colour plus
+   two curved fillets, so it looks cut into the bar. Add memories is a dashed circle.
+   Strictly black / white, so both themes follow the site colours:
+     Light -> black circle + white icon on a white bar
+     Dark  -> white circle + black icon on a near-black bar
    Loaded last so it overrides the flat docked bar from 09-timeline-pc-bottombar.css.
-   Strictly monochrome: accent = var(--terra), text-on-accent = var(--ink).
-   Light  -> terra #111 / ink #fff   (hover: darker bg, light text)
-   Dark   -> terra #fff / ink #000   (hover: light bg #d9d9d9, dark text)
+   Slots: 1 Home, 2 Timeline, 3 Add (never "active"), 4 Events, 5 Photos.
    ===================================================================== */
 
-/* ============================ MOBILE PILL ============================= */
+/* ============================ MOBILE BAR ============================== */
 @media (max-width: 900px) {
-  /* Floating pill, restored from the flat dock in 09. Five equal slots. */
   .pill {
+    --mn-h: 64px;      /* bar height */
+    --mn-in: 48px;     /* raised circle */
+    --mn-ring: 5px;    /* ring in the page colour around the circle */
+    --mn-fil: 16px;    /* curved fillets either side of the circle */
+    --mn-pad: 16px;    /* inner left / right padding of the bar */
+    --mn-d: calc(var(--mn-in) + 2 * var(--mn-ring));
+    --mn-spring: cubic-bezier(0.34, 1.35, 0.5, 1);
+
     position: fixed; z-index: 70;
-    left: 50%; bottom: max(16px, env(safe-area-inset-bottom));
+    left: 50%; right: auto; bottom: max(14px, env(safe-area-inset-bottom));
     transform: translateX(-50%);
-    width: min(460px, calc(100% - 26px));
-    height: 64px;
-    display: flex; align-items: stretch;
-    padding: 0;
-    gap: 0;
-    background: color-mix(in srgb, var(--surface) 94%, transparent);
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.5), 0 2px 10px rgba(0, 0, 0, 0.18);
-    -webkit-backdrop-filter: blur(16px) saturate(1.4);
-    backdrop-filter: blur(16px) saturate(1.4);
+    width: min(460px, calc(100% - 24px)); height: var(--mn-h);
+    display: flex; align-items: stretch; gap: 0;
+    padding: 0 var(--mn-pad);
+    background: var(--surface);
+    border: 0; border-radius: 22px;
+    box-shadow: 0 0 0 1px var(--line), 0 16px 30px -14px rgba(0, 0, 0, 0.45);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
     overflow: visible;
   }
   [data-theme='dark'] .pill {
-    background: color-mix(in srgb, #0c0c0c 92%, transparent);
-    border-color: var(--line-strong);
-    box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.8), 0 2px 12px rgba(0, 0, 0, 0.5);
+    background: var(--surface); border: 0;
+    box-shadow: 0 0 0 1px var(--line-strong), 0 16px 30px -14px rgba(0, 0, 0, 0.85);
   }
 
-  /* kill any sloped/under-line indicators from earlier sheets */
+  /* kill the slanted tabs / top line from earlier sheets */
   .pill::before, .pill-item::before, .pill-item:not(.pill-add)::before,
   .pill-item.is-active::after { display: none !important; content: none; }
 
-  .pill-item {
-    position: relative;
-    flex: 1 1 0; min-width: 0;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 3px;
-    border: 0; border-radius: 0; background: none;
-    color: var(--muted);
-    font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em;
-    text-decoration: none; cursor: pointer;
-    -webkit-tap-highlight-color: transparent;
-    transition: color 0.28s var(--ease), transform 0.34s cubic-bezier(0.34, 1.56, 0.4, 1);
-    transform: translateY(0);
-  }
-  .pill-item .icon {
-    width: 22px; height: 22px;
-    transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.4, 1), background-color 0.28s, color 0.28s, box-shadow 0.28s;
-  }
-  .pill-item span { transition: color 0.28s var(--ease), font-weight 0.2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-
-  /* ACTIVE TAB: lift the icon up into a raised circular button */
-  .pill-item.is-active { color: var(--text); transform: translateY(-13px); }
-  .pill-item.is-active span { font-weight: 800; }
-  .pill-item.is-active .icon {
-    width: 47px; height: 47px;
-    background: var(--terra); color: var(--ink);
-    border-radius: 50%;
-    padding: 0; margin: 0;
-    box-shadow: 0 10px 18px -5px rgba(0, 0, 0, 0.55);
-  }
-  [data-theme='dark'] .pill-item.is-active .icon { box-shadow: 0 10px 18px -5px rgba(0, 0, 0, 0.85); }
-
-  /* SLIDING INDICATOR: a soft accent pill that glides to the active slot */
+  /* ---- the sliding circle (one slot wide; the circle is painted in its middle) ---- */
   .magic-active {
-    position: absolute; top: 0; bottom: 0; left: 0;
-    width: 20%;
-    background: color-mix(in srgb, var(--terra) 13%, transparent);
-    border-radius: 999px;
-    opacity: 0; pointer-events: none;
-    transform: translateX(0);
-    transition: transform 0.42s cubic-bezier(0.34, 1.56, 0.4, 1), opacity 0.28s var(--ease);
+    position: absolute; z-index: 0; pointer-events: none;
+    left: var(--mn-pad); top: calc(var(--mn-d) / -2);
+    width: calc((100% - 2 * var(--mn-pad)) / 5); height: var(--mn-d);
+    background: radial-gradient(circle at 50% 50%,
+      var(--text) 0 calc(var(--mn-in) / 2 - 0.5px),
+      var(--bg) calc(var(--mn-in) / 2 + 0.5px) calc(var(--mn-d) / 2 - 0.5px),
+      transparent calc(var(--mn-d) / 2 + 0.5px));
+    border-radius: 0;
+    opacity: 0; transform: translateX(0);
+    transition: transform 0.5s var(--mn-spring), opacity 0.25s var(--ease);
   }
-  .pill[data-active='home'] .magic-active     { transform: translateX(0);   opacity: 1; }
+  /* the two curved fillets that make the circle look cut into the bar */
+  .magic-active::before, .magic-active::after {
+    content: ''; position: absolute; top: 50%;
+    width: var(--mn-fil); height: var(--mn-fil); background: transparent;
+  }
+  .magic-active::before {
+    left: calc(50% - var(--mn-d) / 2 - var(--mn-fil) - 2px);
+    border-top-right-radius: var(--mn-fil);
+    box-shadow: 1px calc(var(--mn-fil) / -2) 0 0 var(--bg);
+  }
+  .magic-active::after {
+    left: calc(50% + var(--mn-d) / 2 + 2px);
+    border-top-left-radius: var(--mn-fil);
+    box-shadow: -1px calc(var(--mn-fil) / -2) 0 0 var(--bg);
+  }
+  .pill[data-active='home'] .magic-active     { transform: translateX(0);    opacity: 1; }
   .pill[data-active='timeline'] .magic-active { transform: translateX(100%); opacity: 1; }
   .pill[data-active='events'] .magic-active   { transform: translateX(300%); opacity: 1; }
   .pill[data-active='photos'] .magic-active   { transform: translateX(400%); opacity: 1; }
   .pill[data-active='none'] .magic-active     { opacity: 0; }
 
-  /* CENTER ADD: a permanent raised circle (the FAB of the magic menu) */
-  .pill-add {
-    flex: 1 1 0;
-    position: relative;
-    background: none; border-radius: 0; padding: 0; min-height: 0;
-    justify-self: stretch;
+  /* ---- slots ---- */
+  .pill-item {
+    position: relative; z-index: 1;
+    flex: 1 1 0; min-width: 0; min-height: 0; padding: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border: 0; border-radius: 0; background: none; transform: none;
+    color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: 0.01em;
+    text-decoration: none; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
   }
-  .pill-add-dot {
-    position: relative;
-    width: 56px; height: 56px;
-    margin-top: -22px;            /* lift the circle above the bar */
-    border-radius: 50%;
-    background: var(--terra); color: var(--ink);
-    display: grid; place-items: center;
-    box-shadow: 0 12px 22px -6px rgba(0, 0, 0, 0.6), 0 0 0 5px color-mix(in srgb, var(--surface) 94%, transparent);
-    transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.4, 1), background-color 0.2s, box-shadow 0.2s;
+  .pill .pill-item .icon {
+    width: 22px; height: 22px; color: var(--muted);
+    transition: transform 0.5s var(--mn-spring), color 0.3s var(--ease);
   }
-  [data-theme='dark'] .pill-add-dot {
-    box-shadow: 0 12px 22px -6px rgba(0, 0, 0, 0.9), 0 0 0 5px color-mix(in srgb, #0c0c0c 92%, transparent);
-  }
-  .pill-add:hover .pill-add-dot { transform: translateY(-3px) scale(1.05); }
-  .pill-add:active .pill-add-dot { transform: scale(0.9); }
-  .pill-add:focus-visible { outline: none; }
-  .pill-add:focus-visible .pill-add-dot { outline: 2px solid var(--text); outline-offset: 3px; }
+  .pill .pill-item:not(.is-active):not(.pill-add):active .icon { transform: scale(0.86); }
 
-  /* keep page content clear of the floating pill (incl. the lifted circle) */
+  /* page name: hidden until the slot is open, then fades up under the circle */
+  .pill .pill-item:not(.pill-add) span {
+    position: absolute; left: 0; right: 0; bottom: 8px; max-width: 100%;
+    text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: var(--text); font-weight: 700;
+    opacity: 0; transform: translateY(12px); pointer-events: none;
+    transition: opacity 0.25s var(--ease), transform 0.4s var(--ease);
+  }
+
+  /* OPEN PAGE: icon rides up into the circle (centre of the circle = top edge of the bar) */
+  .pill .pill-item.is-active { color: var(--text); transform: none; }
+  .pill .pill-item.is-active .icon { transform: translateY(calc(var(--mn-h) / -2)); }
+  .pill .pill-item.is-active:not(.pill-add) span { opacity: 1; transform: none; transition-delay: 0.18s; }
+  /* icon colour on the circle (beats the !important colours in 09) */
+  .pill .pill-item.is-active .icon, .pill .pill-item.is-active .icon svg { color: var(--ink) !important; }
+  .pill .pill-item.is-active .icon [stroke]:not([stroke='none']) { stroke: var(--ink) !important; }
+  .pill .pill-item.is-active .icon [fill]:not([fill='none']) { fill: var(--ink) !important; }
+
+  .pill .pill-item:focus-visible { outline: 2px solid var(--text); outline-offset: -4px; border-radius: 16px; }
+
+  /* ---- Add memories: dashed circle, fills solid while pressed ---- */
+  .pill .pill-add { background: none; }
+  .pill .pill-add .pill-add-dot {
+    width: 34px; height: 34px; margin: 0; padding: 0;
+    display: grid; place-items: center; border-radius: 50%;
+    border: 1.6px dashed var(--muted); background: transparent; color: var(--muted); box-shadow: none;
+    transition: background-color 0.2s var(--ease), color 0.2s var(--ease), border-color 0.2s var(--ease), transform 0.3s var(--mn-spring);
+  }
+  .pill .pill-add .icon { width: 18px; height: 18px; color: inherit; }
+  .pill .pill-add:active .pill-add-dot { background: var(--text); color: var(--ink); border-color: var(--text); transform: scale(0.92); }
+  .pill .pill-add:focus-visible { outline: none; }
+  .pill .pill-add:focus-visible .pill-add-dot { outline: 2px solid var(--text); outline-offset: 2px; }
+
+  /* keep page content clear of the bar and its raised circle */
   .page { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 }
 
 @media (max-width: 380px) {
-  .pill { height: 60px; }
-  .pill-item { font-size: 9.5px; }
-  .pill-add-dot { width: 52px; height: 52px; margin-top: -20px; }
-  .pill-item.is-active .icon { width: 44px; height: 44px; }
+  .pill { --mn-h: 60px; --mn-in: 44px; --mn-ring: 5px; --mn-fil: 12px; --mn-pad: 12px; }
+  .pill .pill-item:not(.pill-add) span { font-size: 9.5px; bottom: 6px; }
+  .pill .pill-add .pill-add-dot { width: 32px; height: 32px; }
 }
 @media (max-width: 900px) and (max-height: 480px) and (orientation: landscape) {
-  .pill { height: 52px; }
-  .pill-item span { display: none; }
-  .pill-item.is-active { transform: translateY(-6px); }
-  .pill-add-dot { width: 46px; height: 46px; margin-top: -14px; }
+  .pill { --mn-h: 52px; --mn-in: 38px; --mn-ring: 4px; --mn-fil: 12px; }
+  .pill .pill-item:not(.pill-add) span { display: none; }
+  .pill .pill-add .pill-add-dot { width: 30px; height: 30px; }
 }
 
 /* ======================== PC: SIDEBAR BUTTONS ============================
@@ -187,7 +203,7 @@
 
 /* ============================ ACCESSIBILITY ============================ */
 @media (prefers-reduced-motion: reduce) {
-  .pill-item, .pill-item .icon, .magic-active, .pill-add-dot,
+  .pill .pill-item .icon, .pill .pill-item:not(.pill-add) span, .magic-active, .pill .pill-add .pill-add-dot,
   .pill[data-active] .magic-active {
     transition-duration: 0.001ms !important;
   }
