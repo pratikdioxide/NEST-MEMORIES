@@ -365,10 +365,10 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
 }
 
 /* ---------- timeline: nicer video marks ---------- */
-/* on the photos: a white play button + length, instead of a bare triangle */
-.tl-media .vid-badge { left: 7px; bottom: 7px; gap: 8px; padding: 4px 11px 4px 7px; background: rgba(0, 0, 0, 0.58); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); font-size: 11px; letter-spacing: 0.02em; }
-.tl-media .vid-badge svg { box-sizing: border-box; width: 19px; height: 19px; padding: 4px 3px 4px 5px; border-radius: 50%; background: #fff; color: #111; }
-.tl-media .vid-badge svg:only-child { margin-right: -6px; }
+/* on the photos: the same compact play + length pill as the All photos page (.ap-cell) */
+.tl-media .vid-badge, .tl-media .vid-badge.sm { left: 4px; bottom: 4px; gap: 2px; padding: 2px 5px; background: rgba(0, 0, 0, 0.62); box-shadow: none; font-size: 8.5px; letter-spacing: 0; }
+.tl-media .vid-badge svg { box-sizing: content-box; width: 7px; height: 7px; padding: 0; border-radius: 0; background: none; color: #fff; }
+.tl-media .vid-badge svg:only-child { margin-right: 0; }
 /* in the card footer: a camera icon in a soft rose chip */
 .tl-pill.tl-vid { background: color-mix(in srgb, var(--rose) 14%, var(--surface-2)); }
 .tl-pill.tl-vid .icon { color: var(--rose); }
