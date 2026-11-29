@@ -428,7 +428,6 @@ function TimelineContent() {
         <header className="cpc-head">
           <div>
             <h3>Circles</h3>
-            <p>{plural(panelCircles.length + 1, 'view')}</p>
           </div>
           {!ashMode && <button type="button" className="cpc-edit" onClick={() => setManage(true)} aria-label="Edit circles" title="Edit circles"><Icon name="edit" size={15} /></button>}
         </header>

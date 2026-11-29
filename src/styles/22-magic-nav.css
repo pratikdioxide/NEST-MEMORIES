@@ -211,3 +211,20 @@
     transition-duration: 0.001ms !important;
   }
 }
+/* ======================= PC SIDEBAR: ALWAYS FITS, NEVER SCROLLS =======================
+   Four boxes (account, browse, library, add / favourites / settings). Their sizes follow the window height, so on a short
+   screen everything gets a little tighter instead of the sidebar needing a scroll bar. On a tall screen it keeps the full size. */
+@media (min-width: 901px) {
+  .sidebar {
+    top: clamp(10px, 2.2vh, 22px); bottom: clamp(10px, 2.2vh, 22px);
+    gap: clamp(6px, 1.3vh, 12px);
+    overflow: visible;
+  }
+  .sidebar .sb-card { padding: clamp(4px, 0.9vh, 8px); }
+  .sidebar .sb-top { padding: 0; }
+  .sidebar .sb-nav { gap: clamp(0px, 0.25vh, 2px); }
+  .sidebar .sb-profile { gap: clamp(0px, 0.25vh, 2px); }
+  .sidebar .sb-item { min-height: clamp(34px, 5.6vh, 48px); padding-top: clamp(4px, 1vh, 10px); padding-bottom: clamp(4px, 1vh, 10px); }
+  .sidebar .sb-top .sb-brand { padding-top: clamp(8px, 1.8vh, 14px); padding-bottom: clamp(6px, 1.4vh, 12px); }
+  .sidebar .sb-brand .logo { width: clamp(30px, 4.6vh, 38px); height: clamp(30px, 4.6vh, 38px); }
+}
