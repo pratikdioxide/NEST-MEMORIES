@@ -288,3 +288,12 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
 .lb-act.done .icon { opacity: 1; stroke-width: 2.6; }
 .btn.done, .btn.done:hover { color: #1f9d55; border-color: color-mix(in srgb, #1f9d55 45%, var(--line)); background: color-mix(in srgb, #1f9d55 14%, var(--surface)); }
 [data-theme='dark'] .lb-act.done, [data-theme='dark'] .lb-act.done .icon, [data-theme='dark'] .lb-act.done span, [data-theme='dark'] .btn.done { color: #3ddc84; }
+
+
+/* Phones: video length badge + "+N" inside the 2-per-row event cards, scaled down to match */
+@media (max-width: 640px) {
+  .ecard .collage { gap: 2px; }
+  .ecard .vid-badge { left: 3px; bottom: 3px; gap: 2px; padding: 2px 4px; font-size: 8px; letter-spacing: 0; }
+  .ecard .vid-badge svg { width: 7px; height: 7px; }
+  .ecard .collage-more { font-size: 0.95rem; }
+}
