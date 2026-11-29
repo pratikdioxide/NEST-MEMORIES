@@ -122,7 +122,7 @@ function PhotosContent() {
     return [...map.entries()].sort((a, b) => b[0] - a[0]).map(([y, months]) => ({
       year: y,
       months: [...months.entries()].sort((a, b) => b[0] - a[0]).map(([m, list]) => ({ month: m, list })),
-      count: [...months.values()].reduce((n, l) => n + l.length, 0),
+      count: [...months.values()].reduce((n, l) => n + l.filter((p) => p.kind !== 'video').length, 0), // photos only (videos are counted separately)
     }));
   }, [filtered]);
 
@@ -161,7 +161,7 @@ function PhotosContent() {
           <p className="eyebrow">The whole roll</p>
           <h1>All photos</h1>
           <div className="ap-stats" aria-label="Summary">
-            <span><b>{filtered.length}</b> photos</span>
+            <span><b>{filtered.length - videos}</b> photos</span>
             {videos > 0 && <span><b>{videos}</b> videos</span>}
             <span className="ap-stat-x"><b>{groups.length}</b> {groups.length === 1 ? 'year' : 'years'}</span>
             <span className="ap-stat-x"><b>{circles.length}</b> circles</span>
