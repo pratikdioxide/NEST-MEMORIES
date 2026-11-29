@@ -422,6 +422,16 @@ export function FacesProvider({ children }) {
     },
 
     hidePerson(pid, hidden = true) { setPerson(pid, { hidden }); },
+
+    /* many people at once ("Ignore selected"): they leave the page, and faces that look the same go into them and stay hidden.
+       Everything can be brought back with "Show hidden faces". */
+    hidePeople(pids, hidden = true) {
+      const set = new Set(pids);
+      if (!set.size) return;
+      S.current = { ...S.current, people: S.current.people.map((x) => (set.has(x.id) ? { ...x, hidden } : x)) };
+      for (const id of set) send({ type: 'updatePerson', id, patch: { hidden } });
+      bump();
+    },
   }), [setOn, circleOf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---------- what the page shows ---------- */

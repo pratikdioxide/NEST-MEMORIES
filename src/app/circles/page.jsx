@@ -9,15 +9,20 @@ import { useLibrary } from '../../core/store';
 import { useFaces } from '../../core/faces';
 import { useUI } from '../../core/ui';
 import { isPerson } from '../../core/circleColors';
+import { notify } from '../../core/toast';
 import { unlockIfIdle } from '../../core/scrollLock';
 import { fmtDate, plural } from '../../core/utils';
 
 const PAGE = 24; // bubbles shown at first in each list; "Show more" adds the next batch
 
-function Bubble({ g, photoMap, onOpen, ask }) {
+function Bubble({ g, photoMap, onOpen, ask, sel }) {
+  const picked = !!sel?.set.has(g.id);
   return (
-    <button type="button" className={`pc-bubble ${ask ? 'ask' : ''}`} onClick={() => onOpen(g.id)}>
-      <PersonAvatar className="pc-face" g={g} photoMap={photoMap} />
+    <button type="button" className={`pc-bubble ${ask ? 'ask' : ''} ${sel ? 'selecting' : ''} ${picked ? 'picked' : ''}`} aria-pressed={sel ? picked : undefined} onClick={() => (sel ? sel.toggle(g.id) : onOpen(g.id))}>
+      <span className="pc-facewrap">
+        <PersonAvatar className="pc-face" g={g} photoMap={photoMap} />
+        {sel && <span className="pc-pick" aria-hidden="true">{picked && <Icon name="check" size={14} strokeWidth={3} />}</span>}
+      </span>
       <strong>{ask ? 'Who is this?' : g.name}</strong>
       <small>{plural(g.count, 'photo')}{g.suggest.length ? ` · ${g.suggest.length} new` : ''}</small>
     </button>
@@ -25,11 +30,11 @@ function Bubble({ g, photoMap, onOpen, ask }) {
 }
 
 /* A bubble list that starts short and grows with "Show more", so a big library never makes one endless page. */
-function Bubbles({ list, ask, photoMap, onOpen }) {
+function Bubbles({ list, ask, photoMap, onOpen, sel }) {
   const [n, setN] = useState(PAGE);
   return (
     <>
-      <div className="pc-grid">{list.slice(0, n).map((g) => <Bubble key={g.id} g={g} ask={ask} photoMap={photoMap} onOpen={onOpen} />)}</div>
+      <div className="pc-grid">{list.slice(0, n).map((g) => <Bubble key={g.id} g={g} ask={ask} photoMap={photoMap} onOpen={onOpen} sel={sel} />)}</div>
       {list.length > n && <button type="button" className="btn btn-ghost btn-sm pc-more-btn" onClick={() => setN((x) => x + PAGE * 2)}>Show more ({list.length - n})</button>}
     </>
   );
@@ -80,6 +85,8 @@ export default function CirclesPage() {
   const { openViewer } = useUI();
   const [open, setOpen] = useState(null);       // { pid } or { circleId }
   const [showHidden, setShowHidden] = useState(false);
+  const [selecting, setSelecting] = useState(false);       // "Select" mode on the Who is this? lists
+  const [picked, setPicked] = useState(() => new Set());
   const { actions } = faces;
 
   // while this page is open, scanning runs at full speed (elsewhere it waits until the site is quiet)
@@ -89,6 +96,24 @@ export default function CirclesPage() {
   useEffect(() => { if (!open) unlockIfIdle(); }, [open]);
   // people whose circle has no picture yet get their best face
   useEffect(() => { if (faces.loaded && lib.ready) actions.fillIcons(); }, [faces.loaded, lib.ready, faces.named.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const askList = useMemo(() => [...faces.unnamed, ...faces.few], [faces.unnamed, faces.few]);
+  const sel = selecting ? { set: picked, toggle: (id) => setPicked((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; }) } : null;
+  const stopSelecting = () => { setSelecting(false); setPicked(new Set()); };
+  const ignoreSelected = () => {
+    const ids = askList.filter((g) => picked.has(g.id)).map((g) => g.id);
+    if (!ids.length) return;
+    actions.hidePeople(ids, true);
+    notify(`${plural(ids.length, 'person', 'people')} ignored. Bring them back any time with “Show hidden faces”.`);
+    stopSelecting();
+  };
+  useEffect(() => {
+    if (!selecting) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape' && !open) stopSelecting(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selecting, open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (selecting && !askList.length) stopSelecting(); }, [askList.length, selecting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loading = !lib.ready || !faces.loaded;
   const { photoMap, photoCircles, circles } = lib;
@@ -167,8 +192,9 @@ export default function CirclesPage() {
 
           {faces.unnamed.length > 0 && (
             <section className="pc-sec" aria-label="People to name">
-              <div className="pc-sec-h"><h2>Who is this?</h2><span>{plural(faces.unnamed.length, 'person', 'people')} found. Tap one to name them.</span></div>
-              <Bubbles list={faces.unnamed} ask photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} />
+              <div className="pc-sec-h"><h2>Who is this?</h2><span>{plural(faces.unnamed.length, 'person', 'people')} found. {selecting ? 'Tick the ones to ignore.' : 'Tap one to name them.'}</span>
+                {!selecting && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelecting(true)}><Icon name="check" size={15} strokeWidth={2.4} />Select</button>}</div>
+              <Bubbles list={faces.unnamed} ask photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} sel={sel} />
             </section>
           )}
 
@@ -193,7 +219,7 @@ export default function CirclesPage() {
           {faces.few.length > 0 && (
             <details className="pc-sec pc-more">
               <summary>Other faces <em>{faces.few.length}</em><small>Seen only once, so not grouped yet</small></summary>
-              <Bubbles list={faces.few} ask photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} />
+              <Bubbles list={faces.few} ask photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} sel={sel} />
             </details>
           )}
 
@@ -216,6 +242,15 @@ export default function CirclesPage() {
             <p className="pc-empty">{enabled ? (progress.running ? 'Looking for faces… people will appear here as they are found.' : 'No faces found yet.') : 'Press “Start scanning” to find the people in your photos.'}</p>
           )}
         </>
+      )}
+
+      {selecting && (
+        <div className="pc-selbar" role="toolbar" aria-label="Ignore several people">
+          <span className="pc-selbar-n">{picked.size} selected</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicked(picked.size === askList.length ? new Set() : new Set(askList.map((g) => g.id)))}>{picked.size === askList.length ? 'Clear' : `Select all (${askList.length})`}</button>
+          <button type="button" className="btn btn-orange btn-sm" disabled={!picked.size} onClick={ignoreSelected}><Icon name="eyeoff" size={15} />Ignore{picked.size ? ` (${picked.size})` : ''}</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={stopSelecting}>Cancel</button>
+        </div>
       )}
 
       {open && <PersonDialog key={open.pid || open.circleId} pid={open.pid} circleId={open.circleId} onClose={() => setOpen(null)} onOpen={(pid) => setOpen({ pid })} />}
