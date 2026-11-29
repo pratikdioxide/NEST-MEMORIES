@@ -116,8 +116,7 @@
     box-shadow: 0 -12px 28px -20px rgba(0, 0, 0, 0.55);
   }
   .dock { border-radius: 0; box-shadow: none; background: transparent; height: var(--dk-h); }
-  .dock-lens::before { border-radius: 16px; }
-  .page { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+    .page { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
 
   .topbar {
     position: sticky; top: 0; z-index: 65; box-sizing: border-box; height: auto; min-height: 0; max-height: none;
@@ -140,10 +139,12 @@
 
 /* ===== Same look as the PC sidebar: card background, solid black / white pill that follows the finger or pointer ===== */
 @media (max-width: 900px) {
-  .dock-lens::before { background: var(--text); inset: 0 4px; border-radius: 14px; }
+  /* selected page: a thin line on the bottom edge slides between pages (same spring glide) */
+  .dock-lens { top: 0; bottom: 0; }
+  .dock-lens::before { inset: auto 24% 0 24%; height: 3px; border-radius: 3px 3px 0 0; background: var(--text); }
   .dock-item { color: var(--muted); }
   .dock-item.is-active { color: var(--muted); }
-  .dock-item.hot, .dock-item.is-active.hot, .dock-item:hover.hot { color: var(--ink); }
+  .dock-item.hot, .dock-item.is-active.hot, .dock-item:hover.hot { color: var(--text); }
   .dock-item:hover:not(.hot) { color: var(--muted); }
   .dock-item.hot .dock-label { font-weight: 800; }
   [data-theme='dark'] .dock-row, [data-theme='dark'] .topbar {
