@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Icon from './Icon';
+import PersonMenu from './PersonMenu';
 import PhotoGrid from './PhotoGrid';
 import CircleLookDialog from './CircleLookDialog';
 import { CircleAvatar } from './CirclePicker';
@@ -92,6 +93,13 @@ export default function PersonPage({ pid, circleId }) {
             : <h1>{named ? circle.name : 'Who is this?'}</h1>}
           <p className="hint">{plural(shown.length, 'photo')}{group && named && group.suggest.length ? ` · ${group.suggest.length} to confirm` : ''}</p>
         </div>
+        {group && <PersonMenu items={[
+          { label: 'Rename', icon: 'edit', hidden: !named, disabled: circle?.builtin, onClick: () => { setDraft(circle.name); setRenaming(true); } },
+          { label: 'Change picture', icon: 'user', onClick: () => setMode(mode === 'cover' ? '' : 'cover') },
+          { label: 'Colour & image', icon: 'sparkle', hidden: !named, onClick: () => setMode('look') },
+          { label: 'Same as…', icon: 'layers', hidden: !others.length, onClick: () => setMode(mode === 'merge' ? '' : 'merge') },
+          { label: 'Hide', icon: 'eyeoff', onClick: () => { actions.hidePerson(group.id, true); router.push('/circles'); } },
+        ]} />}
       </header>
 
       {group && !named && (
@@ -113,15 +121,6 @@ export default function PersonPage({ pid, circleId }) {
         </section>
       )}
 
-      {group && (
-        <div className="pd-tools pp-tools">
-          {named && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setDraft(circle.name); setRenaming(true); }} disabled={circle.builtin}><Icon name="edit" size={15} />Rename</button>}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode(mode === 'cover' ? '' : 'cover')}><Icon name="user" size={15} />Change picture</button>
-          {named && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode('look')}><Icon name="sparkle" size={15} />Colour &amp; image</button>}
-          {others.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode(mode === 'merge' ? '' : 'merge')}><Icon name="layers" size={15} />Same as…</button>}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { actions.hidePerson(group.id, true); router.push('/circles'); }}><Icon name="eyeoff" size={15} />Hide</button>
-        </div>
-      )}
 
       {group && mode === 'cover' && named && !circle.builtin && (
         <section className="pd-panel pp-block">

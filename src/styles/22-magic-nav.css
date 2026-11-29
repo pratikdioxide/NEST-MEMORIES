@@ -253,3 +253,8 @@
   .sidebar .sb-card .sb-item:not(.hot) .sb-badge { background: var(--terra); color: #fff; }
 }
 @media (prefers-reduced-motion: reduce) { .sidebar .sb-slide { transition-duration: 0.001ms !important; } }
+
+/* dark theme: the frosted blur turned every box into its own layer and hid the sliding pill behind it, so the sidebar boxes use a plain translucent fill instead */
+@media (min-width: 901px) {
+  [data-theme='dark'] .sidebar .sb-card { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(145deg, rgba(255, 255, 255, 0.07), rgba(0, 0, 0, 0.45) 60%), rgba(10, 10, 10, 0.88); }
+}

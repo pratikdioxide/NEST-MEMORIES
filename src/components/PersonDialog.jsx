@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon';
+import PersonMenu from './PersonMenu';
 import PhotoImg from './PhotoImg';
 import CircleLookDialog from './CircleLookDialog';
 import { CircleAvatar } from './CirclePicker';
@@ -93,6 +94,13 @@ export default function PersonDialog({ pid, circleId, onClose, onOpen }) {
               <p className="hint">{plural(shown.length, 'photo')}{group && named && group.suggest.length ? ` · ${group.suggest.length} to confirm` : ''}</p>
             </div>
           </div>
+          {group && <PersonMenu items={[
+            { label: 'Rename', icon: 'edit', hidden: !named, disabled: circle?.builtin, onClick: () => { setDraft(circle.name); setRenaming(true); } },
+            { label: 'Change picture', icon: 'user', onClick: () => setMode(mode === 'cover' ? '' : 'cover') },
+            { label: 'Colour & image', icon: 'sparkle', hidden: !named, onClick: () => setMode('look') },
+            { label: 'Same as…', icon: 'layers', hidden: !others.length, onClick: () => setMode(mode === 'merge' ? '' : 'merge') },
+            { label: 'Hide', icon: 'eyeoff', onClick: () => { actions.hidePerson(group.id, true); close(); } },
+          ]} />}
           <button type="button" className="icon-btn" onClick={close} aria-label="Close"><Icon name="close" /></button>
         </div>
 
@@ -116,15 +124,6 @@ export default function PersonDialog({ pid, circleId, onClose, onOpen }) {
             </section>
           )}
 
-          {group && (
-            <div className="pd-tools">
-              {named && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setDraft(circle.name); setRenaming(true); }} disabled={circle.builtin}><Icon name="edit" size={15} />Rename</button>}
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode(mode === 'cover' ? '' : 'cover')}><Icon name="user" size={15} />Change picture</button>
-              {named && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode('look')}><Icon name="sparkle" size={15} />Colour &amp; image</button>}
-              {others.length > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMode(mode === 'merge' ? '' : 'merge')}><Icon name="layers" size={15} />Same as…</button>}
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { actions.hidePerson(group.id, true); close(); }}><Icon name="eyeoff" size={15} />Hide</button>
-            </div>
-          )}
 
           {group && mode === 'cover' && named && !circle.builtin && (
             <section className="pd-panel">
