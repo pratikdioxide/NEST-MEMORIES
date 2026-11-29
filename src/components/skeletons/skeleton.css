@@ -214,13 +214,15 @@
 .sk-circles .sk-pc-count { width: 42%; height: 10px; }
 .sk-circles .sk-pc-ico { flex: none; width: 22px; height: 22px; border-radius: 50%; margin-top: 2px; }
 .sk-circles .sk-pc-scan-text { display: grid; gap: 8px; flex: 1; min-width: 0; padding-top: 3px; }
-.sk-circles .sk-pc-scan-h { width: min(180px, 60%); height: 14px; }
+.sk-circles .sk-pc-scan-h { width: 150px; height: 13px; }
 .sk-circles .sk-pc-scan-p { width: min(380px, 90%); height: 11px; }
-.sk-circles .sk-pc-btn { width: 132px; height: 40px; }
+.sk-circles .sk-pc-btn { width: 112px; height: 34px; }
 .sk-circles.pc-page .pc-sec { margin-top: 26px; }
 @media (max-width: 640px) {
   .sk-circles .sk-pc-face { width: min(100%, 84px); }
-  .sk-circles .sk-pc-btn { width: 100%; }
+  .sk-circles .sk-pc-btn { width: 54px; height: 30px; }
+  .sk-circles .sk-pc-scan-text, .sk-circles .sk-pc-ico { display: none; }
+  .sk-circles .pc-scan.is-off { padding: 5px 6px; }
 }
 
 /* ---- Sign in ---- */
@@ -232,5 +234,5 @@
 .sk-person .sk-pp-av { flex: none; width: 84px; aspect-ratio: 1; border-radius: 50%; }
 .sk-person .sk-pp-name { width: min(220px, 55vw); height: 28px; border-radius: 10px; }
 .sk-person .sk-pp-count { width: 90px; height: 12px; margin-top: 10px; }
-.sk-person .sk-pp-tool { width: 112px; height: 32px; }
+.sk-person .sk-pp-more { flex: none; margin-left: auto; width: 40px; height: 40px; border-radius: 50%; }
 .sk-person .sk-pp-h2 { width: 80px; height: 20px; border-radius: 8px; }

@@ -13,11 +13,8 @@ export default function PersonSkeleton() {
       <header className="pp-head" aria-hidden="true">
         <span className="sk sk-pp-av" />
         <div className="pp-info"><Bar className="sk-pp-name" /><Bar className="sk-pp-count" /></div>
+        <span className="sk sk-pp-more" />
       </header>
-
-      <div className="pd-tools pp-tools" aria-hidden="true">
-        {[0, 1, 2, 3, 4].map((i) => <span key={i} className="sk sk-pill sk-pp-tool" />)}
-      </div>
 
       <div className="album-section-head" aria-hidden="true"><Bar className="sk-pp-h2" /></div>
 

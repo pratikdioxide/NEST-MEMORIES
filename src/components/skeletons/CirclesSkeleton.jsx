@@ -30,15 +30,15 @@ export default function CirclesSkeleton() {
           <p className="eyebrow">People &amp; groups</p>
           <h1>Circles</h1>
         </div>
+        {/* the compact scan pill sits in the header, right of the title, like the real page */}
+        <section className="pc-scan is-off" aria-hidden="true">
+          <div className="pc-scan-t">
+            <span className="sk sk-pc-ico" />
+            <div className="sk-pc-scan-text"><Bar className="sk-pc-scan-h" /></div>
+          </div>
+          <span className="sk sk-pill sk-pc-btn" />
+        </section>
       </header>
-
-      <section className="pc-scan" aria-hidden="true">
-        <div className="pc-scan-t">
-          <span className="sk sk-pc-ico" />
-          <div className="sk-pc-scan-text"><Bar className="sk-pc-scan-h" /><Bar className="sk-pc-scan-p" /></div>
-        </div>
-        <span className="sk sk-pill sk-pc-btn" />
-      </section>
 
       <CirclesBody />
     </div>
