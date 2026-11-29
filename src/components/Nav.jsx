@@ -126,21 +126,20 @@ export default function Nav() {
         </div>
       </aside>
 
-      {/* Mobile / tablet: top strip with the user menu, a round + left of the profile icon, bottom bar: five pages in one pill */}
-      <header className="topbar">
-        <Link href="/" className="brand" aria-label="Nest home">
-          <LogoBadge />
-          <span className="brand-name" onClick={callBirdHome}>Nest</span>
-        </Link>
-        <div className="topbar-right">
-          <button type="button" className="topbar-add" onClick={() => openUpload({})} aria-label="Add memories" title="Add memories">
-            <Icon name="plus" size={19} strokeWidth={2.6} />
-          </button>
-          <UserMenu />
-        </div>
-      </header>
-
+      {/* Mobile / tablet: one bar joined to the bottom edge: Nest + round add + profile menu on top, the five pages under them */}
       <div className="dock-row">
+        <div className="dock-top">
+          <Link href="/" className="brand" aria-label="Nest home">
+            <LogoBadge />
+            <span className="brand-name" onClick={callBirdHome}>Nest</span>
+          </Link>
+          <div className="topbar-right">
+            <button type="button" className="topbar-add" onClick={() => openUpload({})} aria-label="Add memories" title="Add memories">
+              <Icon name="plus" size={19} strokeWidth={2.6} />
+            </button>
+            <UserMenu />
+          </div>
+        </div>
         <nav className="dock" data-active={pillActive} aria-label="Main">
           <span className="dock-lens" aria-hidden="true" />
           <Link href="/" className={`dock-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}>
