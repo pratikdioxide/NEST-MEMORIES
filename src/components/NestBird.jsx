@@ -219,7 +219,7 @@ export default function NestBird() {
       let sq = 1; // barrel roll: the bird flips over its own flight axis
       if (s.spinLeft > 0) { const w = 7 * dt; s.roll += w; s.spinLeft -= w; sq = Math.cos(s.roll); if (Math.abs(sq) < 0.07) sq = sq < 0 ? -0.07 : 0.07; }
 
-      if (s.until && now > s.until) { lose(); return; }
+      if (s.until && now > s.until) { s.until = 0; goHome(5200, true); return; } // login bird: time is up, fly home and land (slowly)
       s.scale = s.takeoff ? lerp(s.from, 1, easeOut(Math.min(1, (now - s.born) / 900))) : 1;
       const bob = Math.sin(now / 350) * 3;
       bird.style.transform = `translate(${s.x - S / 2}px, ${s.y - S / 2 + bob}px) scale(${s.flip}, 1) rotate(${s.rot}deg) rotate(${NATIVE}deg) scale(1, ${sq}) rotate(${-NATIVE}deg) scale(${s.scale})`;
@@ -256,16 +256,16 @@ export default function NestBird() {
       start(r.left + r.width / 2, r.top + r.height / 2, r.width, true);
     };
 
-    const onHome = () => {
+    const goHome = (DUR, auto) => {
       if (s.mode !== 'roam' || !bird) return;
-      cancelAnimationFrame(raf);
-      s.mode = 'home';
       const W = window.innerWidth, H = window.innerHeight;
       const logo = [...document.querySelectorAll('.logo')].find((el) => el.getBoundingClientRect().width > 0);
+      if (auto && !logo) { lose(); return; } // no visible logo to land on (e.g. panel hidden): just fade out
+      cancelAnimationFrame(raf);
+      s.mode = 'home';
       const r = logo ? logo.getBoundingClientRect() : { left: 40, top: 40, width: 36, height: 36 };
       const tx = r.left + r.width / 2, ty = r.top + r.height / 2;
       const pts = planReturn(s.x, s.y, tx, ty, W, H, s.scale, r.width / S);
-      const DUR = 2600;
       const b = bird;
       b._fa?.updatePlaybackRate(1.6);
       b.animate(
@@ -284,6 +284,8 @@ export default function NestBird() {
         later(() => feather(pt.x, pt.y), t * DUR);
       }
     };
+
+    const onHome = () => goHome(2600, false);
 
     const onMove = (e) => { s.mx = e.clientX; s.my = e.clientY; s.mt = performance.now(); };
 
