@@ -1,4 +1,5 @@
 'use client';
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Icon from './Icon';
@@ -27,6 +28,40 @@ function ThemeButton() {
       <span className="sb-theme-ico sb-theme-moon" aria-hidden="true"><Icon name="moon" size={19} strokeWidth={1.9} /></span>
       <span className="sb-theme-ico sb-theme-sun" aria-hidden="true"><Icon name="sun" size={19} strokeWidth={1.9} /></span>
     </button>
+  );
+}
+
+/* One sidebar card whose highlight pill slides to the hovered link and glides back to the current page. */
+function SbList({ as: Tag = 'nav', className = '', children, ...rest }) {
+  const ref = useRef(null);
+  const path = usePathname();
+  const placed = useRef(false);
+  const place = (el) => {
+    const box = ref.current;
+    const s = box && box.querySelector('.sb-slide');
+    if (!s) return;
+    box.querySelectorAll('.sb-item').forEach((x) => x.classList.toggle('hot', x === el));
+    if (!el) { s.style.opacity = '0'; return; }
+    if (!placed.current) { s.style.transition = 'none'; }
+    s.style.opacity = '1';
+    s.style.width = `${el.offsetWidth}px`;
+    s.style.height = `${el.offsetHeight}px`;
+    s.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop}px)`;
+    if (!placed.current) { void s.offsetWidth; s.style.transition = ''; placed.current = true; }
+  };
+  const settle = () => place(ref.current && ref.current.querySelector('.sb-item.is-active:not(.sb-add)'));
+  useEffect(() => {
+    settle();
+    const t = setTimeout(settle, 120); // after fonts / layout settle
+    window.addEventListener('resize', settle);
+    return () => { clearTimeout(t); window.removeEventListener('resize', settle); };
+  }, [path]);
+  const over = (e) => { const a = e.target.closest && e.target.closest('.sb-item:not(.sb-add)'); if (a && ref.current.contains(a)) place(a); };
+  return (
+    <Tag ref={ref} className={`sb-card sb-slide-list ${className}`} onMouseOver={over} onFocus={over} onMouseLeave={settle} onBlur={settle} {...rest}>
+      <span className="sb-slide" aria-hidden="true" />
+      {children}
+    </Tag>
   );
 }
 
@@ -61,7 +96,7 @@ export default function Nav() {
           </div>
         </div>
 
-        <nav className="sb-card sb-nav" aria-label="Browse">
+        <SbList className="sb-nav" aria-label="Browse">
           <Link href="/" className={`sb-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}>
             <Icon name="home" size={21} /><span>Home</span>
           </Link>
@@ -71,9 +106,9 @@ export default function Nav() {
           <Link href="/events" className={`sb-item ${eventsActive ? 'is-active' : ''}`} aria-current={isActive('/events') ? 'page' : undefined}>
             <Icon name="sparkle" size={21} /><span>Events</span>
           </Link>
-        </nav>
+        </SbList>
 
-        <nav className="sb-card sb-nav" aria-label="Library">
+        <SbList className="sb-nav" aria-label="Library">
           <Link href="/photos" className={`sb-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}>
             <Icon name="grid" size={21} /><span>All photos</span>
           </Link>
@@ -84,9 +119,9 @@ export default function Nav() {
             <Icon name="lobby" size={21} /><span>Lobby</span>
             {lobby.length > 0 && <b className="sb-badge">{lobby.length}</b>}
           </Link>
-        </nav>
+        </SbList>
 
-        <div className="sb-card sb-profile">
+        <SbList as="div" className="sb-profile">
           <button type="button" className="sb-item sb-add" onClick={() => openUpload({})}>
             <Icon name="plus" size={21} strokeWidth={2.4} /><span>Add memories</span>
           </button>
@@ -96,7 +131,7 @@ export default function Nav() {
           <Link href="/settings" className={`sb-item ${isActive('/settings') ? 'is-active' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>
             <Icon name="settings" size={21} /><span>Settings</span>
           </Link>
-        </div>
+        </SbList>
       </aside>
 
       {/* Mobile / tablet: top strip with the user menu, a round + left of the profile icon, bottom bar: five pages in one pill */}
