@@ -19,7 +19,7 @@
   .sb-brand .brand-name { font-family: var(--font-display), Georgia, serif; font-weight: 800; font-size: 1.4rem; letter-spacing: -0.02em; line-height: 1; }
   .sb-nav { display: grid; gap: 2px; }
   .sb-item {
-    position: relative; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 14px;
+    position: relative; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 12px; width: 100%; min-height: 54px; padding: 13px 14px;
     border: 0; border-radius: 14px; background: none; color: var(--muted); font-weight: 600; font-size: 14.5px; line-height: 1.15; text-align: left; white-space: nowrap;
     text-decoration: none; cursor: pointer; transition: background-color 0.16s, color 0.16s;
   }
@@ -92,4 +92,3 @@
   display: block; flex: none; width: 36px; height: 36px; background: var(--logo-grad);
   -webkit-mask: url('/nest-icon.svg') center / contain no-repeat; mask: url('/nest-icon.svg') center / contain no-repeat;
 }
-

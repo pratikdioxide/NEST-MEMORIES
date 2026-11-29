@@ -211,3 +211,10 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
 .masonry-sm .tile:hover .pd-not, .masonry-sm .pd-not:focus-visible { opacity: 1; }
 @media (hover: none) { .masonry-sm .pd-not { opacity: 1; } }
 @media (max-width: 640px) { .pp-av, .pd-av-c.pp-av, .sk-person .sk-pp-av { width: 64px; } }
+
+/* ===== A picture as the icon: no coloured circle / ring behind or around it ===== */
+.cpc-ico.has-img, .cf-av.has-img, .cm-ava.has-img, .ild-prev.has-img, .circ-icon-prev.has-img, .apc-ico.has-img {
+  padding: 0 !important; background: none !important; box-shadow: none !important; border-color: transparent !important;
+}
+.cpc-ico.has-img img, .cf-av.has-img img, .cm-ava.has-img img, .ild-prev.has-img img, .circ-icon-prev.has-img img, .apc-ico.has-img img { border-radius: inherit; }
+.ucircle.has-image { background: none; border-color: transparent; }
