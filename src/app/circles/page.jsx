@@ -170,43 +170,43 @@ export default function CirclesPage() {
           <p className="eyebrow">People &amp; groups</p>
           <h1>Circles</h1>
         </div>
+        {/* ---- scan: the button and progress stay in view; the explanation is behind the small info icon ---- */}
+        <section className={`pc-scan ${enabled ? 'is-on' : 'is-off'}`} aria-live="polite">
+          {!enabled ? (
+            <>
+              <div className="pc-scan-t"><Icon name="sparkle" size={20} />
+                <div>
+                  <strong>Find people automatically
+                    <InfoTip label="How scanning works">
+                      Your browser looks for faces in your {faces.eligibleCount} photos and videos, groups the same person together, then asks you who they are. Pictures never leave your site; only small face fingerprints are saved. The first run downloads about 12 MB once.
+                    </InfoTip>
+                  </strong>
+                </div>
+              </div>
+              <button type="button" className="btn btn-orange" disabled={loading} onClick={actions.start}><span className="pc-long">Start scanning</span><span className="pc-short">Scan</span></button>
+            </>
+          ) : (
+            <>
+              <div className="pc-scan-t"><Icon name={progress.running ? 'refresh' : 'check'} size={20} className={progress.running ? 'pc-spin' : ''} />
+                <div>
+                  <strong>{progress.loadingModels ? 'Getting the face models ready…' : progress.running ? `Scanning… ${faces.scannedCount} of ${faces.eligibleCount} photos` : faces.scannedCount >= faces.eligibleCount ? 'All photos scanned' : `Scanned ${faces.scannedCount} of ${faces.eligibleCount} photos`}
+                    <InfoTip label="How scanning works">
+                      Your browser looks for faces in your {faces.eligibleCount} photos and videos, groups the same person together, then asks you who they are. Pictures never leave your site; only small face fingerprints are saved. The first run downloads about 12 MB once.
+                      <br /><br />
+                      {progress.running ? 'Keep this page open. You can pause any time.' : 'New photos and videos are scanned on their own, and you will be asked to confirm each match.'}
+                    </InfoTip>
+                  </strong>
+                  {progress.error && <p className="pc-err">{progress.error}</p>}
+                </div>
+              </div>
+              <div className="pc-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: `${pct}%` }} /></div>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={actions.pause}>{progress.running ? 'Pause' : 'Turn off'}</button>
+            </>
+          )}
+          {progress.error && !enabled && <p className="pc-err">{progress.error}</p>}
+        </section>
       </header>
 
-      {/* ---- scan: the button and progress stay in view; the explanation is behind the small info icon ---- */}
-      <section className="pc-scan" aria-live="polite">
-        {!enabled ? (
-          <>
-            <div className="pc-scan-t"><Icon name="sparkle" size={20} />
-              <div>
-                <strong>Find people automatically
-                  <InfoTip label="How scanning works">
-                    Your browser looks for faces in your {faces.eligibleCount} photos and videos, groups the same person together, then asks you who they are. Pictures never leave your site; only small face fingerprints are saved. The first run downloads about 12 MB once.
-                  </InfoTip>
-                </strong>
-              </div>
-            </div>
-            <button type="button" className="btn btn-orange" disabled={loading} onClick={actions.start}>Start scanning</button>
-          </>
-        ) : (
-          <>
-            <div className="pc-scan-t"><Icon name={progress.running ? 'refresh' : 'check'} size={20} className={progress.running ? 'pc-spin' : ''} />
-              <div>
-                <strong>{progress.loadingModels ? 'Getting the face models ready…' : progress.running ? `Scanning… ${faces.scannedCount} of ${faces.eligibleCount} photos` : faces.scannedCount >= faces.eligibleCount ? 'All photos scanned' : `Scanned ${faces.scannedCount} of ${faces.eligibleCount} photos`}
-                  <InfoTip label="How scanning works">
-                    Your browser looks for faces in your {faces.eligibleCount} photos and videos, groups the same person together, then asks you who they are. Pictures never leave your site; only small face fingerprints are saved. The first run downloads about 12 MB once.
-                    <br /><br />
-                    {progress.running ? 'Keep this page open. You can pause any time.' : 'New photos and videos are scanned on their own, and you will be asked to confirm each match.'}
-                  </InfoTip>
-                </strong>
-                {progress.error && <p className="pc-err">{progress.error}</p>}
-              </div>
-            </div>
-            <div className="pc-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: `${pct}%` }} /></div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={actions.pause}>{progress.running ? 'Pause' : 'Turn off'}</button>
-          </>
-        )}
-        {progress.error && !enabled && <p className="pc-err">{progress.error}</p>}
-      </section>
 
       {enabled && progress.running && !progress.loadingModels && <LivePreview now={progress.now} photoMap={photoMap} found={faces.named.length + faces.unnamed.length + faces.few.length} />}
 
@@ -288,4 +288,4 @@ export default function CirclesPage() {
 
     </div>
   );
-} 
+}
