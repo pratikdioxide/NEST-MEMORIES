@@ -86,11 +86,6 @@ function reducer(state, a) {
       }
       return { ...state, photos: state.photos.map((p) => (ids.has(p.id) && ownerOf(p) !== a.userId ? { ...p, sharedFrom: ownerOf(p), owner: a.userId } : p)) };
     }
-    case 'setPhotosLocation': {
-      const ids = new Set(a.ids);
-      const locationStatus = a.location?.latitude != null && !a.location.name ? 'queued' : 'manual';
-      return { ...state, photos: state.photos.map((p) => ids.has(p.id) ? { ...p, location: a.location, locationStatus } : p) };
-    }
     case 'setPhotosDate': {
       const ids = new Set(a.ids);
       return { ...state, photos: state.photos.map((p) => (ids.has(p.id) ? { ...p, takenAt: a.date + String(p.takenAt || '').slice(10) } : p)) };
@@ -406,7 +401,7 @@ export function StoreProvider({ children }) {
         const albumId = fixedAlbum || (dest.kind === 'day' ? dayOf.get(takenAt.slice(0, 10)) : null);
         return {
           id, albumId: albumId || null, kind: f.kind, mime: f.mime, name: f.name, size: f.size, w: f.w, h: f.h, duration: f.duration ?? null,
-          location: f.location || null, locationStatus: 'queued', tgMsgId: f.tgMsgId, thumbMsgId: f.thumbMsgId || null,
+          tgMsgId: f.tgMsgId, thumbMsgId: f.thumbMsgId || null,
           src: `/api/media/${id}`, thumb: f.thumbMsgId ? `/api/media/${id}?thumb=1` : null,
           takenAt, caption: String(f.caption || '').slice(0, 2000), owner: me(), circleIds: dest.kind === 'new' ? [] : circleIds,
         };
@@ -420,7 +415,6 @@ export function StoreProvider({ children }) {
     filePhotos,
     changePhotoDate,
     setPhotoCircles,
-    setPhotoLocations: (ids, location) => { for (let i = 0; i < ids.length; i += 500) act({ type: 'setPhotosLocation', ids: ids.slice(i, i + 500), location }); },
     setAlbumCircles,
     addAlbum: (album) => { const id = uid('e-'); act({ type: 'addAlbum', album: { id, type: 'event', endDate: null, description: '', cover: null, tint: ref.current.albums.length % 5, owner: me(), ...album } }); return id; },
     updateAlbum: (id, patch) => {

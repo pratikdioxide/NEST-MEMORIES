@@ -7,8 +7,6 @@ import Icon from '../../../components/Icon';
 import AlbumSkeleton from '../../../components/skeletons/AlbumSkeleton';
 import PhotoImg from '../../../components/PhotoImg';
 import PhotoGrid from '../../../components/PhotoGrid';
-import LocationBadge from '../../../components/LocationBadge';
-import { locationKey, locationLabel } from '../../../core/location.mjs';
 import CommentBox from '../../../components/CommentBox';
 import EventEditModal from '../../../components/EventEditModal';
 import PhotoEditDialog from '../../../components/PhotoEditDialog';
@@ -33,7 +31,6 @@ export default function AlbumPage() {
   const me = useSession();
   const { openViewer, openUpload } = useUI();
   const album = albumMap.get(id);
-  const [locationFilter, setLocationFilter] = useState('');
   const [editing, setEditing] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [sel, setSel] = useState(() => new Set());
@@ -69,9 +66,9 @@ export default function AlbumPage() {
     pop.style.top = up ? `${Math.max(pad, b.top - 8 - h)}px` : `${b.bottom + 8}px`;
     pop.style.maxHeight = `${Math.max(140, up ? above - 8 : below - 8)}px`;
     pop.style.transformOrigin = `${Math.max(0, b.left + b.width / 2 - left)}px ${up ? 'bottom' : 'top'}`;
-  }, [menu, locationFilter]);
+  }, [menu]);
   const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
-  const orderIds = useMemo(() => (byAlbum.get(id) || []).filter((p) => !locationFilter || (locationFilter === '__unknown' ? !p.location : locationKey(p.location) === locationFilter)).map((p) => p.id), [byAlbum, id, locationFilter]);
+  const orderIds = useMemo(() => (byAlbum.get(id) || []).map((p) => p.id), [byAlbum, id]);
   const range = useRangeSelect({ order: orderIds, sel, setSel, canPick: (pid) => { const ph = photoMap.get(pid); return Boolean(ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)); } }); // Shift-click selects everything between two photos
 
   if (!album) {
@@ -93,9 +90,7 @@ export default function AlbumPage() {
   const i = sorted.findIndex((a) => a.id === id);
   const newer = i > 0 ? sorted[i - 1] : null;
   const older = i < sorted.length - 1 ? sorted[i + 1] : null;
-  const locations = [...new Map(photos.filter((p) => p.location).map((p) => [locationKey(p.location), p.location])).entries()];
-  const visiblePhotos = locationFilter ? photos.filter((p) => locationFilter === '__unknown' ? !p.location : locationKey(p.location) === locationFilter) : photos;
-  const ids = visiblePhotos.map((p) => p.id);
+  const ids = photos.map((p) => p.id);
   const isEvent = album.type === 'event';
   const isNewest = sorted.length > 0 && sorted[0].id === album.id;
   return (
@@ -119,7 +114,7 @@ export default function AlbumPage() {
               </div>
               {album.description && <p className="album-desc">{album.description}</p>}
               <div className="album-actions">
-                <button type="button" className="btn btn-primary" disabled={!visiblePhotos.length} onClick={() => openViewer(ids, 0, { albumId: id })}><Icon name="play" size={14} />Open gallery</button>
+                <button type="button" className="btn btn-primary" disabled={!photos.length} onClick={() => openViewer(ids, 0, { albumId: id })}><Icon name="play" size={14} />Open gallery</button>
                 <FavStar label id={id} on={favAlbumIds.has(id)} toggle={actions.toggleFavAlbum} className="btn btn-ghost" size={17} />
                 <div className="amenu" ref={menuRef}>
                   <button type="button" className={`btn btn-ghost amenu-btn ${menu || selecting ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" onClick={() => setMenu((o) => !o)}>
@@ -131,21 +126,6 @@ export default function AlbumPage() {
                       <button type="button" role="menuitem" className="amenu-item" disabled={!photos.length} onClick={() => { setMenu(false); downloadZip(album.title, photos.map((p) => ({ id: p.id, folder: '' }))); }}><Icon name="zip" size={17} /><span>Download all as zip</span></button>
                       <button type="button" role="menuitem" className="amenu-item" onClick={() => { setMenu(false); setEditing(true); }}><Icon name="edit" size={17} /><span>Edit {isEvent ? 'event' : 'day'}</span></button>
                       <button type="button" role="menuitem" className="amenu-item" disabled={!photos.length} onClick={() => { setMenu(false); if (selecting) stop(); else setSelecting(true); }}><Icon name={selecting ? 'close' : 'check'} size={17} strokeWidth={2.3} /><span>{selecting ? 'Done selecting' : 'Select photos'}</span></button>
-                      <div role="separator" style={{ borderTop: '1px solid var(--line)', margin: '6px 0' }} />
-                      <div role="none" style={{ padding: '6px 12px', minWidth: 0 }}>
-                        <span className="lbl-t">Album location</span>
-                        <LocationBadge location={album.location} />
-                        {!album.location && <p className="hint">No album location selected.</p>}
-                        <label className="lbl">Locations in this album
-                          <select className="field" value={locationFilter} onChange={(e) => { setLocationFilter(e.target.value); setSel(new Set()); range.forget(); }}>
-                            <option value="">All locations</option>
-                            {locations.map(([key, loc]) => <option key={key} value={key}>{locationLabel(loc)}{loc.source === 'landmark' ? ' (suggested)' : ''}</option>)}
-                            <option value="__unknown">No location found</option>
-                          </select>
-                        </label>
-                        {locationFilter && <p className="hint" role="status">Showing {visiblePhotos.length} of {photos.length} items.</p>}
-                      </div>
-                      {(me?.role === 'admin' || ownerOf(album) === me?.id) && <button type="button" role="menuitem" className="amenu-item" onClick={() => { setMenu(false); setEditing(true); }}><Icon name="image" size={17} /><span>Choose album location from photos</span></button>}
                     </div>,
                     document.body,
                   )}
@@ -170,7 +150,7 @@ export default function AlbumPage() {
 
       {photos.length ? (
         <>
-          <PhotoGrid photos={visiblePhotos} onOpen={(n) => openViewer(ids, n, { albumId: id })} selecting={selecting} selected={sel} onSelect={(ph) => { setSelecting(true); setSel(new Set([ph.id])); }} onEdit={(ph) => setEditor([ph.id])} onMove={(ph) => setMover([ph.id])} onToggle={(pid, shift) => { const ph = photoMap.get(pid); if (ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)) range.pick(pid, shift); }} />
+          <PhotoGrid photos={photos} onOpen={(n) => openViewer(ids, n, { albumId: id })} selecting={selecting} selected={sel} onSelect={(ph) => { setSelecting(true); setSel(new Set([ph.id])); }} onEdit={(ph) => setEditor([ph.id])} onMove={(ph) => setMover([ph.id])} onToggle={(pid, shift) => { const ph = photoMap.get(pid); if (ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)) range.pick(pid, shift); }} />
         </>
       ) : (
         <div className="empty-inline"><NestIllustration className="empty-art sm" /><p>No photos here yet.</p><button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload({ albumId: id })}>Add photos</button></div>
@@ -185,7 +165,7 @@ export default function AlbumPage() {
         <SelBar
           count={sel.size}
           allOn={sel.size > 0}
-          onToggleAll={() => setSel(sel.size ? new Set() : new Set(visiblePhotos.filter((x) => me?.role === 'admin' || ownerOf(x) === me?.id).map((x) => x.id)))}
+          onToggleAll={() => setSel(sel.size ? new Set() : new Set(photos.filter((x) => me?.role === 'admin' || ownerOf(x) === me?.id).map((x) => x.id)))}
           onClose={stop}
           primary={<>
             <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={() => setMover([...sel])}><Icon name="folder" size={15} />Move to…</button>

@@ -56,20 +56,6 @@ alter table albums add column if not exists created_by text;
 update photos set shared_from = owner, owner = 'ashish', shared_with = '[]'::jsonb where shared_with @> '["ashish"]'::jsonb and owner <> 'ashish';
 update photos set shared_with = '[]'::jsonb where shared_with @> '["ashish"]'::jsonb;
 alter table photos add column if not exists circle_ids jsonb not null default '[]'::jsonb;
-alter table photos add column if not exists location jsonb;
-alter table albums add column if not exists location jsonb;
-alter table photos add column if not exists location_status text not null default 'queued';
-alter table photos add column if not exists location_attempts int not null default 0;
-alter table photos add column if not exists location_checked_at timestamptz;
-alter table photos add column if not exists location_error text;
-alter table photos add column if not exists location_lease text;
-alter table photos add column if not exists location_retry_at timestamptz;
-create index if not exists photos_location_queue_idx on photos (location_status, location_retry_at);
-create table if not exists location_cache (
-  key text primary key,
-  name text not null,
-  updated_at timestamptz not null default now()
-);
 create index if not exists photos_album_idx on photos (album_id);
 create index if not exists photos_owner_idx on photos (owner);
 create table if not exists comments (

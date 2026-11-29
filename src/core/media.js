@@ -1,5 +1,3 @@
-import exifr from 'exifr';
-import { locationFromTags } from './location.mjs';
 
 /* Browser side of uploads: make a small preview, then push the file to /api/media/upload (which stores it in Telegram). */
 
@@ -145,11 +143,6 @@ async function sendBlob(blob, name, mime, onPct, extra = '') {
 export async function uploadMedia(file, onPct, opts = {}) {
   const video = isVideo(file);
   const asQ = opts.as ? `&as=${encodeURIComponent(opts.as)}` : ''; // secret login-page upload: no session, goes to this person's lobby
-  // Read the ORIGINAL before canvas resizing strips EXIF/XMP/IPTC.
-  let originalLocation = null;
-  if (!video) {
-    try { originalLocation = locationFromTags(await exifr.parse(file, { tiff: true, exif: true, gps: true, xmp: true, iptc: true, translateValues: false }) || {}); } catch (_) {}
-  }
   const p = video ? await prepareVideo(file) : await prepareImage(file);
   const mainShare = p.thumb ? 0.92 : 1;
   const extra = (video ? `&video=1&w=${p.w || 0}&h=${p.h || 0}&dur=${p.duration || 0}` : '') + asQ;
@@ -161,7 +154,7 @@ export async function uploadMedia(file, onPct, opts = {}) {
   } catch (e) { thumbJob.catch(() => {}); throw e; }
   const thumbMsgId = await thumbJob;
   onPct && onPct(100);
-  return { tgMsgId: uploaded.msgId, location: uploaded.location?.latitude != null ? uploaded.location : originalLocation || uploaded.location || null, thumbMsgId, kind: video ? 'video' : 'image', mime: p.mime, name: p.name, size: p.main.size, w: p.w, h: p.h, duration: p.duration ?? null };
+  return { tgMsgId: uploaded.msgId, thumbMsgId, kind: video ? 'video' : 'image', mime: p.mime, name: p.name, size: p.main.size, w: p.w, h: p.h, duration: p.duration ?? null };
 }
 
 /* Uploads several files at once (default 3 at a time; more would only trip Telegram's rate limits). Results come back in the same order as `files`:

@@ -7,7 +7,6 @@ import EventEditModal from './EventEditModal';
 import { OwnerBadge } from './UserCircle';
 import { FavStar } from './FavButtons';
 import { useLibrary } from '../core/store';
-import { locationLabel } from '../core/location.mjs';
 import { fmtRange, monthOf, plural } from '../core/utils';
 
 export default function EventCard({ album, photos = [], count = 0 }) {
@@ -34,7 +33,6 @@ export default function EventCard({ album, photos = [], count = 0 }) {
         <span className="ecard-body">
           <span className="ecard-month">{monthOf(album.date)}</span>
           <span className="ecard-title">{album.title}</span>
-          {album.location && <span className="ecard-meta">{locationLabel(album.location)}{album.location.source === 'landmark' ? ' · suggested' : ''}</span>}
           <span className="ecard-meta">{fmtRange(album.date, album.endDate)}</span>
           <span className="ecard-counts">
             {images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={14} />{images}</span>}

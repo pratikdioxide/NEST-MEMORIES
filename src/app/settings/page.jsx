@@ -4,7 +4,6 @@ import Icon from '../../components/Icon';
 import SettingsSkeleton from '../../components/skeletons/SettingsSkeleton';
 import UserCircle from '../../components/UserCircle';
 import StorageStats from '../../components/StorageStats';
-import LocationBackfill from '../../components/LocationBackfill';
 import { useSession, signOut } from '../../core/session';
 import { isAdmin, USER_LIST } from '../../core/users';
 import { initialOf, resizeImage, useProfiles } from '../../core/profiles';
@@ -166,7 +165,6 @@ function SettingsContent() {
 
 
         <StorageStats />
-        <LocationBackfill />
       </div>
     </div>
   );

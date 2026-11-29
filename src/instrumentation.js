@@ -8,7 +8,5 @@ export async function register() {
     boot();
     const { startChannelSync } = await import('./server/channelSync');
     startChannelSync();
-    const { startLocationWorker } = await import('./server/locations');
-    startLocationWorker();
   }
 }

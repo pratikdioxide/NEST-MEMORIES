@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from './Icon';
-import LocationBadge from './LocationBadge';
 import PhotoImg from './PhotoImg';
 import CommentBox from './CommentBox';
 import PhotoEditDialog from './PhotoEditDialog';
@@ -131,7 +130,6 @@ export default function Lightbox() {
                 {!album && <span className="chip"><Icon name="lobby" size={14} />In the lobby</span>}
                 {circles.filter((c) => photoCircles.get(photo.id)?.has(c.id)).map((c) => <span key={c.id} className="chip lb-circle"><CircleAvatar c={c} />{c.name}</span>)}
               </div>
-              <LocationBadge location={photo.location} status={photo.locationStatus} empty />
               <input className="field" key={photo.id} defaultValue={photo.caption} placeholder={canEdit ? 'Add a caption' : ''} aria-label="Caption" readOnly={!canEdit}
                 onBlur={(e) => e.target.value !== photo.caption && actions.updatePhoto(photo.id, { caption: e.target.value.trim() })} />
               <div className="lb-actions" role="toolbar" aria-label="Photo actions">
@@ -149,7 +147,6 @@ export default function Lightbox() {
                 })()}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)}><Icon name="calendar" size={19} /><span>Date</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setMoving(true)}><Icon name="folder" size={19} /><span>Move</span></button>}
-                {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)} title="Edit location"><Icon name="edit" size={19} /><span>Edit</span></button>}
                 {canEdit && <button type="button" className="lb-act danger" onClick={() => { if (window.confirm('Delete this photo?')) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={19} /><span>Delete</span></button>}
               </div>
               <div className="lb-comments">

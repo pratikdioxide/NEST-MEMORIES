@@ -3,8 +3,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import Icon from './Icon';
-import LocationField from './LocationField';
-import { normalizeLocation } from '../core/location.mjs';
 import CirclePicker from './CirclePicker';
 import { ASHISH_ID, useLibrary } from '../core/store';
 import { useSession } from '../core/session';
@@ -12,7 +10,7 @@ import { USER_LIST, ownerOf } from '../core/users';
 
 /* Pop-up editor for an event (or random day when showKind). Animated in/out like the other dialogs. */
 export default function EventEditModal({ album, count = 0, showKind = false, onClose, onDeleted }) {
-  const { actions, circles, albumCircles, byAlbum } = useLibrary();
+  const { actions, circles, albumCircles } = useLibrary();
   const me = useSession();
   const owner = ownerOf(album);
   const other = USER_LIST.find((u) => u.id !== owner);
@@ -21,7 +19,6 @@ export default function EventEditModal({ album, count = 0, showKind = false, onC
   const lockedIds = useMemo(() => new Set(ownerOf(album) === 'ashish' ? [ASHISH_ID] : []), [album]); // Ashish's own events are always in his circle
   const [inCircles, setInCircles] = useState(() => new Set([...(albumCircles.get(album.id) || [])].filter((id) => !lockedIds.has(id))));
   const toggleCircle = (id) => setInCircles((cur) => { const n = new Set(cur); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const [location, setLocation] = useState(album.location || null);
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState(false);
   const closeRef = useRef(null);
@@ -43,8 +40,8 @@ export default function EventEditModal({ album, count = 0, showKind = false, onC
   const save = (e) => {
     e.preventDefault();
     if (!valid) return;
-    const patch = { title: draft.title.trim(), date: draft.date, endDate: draft.endDate || null, description: draft.description.trim(), location: normalizeLocation(location) };
-    // A location-only edit must not invoke the existing date-clamping action.
+    const patch = { title: draft.title.trim(), date: draft.date, endDate: draft.endDate || null, description: draft.description.trim() };
+    // Unchanged dates are not sent, so the date-clamping action only runs when a date was really edited.
     if (draft.date === album.date) delete patch.date;
     if ((draft.endDate || null) === (album.endDate || null)) delete patch.endDate;
     if (showKind) patch.type = draft.type;
@@ -86,7 +83,6 @@ export default function EventEditModal({ album, count = 0, showKind = false, onC
                 </div>
               )}
             </div>
-            <LocationField value={location} onChange={setLocation} photos={byAlbum.get(album.id) || []} note="Choose a location from this event / random day's media, or enter one yourself. Individual media locations stay unchanged." />
             <CirclePicker circles={circles} on={inCircles} locked={lockedIds} onToggle={toggleCircle}
               note={`Everything in this ${isEvent ? 'event' : 'day'} shows in these circles too. Everything always shows in All.`} />
             {me?.role === 'admin' && other && (

@@ -11,7 +11,7 @@ const pad = (n) => String(n).padStart(2, '0');
 export function photoSearchText(p, { albumMap, photoCircles, circleName, ownerName }) {
   const al = p.albumId ? albumMap.get(p.albumId) : null;
   const day = String(p.takenAt || '').slice(0, 10);
-  const parts = [al ? al.title : 'lobby', al ? (al.type === 'event' ? 'event' : 'random day') : '', p.caption, p.name, p.location?.name, al?.location?.name, ownerName(p)];
+  const parts = [al ? al.title : 'lobby', al ? (al.type === 'event' ? 'event' : 'random day') : '', p.caption, p.name, ownerName(p)];
   for (const id of photoCircles.get(p.id) || []) parts.push(circleName(id));
   if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
     const d = new Date(`${day}T00:00:00Z`);
@@ -38,7 +38,7 @@ export const matchesAll = (text, terms) => terms.every((t) => text.includes(t));
 export function albumSearchText(a, circleNames = []) {
   const d = new Date(`${String(a.date).slice(0, 10)}T00:00:00Z`);
   const ok = !Number.isNaN(d.getTime());
-  const parts = [a.title, a.type === 'event' ? 'event' : 'random day', a.description, a.location?.name, ...circleNames, String(a.date).slice(0, 10)];
+  const parts = [a.title, a.type === 'event' ? 'event' : 'random day', a.description, ...circleNames, String(a.date).slice(0, 10)];
   if (ok) parts.push(`${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`, `${d.getUTCDate()} ${LONG[d.getUTCMonth()]} ${d.getUTCFullYear()}`, LONG[d.getUTCMonth()], MONTHS[d.getUTCMonth()], `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`);
   return parts.filter(Boolean).join(' | ').toLowerCase();
 }

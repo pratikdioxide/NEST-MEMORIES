@@ -2,8 +2,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon';
-import LocationField from './LocationField';
-import { normalizeLocation } from '../core/location.mjs';
 import PhotoImg from './PhotoImg';
 import CirclePicker from './CirclePicker';
 import { useLibrary } from '../core/store';
@@ -24,8 +22,6 @@ export default function PhotoEditDialog({ ids, onClose, onDone }) {
   const [date, setDate] = useState(many ? '' : takenDate(photos[0]?.takenAt));
   const [time, setTime] = useState(many ? '' : takenTime(photos[0]?.takenAt));
   const [caption, setCaption] = useState(many ? '' : photos[0]?.caption || '');
-  const [location, setLocation] = useState(many ? null : photos[0]?.location || null);
-  const [locationChanged, setLocationChanged] = useState(false);
   const [closing, setClosing] = useState(false);
   const closeRef = useRef(null);
   const requestClose = () => { if (closing) return; setClosing(true); setTimeout(onClose, 200); };
@@ -63,7 +59,6 @@ export default function PhotoEditDialog({ ids, onClose, onDone }) {
     const pids = photos.map((p) => p.id);
     if (dateChanged && date) actions.changePhotoDate(pids, many ? { date } : { date, time: time || '12:00' });
     if (!many && caption.trim() !== (photos[0].caption || '')) actions.updatePhoto(photos[0].id, { caption: caption.trim() });
-    if (locationChanged) actions.setPhotoLocations(pids, normalizeLocation(location));
     const add = [], remove = [];
     for (const c of circles) {
       const was = start.init.get(c.id), is = now.get(c.id);
@@ -110,7 +105,6 @@ export default function PhotoEditDialog({ ids, onClose, onDone }) {
                     </div>
                   )}
                 </div>
-                <LocationField value={location} onChange={(v) => { setLocation(v); setLocationChanged(true); }} photos={photos} note={many ? 'Leave untouched to keep individual locations. Changing this sets the chosen location on every selected item.' : 'Read from metadata when available. You can correct it or use the matching Google Photos sidecar JSON. Dates are not read from the sidecar.'} />
                 <CirclePicker circles={circles} on={new Set([...now].filter(([, v]) => v === 'on').map(([k]) => k))} mixed={new Set([...now].filter(([, v]) => v === 'mixed').map(([k]) => k))} locked={start.locked} onToggle={toggle}
                   note={many ? 'A dashed circle means only some of them are in it. Everything always shows in All.' : undefined} />
               </>
