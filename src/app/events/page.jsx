@@ -94,7 +94,7 @@ function EventsContent() {
     const set = [...new Set(withCovers.map((e) => yearOf(e.album.date)))].sort((a, b) => b - a);
     return set.map((y) => ({
       year: y,
-      items: withCovers.filter((e) => yearOf(e.album.date) === y).sort((a, b) => a.album.date.localeCompare(b.album.date)),
+      items: withCovers.filter((e) => yearOf(e.album.date) === y).sort((a, b) => b.album.date.localeCompare(a.album.date)),
     }));
   }, [withCovers]);
 
