@@ -123,7 +123,7 @@ export default function UploadDialog() {
   const overall = busy && files.length ? Math.min(100, Math.round(files.reduce((a, _, i) => a + (fst[i] === 'done' || fst[i] === 'fail' ? 100 : fpct[i] || 0), 0) / files.length)) : 0;
 
   const options = [
-    { id: 'day', label: 'Random upload', icon: 'calendar' },
+    { id: 'day', label: 'Random', icon: 'calendar' },
     { id: 'lobby', label: 'Lobby', icon: 'lobby' },
     { id: 'new', label: 'New event', icon: 'sparkle' },
     { id: 'event', label: 'Existing event', icon: 'folder' },
