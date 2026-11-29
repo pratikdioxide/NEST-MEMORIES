@@ -111,10 +111,12 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
 .pc-info-btn { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; transition: color 0.15s, background 0.15s; }
 .pc-info-btn:hover, .pc-info-btn.on { color: var(--text); background: var(--surface-2); }
 .pc-info-pop {
-  position: absolute; z-index: 30; top: calc(100% + 6px); left: -8px; width: min(320px, 78vw);
-  padding: 12px 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 14px;
-  box-shadow: var(--shadow-lg); font-family: var(--font-body), sans-serif; font-size: 13px; font-weight: 500; line-height: 1.5; letter-spacing: 0; text-align: left;
+  position: fixed; z-index: 120; pointer-events: none;
+  padding: 11px 13px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 14px;
+  box-shadow: var(--shadow-lg); font-family: var(--font-body), sans-serif; font-size: 12.5px; font-weight: 500; line-height: 1.5; letter-spacing: 0; text-align: left; text-transform: none;
 }
+.pc-info-pop::before { content: ''; position: absolute; left: calc(var(--ar, 20px) - 6px); top: -6px; width: 10px; height: 10px; background: var(--surface); border-left: 1px solid var(--line-strong); border-top: 1px solid var(--line-strong); transform: rotate(45deg); border-radius: 2px 0 0 0; }
+.pc-info-pop.up::before { top: auto; bottom: -6px; transform: rotate(225deg); }
 
 /* ---------- live scan preview ---------- */
 .pc-live { display: grid; justify-items: center; gap: 8px; margin: 10px 0 4px; padding: 16px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); text-align: center; }
@@ -169,7 +171,6 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
 @media (max-width: 700px) {
   .rv-grid { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; max-height: 300px; }
   .rv-foot .btn { flex: 1 1 auto; justify-content: center; }
-  .pc-info-pop { left: 0; }
 }
 
 /* ---------- select several people and ignore them at once ---------- */

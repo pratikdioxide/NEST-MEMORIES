@@ -99,13 +99,16 @@ export default function Nav() {
         </div>
       </aside>
 
-      {/* Mobile / tablet: top strip with the user menu, bottom bar: five pages in a pill, plus a round + beside it */}
+      {/* Mobile / tablet: top strip with the user menu, a round + left of the profile icon, bottom bar: five pages in one pill */}
       <header className="topbar">
         <Link href="/" className="brand" aria-label="Nest home">
           <LogoBadge />
           <span className="brand-name" onClick={callBirdHome}>Nest</span>
         </Link>
         <div className="topbar-right">
+          <button type="button" className="topbar-add" onClick={() => openUpload({})} aria-label="Add memories" title="Add memories">
+            <Icon name="plus" size={19} strokeWidth={2.6} />
+          </button>
           <UserMenu />
         </div>
       </header>
@@ -129,9 +132,6 @@ export default function Nav() {
             <span className="dock-ico"><Icon name="circles" size={22} /></span><span className="dock-label">Circles</span>
           </Link>
         </nav>
-        <button type="button" className="dock-fab" onClick={() => openUpload({})} aria-label="Add memories" title="Add memories">
-          <Icon name="plus" size={24} strokeWidth={2.4} />
-        </button>
       </div>
     </>
   );

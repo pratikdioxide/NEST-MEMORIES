@@ -217,7 +217,8 @@
 @media (min-width: 901px) {
   .sidebar {
     top: clamp(10px, 2.2vh, 22px); bottom: clamp(10px, 2.2vh, 22px);
-    gap: clamp(6px, 1.3vh, 12px);
+    justify-content: flex-start; /* boxes sit together instead of being spread over the whole height */
+    gap: clamp(5px, 0.9vh, 8px);
     overflow: visible;
   }
   .sidebar .sb-card { padding: clamp(4px, 0.9vh, 8px); }

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
 import PersonDialog from '../../components/PersonDialog';
 import { PersonAvatar } from '../../components/FaceCrop';
@@ -40,12 +40,38 @@ function Bubbles({ list, ask, photoMap, onOpen, sel }) {
   );
 }
 
-/* Small "i" button: opens a little note on hover (PC) or tap (phone). Stays open when clicked, closes on a second tap or outside. */
+/* Small "i" button: opens a little note on hover (PC) or tap (phone).
+   Smart placement: it always stays inside the screen (shifted sideways when near an edge) and opens above the icon when there is no room below.
+   Stays open when clicked; closes on a second tap, outside tap, Esc or scroll. */
 function InfoTip({ label = 'More info', children }) {
   const [hover, setHover] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [pos, setPos] = useState(null);
   const ref = useRef(null);
+  const btn = useRef(null);
+  const pop = useRef(null);
   const open = hover || pinned;
+
+  useLayoutEffect(() => {
+    if (!open || !btn.current) { setPos(null); return; }
+    const r = btn.current.getBoundingClientRect();
+    const vw = window.innerWidth; const vh = window.innerHeight;
+    const m = 12;
+    const w = Math.min(300, vw - m * 2);
+    const left = Math.max(m, Math.min(r.left + r.width / 2 - w / 2, vw - w - m));
+    const h = pop.current ? pop.current.offsetHeight : 150;
+    const below = vh - r.bottom - 8 - m;
+    const up = below < h && r.top - 8 - m > below;   // not enough room under the icon: open above it
+    setPos({ left, width: w, ...(up ? { bottom: vh - r.top + 8 } : { top: r.bottom + 8 }), arrow: Math.max(14, Math.min(w - 14, r.left + r.width / 2 - left)), up });
+  }, [open, children]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = () => { setPinned(false); setHover(false); };
+    window.addEventListener('scroll', close, { capture: true, passive: true });
+    window.addEventListener('resize', close);
+    return () => { window.removeEventListener('scroll', close, { capture: true }); window.removeEventListener('resize', close); };
+  }, [open]);
   useEffect(() => {
     if (!pinned) return undefined;
     const onDown = (e) => { if (!ref.current?.contains(e.target)) setPinned(false); };
@@ -54,10 +80,15 @@ function InfoTip({ label = 'More info', children }) {
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
   }, [pinned]);
+
   return (
     <span className="pc-info" ref={ref} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
-      <button type="button" className={`pc-info-btn ${open ? 'on' : ''}`} aria-label={label} aria-expanded={open} onClick={() => setPinned((v) => !v)}><Icon name="info" size={17} /></button>
-      {open && <span className="pc-info-pop" role="note">{children}</span>}
+      <button ref={btn} type="button" className={`pc-info-btn ${open ? 'on' : ''}`} aria-label={label} aria-expanded={open} onClick={() => setPinned((v) => !v)}><Icon name="info" size={17} /></button>
+      {open && (
+        <span ref={pop} className={`pc-info-pop ${pos?.up ? 'up' : ''}`} role="note" style={pos ? { left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, '--ar': `${pos.arrow}px` } : { visibility: 'hidden' }}>
+          {children}
+        </span>
+      )}
     </span>
   );
 }
@@ -135,7 +166,6 @@ export default function CirclesPage() {
         <div>
           <p className="eyebrow">People &amp; groups</p>
           <h1>Circles</h1>
-          <p>Faces are grouped for you. Name a person once and their circle fills itself, after you confirm.</p>
         </div>
       </header>
 
@@ -256,4 +286,4 @@ export default function CirclesPage() {
       {open && <PersonDialog key={open.pid || open.circleId} pid={open.pid} circleId={open.circleId} onClose={() => setOpen(null)} onOpen={(pid) => setOpen({ pid })} />}
     </div>
   );
-}
+} 
