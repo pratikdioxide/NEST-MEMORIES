@@ -24,6 +24,7 @@ export default function Lightbox() {
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [sheet, setSheet] = useState(false); // mobile: tabs + actions live in a bottom sheet opened from the 3 dots
   const requestClose = () => { if (closing) return; setClosing(true); setTimeout(closeViewer, 200); };
   const railRef = useRef(null);
 
@@ -44,7 +45,7 @@ export default function Lightbox() {
     const onKey = (e) => {
       if (editing || moving) return; // the edit / move windows handles its own keys
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') { if (e.key === 'Escape') e.target.blur(); return; }
-      if (e.key === 'Escape') requestClose();
+      if (e.key === 'Escape') { if (sheet) setSheet(false); else requestClose(); }
       if (e.key === 'ArrowRight') go(1);
       if (e.key === 'ArrowLeft') go(-1);
       if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey && photo) actions.toggleFavPhoto(photo.id); // F = heart
@@ -64,7 +65,7 @@ export default function Lightbox() {
   return (
     <div className={`lb ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-label="Photo viewer">
       <div className="lb-scrim" onClick={requestClose} />
-      <div className="lb-card">
+      <div className={`lb-card${sheet ? ' sheet-open' : ''}`}>
         <div className="lb-main">
           <div className="lb-bar">
             <div className="lb-title">
@@ -72,6 +73,7 @@ export default function Lightbox() {
               <span>{index + 1} of {photos.length}</span>
             </div>
             <div className="lb-bar-r">
+              <button type="button" className="icon-btn lb-more" onClick={() => setSheet((v) => !v)} aria-label="Photo details and actions" aria-expanded={sheet}><Icon name="more" size={20} /></button>
               <FavHeart id={photo.id} on={favPhotoIds.has(photo.id)} toggle={actions.toggleFavPhoto} className="lb-heart" size={20} />
               <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close viewer"><Icon name="close" /></button>
             </div>
@@ -90,7 +92,9 @@ export default function Lightbox() {
           </div>
         </div>
 
+        <div className="lb-sheet-scrim" onClick={() => setSheet(false)} />
         <aside className="lb-side">
+          <button type="button" className="lb-sheet-handle" onClick={() => setSheet(false)} aria-label="Close details" />
           <div className="tabs" role="tablist">
             <button role="tab" aria-selected={tab === 'photo'} className={tab === 'photo' ? 'on' : ''} onClick={() => setTab('photo')}>Photo{pc > 0 && <i>{pc}</i>}</button>
             {album && <button role="tab" aria-selected={tab === 'album'} className={tab === 'album' ? 'on' : ''} onClick={() => setTab('album')}>{album.type === 'event' ? 'Event' : 'Group'}{ac > 0 && <i>{ac}</i>}</button>}
@@ -142,4 +146,4 @@ export default function Lightbox() {
       {moving && <MoveDialog ids={[photo.id]} onClose={() => setMoving(false)} />}
     </div>
   );
-}
+                                                                                                                     }
