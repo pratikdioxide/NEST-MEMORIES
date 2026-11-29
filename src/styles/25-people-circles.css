@@ -242,7 +242,9 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
   .pc-page .ap-hero .pc-scan.is-off .pc-scan-t strong { font-size: 0; }
   .pc-page .ap-hero .pc-scan.is-off .pc-scan-t strong > * { font-size: 12px; }
   /* running: drops under the title, full width */
-  .pc-page .ap-hero { flex-wrap: wrap; }
+  .pc-page .ap-hero:has(.pc-scan.is-on) { flex-wrap: wrap; }
+  .pc-page .ap-hero .pc-scan.is-off .pc-scan-t > svg { display: none; }
+  .pc-page .ap-hero .pc-scan.is-off { align-self: flex-end; flex-shrink: 0; }
   .pc-page .ap-hero .pc-scan.is-on { flex: 1 1 100%; margin: 0; border-radius: 16px; flex-wrap: wrap; }
   .pc-page .ap-hero .pc-scan.is-on .pc-scan-t { flex: 1 1 100%; }
   .pc-page .ap-hero .pc-scan.is-on .pc-bar { flex: 1 1 100px; }
