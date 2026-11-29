@@ -232,13 +232,12 @@
 }
 /* ===== Sidebar: floating cards, with a sliding highlight pill (follows hover, rests on the current page) ===== */
 @media (min-width: 901px) {
-  .sidebar .sb-slide-list { position: relative; }
   .sidebar .sb-slide {
     position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 0; pointer-events: none; opacity: 0;
     border-radius: 14px; background: var(--text);
     transition: transform 0.3s cubic-bezier(0.3, 1.25, 0.5, 1), width 0.3s var(--ease), height 0.3s var(--ease), opacity 0.2s var(--ease);
   }
-  .sidebar .sb-slide-list .sb-item:not(.sb-add) { position: relative; z-index: 1; }
+  .sidebar .sb-card .sb-item:not(.sb-add) { position: relative; z-index: 1; }
   /* items are plain text; the pill behind the hovered / current one does the highlighting */
   .sidebar .sb-card .sb-item:not(.sb-add):hover,
   .sidebar .sb-card .sb-item.is-active:not(.sb-add),

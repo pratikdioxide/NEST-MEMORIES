@@ -31,40 +31,6 @@ function ThemeButton() {
   );
 }
 
-/* One sidebar card whose highlight pill slides to the hovered link and glides back to the current page. */
-function SbList({ as: Tag = 'nav', className = '', children, ...rest }) {
-  const ref = useRef(null);
-  const path = usePathname();
-  const placed = useRef(false);
-  const place = (el) => {
-    const box = ref.current;
-    const s = box && box.querySelector('.sb-slide');
-    if (!s) return;
-    box.querySelectorAll('.sb-item').forEach((x) => x.classList.toggle('hot', x === el));
-    if (!el) { s.style.opacity = '0'; return; }
-    if (!placed.current) { s.style.transition = 'none'; }
-    s.style.opacity = '1';
-    s.style.width = `${el.offsetWidth}px`;
-    s.style.height = `${el.offsetHeight}px`;
-    s.style.transform = `translate(${el.offsetLeft}px, ${el.offsetTop}px)`;
-    if (!placed.current) { void s.offsetWidth; s.style.transition = ''; placed.current = true; }
-  };
-  const settle = () => place(ref.current && ref.current.querySelector('.sb-item.is-active:not(.sb-add)'));
-  useEffect(() => {
-    settle();
-    const t = setTimeout(settle, 120); // after fonts / layout settle
-    window.addEventListener('resize', settle);
-    return () => { clearTimeout(t); window.removeEventListener('resize', settle); };
-  }, [path]);
-  const over = (e) => { const a = e.target.closest && e.target.closest('.sb-item:not(.sb-add)'); if (a && ref.current.contains(a)) place(a); };
-  return (
-    <Tag ref={ref} className={`sb-card sb-slide-list ${className}`} onMouseOver={over} onFocus={over} onMouseLeave={settle} onBlur={settle} {...rest}>
-      <span className="sb-slide" aria-hidden="true" />
-      {children}
-    </Tag>
-  );
-}
-
 export default function Nav() {
   const path = usePathname();
   const { openUpload } = useUI();
@@ -76,11 +42,37 @@ export default function Nav() {
   // Magic pill: which slot the sliding highlight sits on (favourites / lobby / settings have no pill slot).
   const pillActive = isActive('/') ? 'home' : isActive('/timeline') ? 'timeline' : eventsActive ? 'events' : isActive('/photos') ? 'photos' : isActive('/circles') ? 'circles' : 'none';
 
+  /* One highlight pill for the whole sidebar: it slides to the hovered link (even in another box) and glides back to the current page. */
+  const side = useRef(null);
+  const placed = useRef(false);
+  const place = (el) => {
+    const box = side.current;
+    const sl = box && box.querySelector('.sb-slide');
+    if (!sl) return;
+    box.querySelectorAll('.sb-item').forEach((x) => x.classList.toggle('hot', x === el));
+    if (!el) { sl.style.opacity = '0'; return; }
+    const b = box.getBoundingClientRect(); const r = el.getBoundingClientRect();
+    if (!placed.current) sl.style.transition = 'none';
+    sl.style.opacity = '1';
+    sl.style.width = `${r.width}px`; sl.style.height = `${r.height}px`;
+    sl.style.transform = `translate(${r.left - b.left}px, ${r.top - b.top}px)`;
+    if (!placed.current) { void sl.offsetWidth; sl.style.transition = ''; placed.current = true; }
+  };
+  const settle = () => place(side.current && side.current.querySelector('.sb-item.is-active:not(.sb-add)'));
+  useEffect(() => {
+    settle();
+    const t = setTimeout(settle, 150);
+    window.addEventListener('resize', settle);
+    return () => { clearTimeout(t); window.removeEventListener('resize', settle); };
+  }, [path]);
+  const over = (e) => { const a = e.target.closest && e.target.closest('.sb-item:not(.sb-add)'); if (a && side.current.contains(a)) place(a); };
+
   return (
     <>
       <NestBird />
       {/* Desktop: slim left rail, four evenly spaced boxes */}
-      <aside className="sidebar" aria-label="Sidebar">
+      <aside className="sidebar" aria-label="Sidebar" ref={side} onMouseOver={over} onFocus={over} onMouseLeave={settle} onBlur={settle}>
+        <span className="sb-slide" aria-hidden="true" />
         <div className="sb-card sb-top">
           <Link href="/" className="sb-brand" aria-label="Nest home">
             <LogoBadge />
@@ -96,7 +88,7 @@ export default function Nav() {
           </div>
         </div>
 
-        <SbList className="sb-nav" aria-label="Browse">
+        <nav className="sb-card sb-nav" aria-label="Browse">
           <Link href="/" className={`sb-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}>
             <Icon name="home" size={21} /><span>Home</span>
           </Link>
@@ -106,9 +98,9 @@ export default function Nav() {
           <Link href="/events" className={`sb-item ${eventsActive ? 'is-active' : ''}`} aria-current={isActive('/events') ? 'page' : undefined}>
             <Icon name="sparkle" size={21} /><span>Events</span>
           </Link>
-        </SbList>
+        </nav>
 
-        <SbList className="sb-nav" aria-label="Library">
+        <nav className="sb-card sb-nav" aria-label="Library">
           <Link href="/photos" className={`sb-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}>
             <Icon name="grid" size={21} /><span>All photos</span>
           </Link>
@@ -119,9 +111,9 @@ export default function Nav() {
             <Icon name="lobby" size={21} /><span>Lobby</span>
             {lobby.length > 0 && <b className="sb-badge">{lobby.length}</b>}
           </Link>
-        </SbList>
+        </nav>
 
-        <SbList as="div" className="sb-profile">
+        <div className="sb-card sb-profile">
           <button type="button" className="sb-item sb-add" onClick={() => openUpload({})}>
             <Icon name="plus" size={21} strokeWidth={2.4} /><span>Add memories</span>
           </button>
@@ -131,7 +123,7 @@ export default function Nav() {
           <Link href="/settings" className={`sb-item ${isActive('/settings') ? 'is-active' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>
             <Icon name="settings" size={21} /><span>Settings</span>
           </Link>
-        </SbList>
+        </div>
       </aside>
 
       {/* Mobile / tablet: top strip with the user menu, a round + left of the profile icon, bottom bar: five pages in one pill */}
