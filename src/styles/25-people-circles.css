@@ -314,3 +314,16 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
 .ecard-media { flex: none; }
 .ecard-body { flex: 1 1 auto; display: flex; flex-direction: column; }
 .ecard-counts { margin-top: auto; padding-top: 4px; }
+
+
+/* Phones: no date chip on the photos and no small month label (the full date is already under the title) */
+@media (max-width: 640px) {
+  .ecard-date, .ecard-month { display: none; }
+  .ecard-body { padding-top: 8px; }
+}
+
+
+/* Phones: the favourite star sits inside the photo, top-left (where the date chip used to be) */
+@media (max-width: 640px) {
+  .fav-star.on-ecard { top: 12px; left: 12px; width: 26px; height: 26px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
+}
