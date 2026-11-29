@@ -327,3 +327,11 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
 @media (max-width: 640px) {
   .fav-star.on-ecard { top: 12px; left: 12px; width: 26px; height: 26px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
 }
+
+
+/* PC / tablet: same as phones: no date chip on the photos, no month label, star inside the photo at the top-left */
+@media (min-width: 641px) {
+  .ecard-date, .ecard-month { display: none; }
+  .ecard-body { padding-top: 12px; }
+  .fav-star.on-ecard { top: 16px; left: 16px; width: 30px; height: 30px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
+}
