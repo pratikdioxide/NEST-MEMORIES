@@ -205,3 +205,24 @@
 .ucircle.sk-user { background: var(--surface-3); color: transparent; border-color: transparent; }
 .sk-uname { display: block; width: 84px; max-width: 100%; height: 13px; }
 .umenu-head .sk-uname { width: 92px; height: 14px; margin-bottom: 5px; }
+/* ---- Circles ---- */
+.sk-circles .sk-pc-h2 { width: 110px; height: 22px; border-radius: 8px; }
+.sk-circles .sk-pc-sub { width: min(240px, 50vw); height: 12px; }
+.sk-circles .sk-pc-bubble { cursor: default; pointer-events: none; }
+.sk-circles .sk-pc-face { width: min(100%, 104px); aspect-ratio: 1; border-radius: 50%; }
+.sk-circles .sk-pc-name { width: 64%; height: 12px; margin-top: 4px; }
+.sk-circles .sk-pc-count { width: 42%; height: 10px; }
+.sk-circles .sk-pc-ico { flex: none; width: 22px; height: 22px; border-radius: 50%; margin-top: 2px; }
+.sk-circles .sk-pc-scan-text { display: grid; gap: 8px; flex: 1; min-width: 0; padding-top: 3px; }
+.sk-circles .sk-pc-scan-h { width: min(180px, 60%); height: 14px; }
+.sk-circles .sk-pc-scan-p { width: min(380px, 90%); height: 11px; }
+.sk-circles .sk-pc-btn { width: 132px; height: 40px; }
+.sk-circles.pc-page .pc-sec { margin-top: 26px; }
+@media (max-width: 640px) {
+  .sk-circles .sk-pc-face { width: min(100%, 84px); }
+  .sk-circles .sk-pc-btn { width: 100%; }
+}
+
+/* ---- Sign in ---- */
+.sk-login .sk-lg-word { display: flex; gap: clamp(0.5rem, 2.2vw, 1.4rem); align-items: center; justify-content: center; }
+.sk-login .sk-lg-letter { width: calc(var(--wf, 8rem) * 0.62); height: calc(var(--wf, 8rem) * 0.8); border-radius: calc(var(--wf, 8rem) * 0.12); }

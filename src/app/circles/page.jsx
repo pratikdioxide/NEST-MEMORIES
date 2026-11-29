@@ -4,6 +4,7 @@ import Icon from '../../components/Icon';
 import PersonDialog from '../../components/PersonDialog';
 import { PersonAvatar } from '../../components/FaceCrop';
 import ReviewBox from '../../components/ReviewBox';
+import { CirclesBody } from '../../components/skeletons/CirclesSkeleton';
 import { CircleAvatar } from '../../components/CirclePicker';
 import { useLibrary } from '../../core/store';
 import { useFaces } from '../../core/faces';
@@ -208,7 +209,7 @@ export default function CirclesPage() {
       {enabled && progress.running && !progress.loadingModels && <LivePreview now={progress.now} photoMap={photoMap} found={faces.named.length + faces.unnamed.length + faces.few.length} />}
 
       {loading ? (
-        <div className="pc-grid" role="status" aria-busy="true" aria-label="Loading">{Array.from({ length: 8 }, (_, i) => <span key={i} className="pc-bubble sk" />)}</div>
+        <CirclesBody />
       ) : (
         <>
           {faces.reviews.length > 0 && (
@@ -286,4 +287,4 @@ export default function CirclesPage() {
       {open && <PersonDialog key={open.pid || open.circleId} pid={open.pid} circleId={open.circleId} onClose={() => setOpen(null)} onOpen={(pid) => setOpen({ pid })} />}
     </div>
   );
-} 
+}
