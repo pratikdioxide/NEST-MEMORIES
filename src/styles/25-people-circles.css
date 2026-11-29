@@ -91,7 +91,7 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
 .pd-open { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; }
 .pd-not { position: absolute; top: 5px; right: 5px; display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; opacity: 0; transition: opacity 0.15s; }
 .pd-tile:hover .pd-not, .pd-not:focus-visible { opacity: 1; }
-@media (hover: none) { .pd-not { opacity: 1; } }
+@media (hover: none) { .pd-not { opacity: 0; } .pd-tile.is-held .pd-not { opacity: 1; } }
 
 @media (max-width: 700px) {
   .pc-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 8px; }
@@ -209,7 +209,7 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
 .masonry-sm .tile { margin-bottom: 8px; border-radius: 8px; }
 .masonry-sm .pd-not { position: absolute; z-index: 3; top: 5px; left: 5px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; opacity: 0; transition: opacity 0.15s; }
 .masonry-sm .tile:hover .pd-not, .masonry-sm .pd-not:focus-visible { opacity: 1; }
-@media (hover: none) { .masonry-sm .pd-not { opacity: 1; } }
+@media (hover: none) { .masonry-sm .pd-not { opacity: 0; } .masonry-sm .tile.is-held .pd-not { opacity: 1; } }
 @media (max-width: 640px) { .pp-av, .pd-av-c.pp-av, .sk-person .sk-pp-av { width: 64px; } }
 
 /* ===== A picture as the icon: no coloured circle / ring behind or around it ===== */
