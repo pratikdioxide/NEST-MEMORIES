@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import Icon from '../../components/Icon';
-import PersonDialog from '../../components/PersonDialog';
 import { PersonAvatar } from '../../components/FaceCrop';
 import ReviewBox from '../../components/ReviewBox';
 import { CirclesBody } from '../../components/skeletons/CirclesSkeleton';
@@ -115,7 +115,9 @@ export default function CirclesPage() {
   const lib = useLibrary();
   const faces = useFaces();
   const { openViewer } = useUI();
-  const [open, setOpen] = useState(null);       // { pid } or { circleId }
+  const router = useRouter();
+  const openPerson = (pid) => router.push(`/circles/p/${encodeURIComponent(pid)}`);
+  const openCircle = (id) => router.push(`/circles/c/${encodeURIComponent(id)}`);
   const [showHidden, setShowHidden] = useState(false);
   const [selecting, setSelecting] = useState(false);       // "Select" mode on the Who is this? lists
   const [picked, setPicked] = useState(() => new Set());
@@ -125,7 +127,7 @@ export default function CirclesPage() {
   useEffect(() => { actions.setActive(true); return () => actions.setActive(false); }, [actions.setActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the page must always be able to scroll (a closed dialog can never leave it locked)
-  useEffect(() => { if (!open) unlockIfIdle(); }, [open]);
+  useEffect(() => { unlockIfIdle(); }, []);
   // people whose circle has no picture yet get their best face
   useEffect(() => { if (faces.loaded && lib.ready) actions.fillIcons(); }, [faces.loaded, lib.ready, faces.named.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -141,10 +143,10 @@ export default function CirclesPage() {
   };
   useEffect(() => {
     if (!selecting) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape' && !open) stopSelecting(); };
+    const onKey = (e) => { if (e.key === 'Escape') stopSelecting(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selecting, open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selecting]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (selecting && !askList.length) stopSelecting(); }, [askList.length, selecting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loading = !lib.ready || !faces.loaded;
@@ -225,14 +227,14 @@ export default function CirclesPage() {
             <section className="pc-sec" aria-label="People to name">
               <div className="pc-sec-h"><h2>Who is this?</h2><span>{plural(faces.unnamed.length, 'person', 'people')} found. {selecting ? 'Tick the ones to ignore.' : 'Tap one to name them.'}</span>
                 {!selecting && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelecting(true)}><Icon name="check" size={15} strokeWidth={2.4} />Select</button>}</div>
-              <Bubbles list={faces.unnamed} ask photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} sel={sel} />
+              <Bubbles list={faces.unnamed} ask photoMap={photoMap} onOpen={openPerson} sel={sel} />
             </section>
           )}
 
           {faces.named.length > 0 && (
             <section className="pc-sec" aria-label="People">
               <div className="pc-sec-h"><h2>People</h2><span>{faces.named.length}</span></div>
-              <Bubbles list={faces.named} photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} />
+              <Bubbles list={faces.named} photoMap={photoMap} onOpen={openPerson} />
             </section>
           )}
 
@@ -241,7 +243,7 @@ export default function CirclesPage() {
               <div className="pc-sec-h"><h2>Other circles</h2><span>Made by hand</span></div>
               <div className="pc-chips">
                 {[...plain.filter((x) => isPerson(x.c)), ...plain.filter((x) => !isPerson(x.c))].map(({ c, n }) => (
-                  <button key={c.id} type="button" className="cf-chip" onClick={() => setOpen({ circleId: c.id })}><CircleAvatar c={c} /><span className="cf-nm">{c.name}</span><b>{n}</b></button>
+                  <button key={c.id} type="button" className="cf-chip" onClick={() => openCircle(c.id)}><CircleAvatar c={c} /><span className="cf-nm">{c.name}</span><b>{n}</b></button>
                 ))}
               </div>
             </section>
@@ -250,7 +252,7 @@ export default function CirclesPage() {
           {faces.few.length > 0 && (
             <details className="pc-sec pc-more">
               <summary>Other faces <em>{faces.few.length}</em><small>Seen only once, so not grouped yet</small></summary>
-              <Bubbles list={faces.few} ask photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} sel={sel} />
+              <Bubbles list={faces.few} ask photoMap={photoMap} onOpen={openPerson} sel={sel} />
             </details>
           )}
 
@@ -284,7 +286,6 @@ export default function CirclesPage() {
         </div>
       )}
 
-      {open && <PersonDialog key={open.pid || open.circleId} pid={open.pid} circleId={open.circleId} onClose={() => setOpen(null)} onOpen={(pid) => setOpen({ pid })} />}
     </div>
   );
-}
+} 

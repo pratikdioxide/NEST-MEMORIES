@@ -226,3 +226,11 @@
 /* ---- Sign in ---- */
 .sk-login .sk-lg-word { display: flex; gap: clamp(0.5rem, 2.2vw, 1.4rem); align-items: center; justify-content: center; }
 .sk-login .sk-lg-letter { width: calc(var(--wf, 8rem) * 0.62); height: calc(var(--wf, 8rem) * 0.8); border-radius: calc(var(--wf, 8rem) * 0.12); }
+
+/* ---- Person / circle page ---- */
+.sk-person .sk-pp-back { width: 70px; height: 14px; margin: 18px 0 6px; }
+.sk-person .sk-pp-av { flex: none; width: 84px; aspect-ratio: 1; border-radius: 50%; }
+.sk-person .sk-pp-name { width: min(220px, 55vw); height: 28px; border-radius: 10px; }
+.sk-person .sk-pp-count { width: 90px; height: 12px; margin-top: 10px; }
+.sk-person .sk-pp-tool { width: 112px; height: 32px; }
+.sk-person .sk-pp-h2 { width: 80px; height: 20px; border-radius: 8px; }
