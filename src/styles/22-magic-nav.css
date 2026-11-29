@@ -225,7 +225,7 @@
   .sidebar .sb-top { padding: 0; }
   .sidebar .sb-top { flex: none; }
   /* the three link boxes share all the height that is left, and their items are spread evenly inside, so the sidebar always reaches the bottom */
-  .sidebar .sb-nav, .sidebar .sb-profile { flex: 1 1 auto; gap: clamp(0px, 0.25vh, 2px); grid-auto-rows: 1fr; align-items: center; align-content: stretch; }
+  .sidebar .sb-nav, .sidebar .sb-profile { flex: 1 1 auto; gap: clamp(2px, 0.6vh, 5px); grid-auto-rows: 1fr; align-items: center; align-content: stretch; }
   .sidebar .sb-item { min-height: clamp(34px, 5.8vh, 54px); padding-top: clamp(4px, 1vh, 10px); padding-bottom: clamp(4px, 1vh, 10px); }
   .sidebar .sb-top .sb-brand { padding-top: clamp(8px, 1.8vh, 14px); padding-bottom: clamp(6px, 1.4vh, 12px); }
   .sidebar .sb-brand .logo { width: clamp(30px, 4.6vh, 38px); height: clamp(30px, 4.6vh, 38px); }
