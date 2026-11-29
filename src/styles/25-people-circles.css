@@ -307,3 +307,10 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
   .ecard-counts .tl-pill { padding: 2px 6px; font-size: 10px; gap: 3px; }
   .ecard-counts .tl-pill .icon, .ecard-counts .tl-pill svg { width: 11px; height: 11px; }
 }
+
+
+/* Event cards in one row share the same height; the photo + video counts always sit at the bottom of the card */
+.yb-grid > .ecard, .ecard-row > .ecard { display: flex; flex-direction: column; height: 100%; }
+.ecard-media { flex: none; }
+.ecard-body { flex: 1 1 auto; display: flex; flex-direction: column; }
+.ecard-counts { margin-top: auto; padding-top: 4px; }
