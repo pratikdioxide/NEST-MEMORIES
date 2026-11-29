@@ -41,6 +41,8 @@ const P = {
   search: (<><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></>),
   zip: (<><rect x="3.5" y="4" width="17" height="5" rx="1.6" /><path d="M5 9v8.5A2 2 0 0 0 7 19.5h10a2 2 0 0 0 2-2V9M12 11.5v5M9.8 14.5l2.2 2.2 2.2-2.2" /></>),
   history: (<><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4.5v4h4" /><path d="M12 8v4.2l2.8 1.8" /></>),
+  info: (<><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5" /><circle cx="12" cy="7.8" r="0.6" fill="currentColor" /></>),
+  circles: (<><circle cx="9" cy="8.5" r="3.3" /><path d="M3 19.5a6 6 0 0 1 12 0" /><circle cx="17.2" cy="9.2" r="2.5" /><path d="M16.6 14a4.6 4.6 0 0 1 4.9 4.4" /></>),
   logout: <path d="M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5M16 16.5l4.5-4.5L16 7.5M20.5 12H9" />,
 };
 

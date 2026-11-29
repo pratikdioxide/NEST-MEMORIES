@@ -5,7 +5,7 @@ import { query, tx } from './db';
 import { USERS } from '../core/users';
 
 const str = (v, max) => String(v ?? '').slice(0, max);
-const STATUS = new Set(['auto', 'suggest', 'ok']);
+const STATUS = new Set(['auto', 'suggest', 'ok', 'ign']);
 /* an embedding is 128 numbers squeezed into one byte each and sent as base64 (172 characters) */
 const cleanEmb = (v) => (typeof v === 'string' && /^[A-Za-z0-9+/]{171}=$|^[A-Za-z0-9+/]{172}$/.test(v) ? v : null);
 const cleanBox = (b) => (Array.isArray(b) && b.length === 4 && b.every((n) => Number.isFinite(Number(n))) ? b.map((n) => Math.round(Math.min(1.5, Math.max(-0.5, Number(n))) * 10000) / 10000) : null);

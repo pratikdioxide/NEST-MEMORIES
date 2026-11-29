@@ -1,23 +1,76 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
-import PersonDialog, { FaceCrop } from '../../components/PersonDialog';
+import PersonDialog from '../../components/PersonDialog';
+import { PersonAvatar } from '../../components/FaceCrop';
+import ReviewBox from '../../components/ReviewBox';
 import { CircleAvatar } from '../../components/CirclePicker';
 import { useLibrary } from '../../core/store';
 import { useFaces } from '../../core/faces';
 import { useUI } from '../../core/ui';
 import { isPerson } from '../../core/circleColors';
+import { unlockIfIdle } from '../../core/scrollLock';
 import { fmtDate, plural } from '../../core/utils';
 
-const SHOW_SUGGESTIONS = 24;
+const PAGE = 24; // bubbles shown at first in each list; "Show more" adds the next batch
 
 function Bubble({ g, photoMap, onOpen, ask }) {
   return (
     <button type="button" className={`pc-bubble ${ask ? 'ask' : ''}`} onClick={() => onOpen(g.id)}>
-      <FaceCrop className="pc-face" photo={photoMap.get(g.cover?.p)} box={g.cover?.b} />
+      <PersonAvatar className="pc-face" g={g} photoMap={photoMap} />
       <strong>{ask ? 'Who is this?' : g.name}</strong>
       <small>{plural(g.count, 'photo')}{g.suggest.length ? ` · ${g.suggest.length} new` : ''}</small>
     </button>
+  );
+}
+
+/* A bubble list that starts short and grows with "Show more", so a big library never makes one endless page. */
+function Bubbles({ list, ask, photoMap, onOpen }) {
+  const [n, setN] = useState(PAGE);
+  return (
+    <>
+      <div className="pc-grid">{list.slice(0, n).map((g) => <Bubble key={g.id} g={g} ask={ask} photoMap={photoMap} onOpen={onOpen} />)}</div>
+      {list.length > n && <button type="button" className="btn btn-ghost btn-sm pc-more-btn" onClick={() => setN((x) => x + PAGE * 2)}>Show more ({list.length - n})</button>}
+    </>
+  );
+}
+
+/* Small "i" button: opens a little note on hover (PC) or tap (phone). Stays open when clicked, closes on a second tap or outside. */
+function InfoTip({ label = 'More info', children }) {
+  const [hover, setHover] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const ref = useRef(null);
+  const open = hover || pinned;
+  useEffect(() => {
+    if (!pinned) return undefined;
+    const onDown = (e) => { if (!ref.current?.contains(e.target)) setPinned(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setPinned(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [pinned]);
+  return (
+    <span className="pc-info" ref={ref} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <button type="button" className={`pc-info-btn ${open ? 'on' : ''}`} aria-label={label} aria-expanded={open} onClick={() => setPinned((v) => !v)}><Icon name="info" size={17} /></button>
+      {open && <span className="pc-info-pop" role="note">{children}</span>}
+    </span>
+  );
+}
+
+/* While scanning: the picture being looked at, with a box round every face found in it. */
+function LivePreview({ now, photoMap, found }) {
+  const ph = now && photoMap.get(now.photoId);
+  if (!ph) return null;
+  return (
+    <section className="pc-live" aria-label="Scanning now">
+      <div className="pc-live-frame">
+        <img src={ph.thumb || ph.src} alt="" draggable={false} />
+        {now.boxes.map((b, i) => <i key={i} className="pc-live-box" style={{ left: `${b[0] * 100}%`, top: `${b[1] * 100}%`, width: `${b[2] * 100}%`, height: `${b[3] * 100}%` }} />)}
+      </div>
+      <p><Icon name="refresh" size={14} className="pc-spin" /> Looking at {ph.takenAt ? fmtDate(String(ph.takenAt).slice(0, 10)) : 'a photo'}
+        {now.boxes.length ? ` · ${plural(now.boxes.length, 'face')} found` : ''}</p>
+      <small>{plural(found, 'person', 'people')} found so far. New people appear below as “Who is this?”.</small>
+    </section>
   );
 }
 
@@ -32,6 +85,11 @@ export default function CirclesPage() {
   // while this page is open, scanning runs at full speed (elsewhere it waits until the site is quiet)
   useEffect(() => { actions.setActive(true); return () => actions.setActive(false); }, [actions.setActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the page must always be able to scroll (a closed dialog can never leave it locked)
+  useEffect(() => { if (!open) unlockIfIdle(); }, [open]);
+  // people whose circle has no picture yet get their best face
+  useEffect(() => { if (faces.loaded && lib.ready) actions.fillIcons(); }, [faces.loaded, lib.ready, faces.named.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const loading = !lib.ready || !faces.loaded;
   const { photoMap, photoCircles, circles } = lib;
 
@@ -45,7 +103,6 @@ export default function CirclesPage() {
 
   const pct = faces.eligibleCount ? Math.round((faces.scannedCount / faces.eligibleCount) * 100) : 0;
   const { enabled, progress } = faces;
-  const sug = faces.suggestions;
 
   return (
     <div className="all-photos pc-page">
@@ -57,67 +114,68 @@ export default function CirclesPage() {
         </div>
       </header>
 
-      {/* ---- scan ---- */}
+      {/* ---- scan: the button and progress stay in view; the explanation is behind the small info icon ---- */}
       <section className="pc-scan" aria-live="polite">
         {!enabled ? (
           <>
-            <div className="pc-scan-t"><Icon name="sparkle" size={20} /><div><strong>Find people automatically</strong>
-              <p>Your browser looks for faces in your {plural(faces.eligibleCount, 'photo')} and videos, groups the same person together, then asks you who they are. Pictures never leave your site; only small face fingerprints are saved. The first run downloads about 12 MB once.</p></div></div>
+            <div className="pc-scan-t"><Icon name="sparkle" size={20} />
+              <div>
+                <strong>Find people automatically
+                  <InfoTip label="How scanning works">
+                    Your browser looks for faces in your {faces.eligibleCount} photos and videos, groups the same person together, then asks you who they are. Pictures never leave your site; only small face fingerprints are saved. The first run downloads about 12 MB once.
+                  </InfoTip>
+                </strong>
+              </div>
+            </div>
             <button type="button" className="btn btn-orange" disabled={loading} onClick={actions.start}>Start scanning</button>
           </>
         ) : (
           <>
             <div className="pc-scan-t"><Icon name={progress.running ? 'refresh' : 'check'} size={20} className={progress.running ? 'pc-spin' : ''} />
               <div>
-                <strong>{progress.loadingModels ? 'Getting the face models ready…' : progress.running ? `Scanning… ${faces.scannedCount} of ${faces.eligibleCount} photos` : faces.scannedCount >= faces.eligibleCount ? 'All photos scanned' : `Scanned ${faces.scannedCount} of ${faces.eligibleCount} photos`}</strong>
-                <p>{progress.error || (progress.running ? 'Keep this page open. You can pause any time.' : 'New photos and videos are scanned on their own, and you will be asked to confirm each match.')}</p>
+                <strong>{progress.loadingModels ? 'Getting the face models ready…' : progress.running ? `Scanning… ${faces.scannedCount} of ${faces.eligibleCount} photos` : faces.scannedCount >= faces.eligibleCount ? 'All photos scanned' : `Scanned ${faces.scannedCount} of ${faces.eligibleCount} photos`}
+                  <InfoTip label="How scanning works">
+                    Your browser looks for faces in your {faces.eligibleCount} photos and videos, groups the same person together, then asks you who they are. Pictures never leave your site; only small face fingerprints are saved. The first run downloads about 12 MB once.
+                    <br /><br />
+                    {progress.running ? 'Keep this page open. You can pause any time.' : 'New photos and videos are scanned on their own, and you will be asked to confirm each match.'}
+                  </InfoTip>
+                </strong>
+                {progress.error && <p className="pc-err">{progress.error}</p>}
               </div>
             </div>
             <div className="pc-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: `${pct}%` }} /></div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={actions.pause}>{progress.running ? 'Pause' : 'Turn off'}</button>
           </>
         )}
-        {progress.error && !enabled && <p className="hint">{progress.error}</p>}
+        {progress.error && !enabled && <p className="pc-err">{progress.error}</p>}
       </section>
+
+      {enabled && progress.running && !progress.loadingModels && <LivePreview now={progress.now} photoMap={photoMap} found={faces.named.length + faces.unnamed.length + faces.few.length} />}
 
       {loading ? (
         <div className="pc-grid" role="status" aria-busy="true" aria-label="Loading">{Array.from({ length: 8 }, (_, i) => <span key={i} className="pc-bubble sk" />)}</div>
       ) : (
         <>
-          {sug.length > 0 && (
+          {faces.reviews.length > 0 && (
             <section className="pc-sec" aria-label="New faces to confirm">
-              <div className="pc-sec-h"><h2>Recent</h2><span>Is this the right person?</span>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.confirmFaces(sug.map((s) => s.face.id))}>Yes to all ({sug.length})</button></div>
-              <div className="pc-sug">
-                {sug.slice(0, SHOW_SUGGESTIONS).map(({ face, person }) => {
-                  const ph = photoMap.get(face.p);
-                  return (
-                    <div key={face.id} className="pc-sug-c">
-                      <button type="button" className="pc-sug-face" onClick={() => ph && openViewer([ph.id], 0)} aria-label="Open photo"><FaceCrop photo={ph} box={face.b} /></button>
-                      <div className="pc-sug-q"><strong>Is this {person.name}?</strong><small>{ph ? fmtDate(String(ph.takenAt).slice(0, 10)) : ''}</small></div>
-                      <div className="pc-sug-b">
-                        <button type="button" className="btn btn-orange btn-sm" onClick={() => actions.confirmFaces([face.id])}><Icon name="check" size={15} strokeWidth={2.6} />Yes</button>
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.rejectFaces([face.id])}>No</button>
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="pc-sec-h"><h2>Recent</h2><span>Is this the right person? Tick the wrong faces, then press Yes.</span></div>
+              <div className="rv-list">
+                {faces.reviews.map((r) => <ReviewBox key={r.person.id} review={r} photoMap={photoMap} actions={actions} openViewer={openViewer} />)}
               </div>
-              {sug.length > SHOW_SUGGESTIONS && <p className="hint">{sug.length - SHOW_SUGGESTIONS} more after these.</p>}
             </section>
           )}
 
           {faces.unnamed.length > 0 && (
             <section className="pc-sec" aria-label="People to name">
               <div className="pc-sec-h"><h2>Who is this?</h2><span>{plural(faces.unnamed.length, 'person', 'people')} found. Tap one to name them.</span></div>
-              <div className="pc-grid">{faces.unnamed.map((g) => <Bubble key={g.id} g={g} ask photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} />)}</div>
+              <Bubbles list={faces.unnamed} ask photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} />
             </section>
           )}
 
           {faces.named.length > 0 && (
             <section className="pc-sec" aria-label="People">
               <div className="pc-sec-h"><h2>People</h2><span>{faces.named.length}</span></div>
-              <div className="pc-grid">{faces.named.map((g) => <Bubble key={g.id} g={g} photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} />)}</div>
+              <Bubbles list={faces.named} photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} />
             </section>
           )}
 
@@ -135,7 +193,7 @@ export default function CirclesPage() {
           {faces.few.length > 0 && (
             <details className="pc-sec pc-more">
               <summary>Other faces <em>{faces.few.length}</em><small>Seen only once, so not grouped yet</small></summary>
-              <div className="pc-grid">{faces.few.map((g) => <Bubble key={g.id} g={g} ask photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} />)}</div>
+              <Bubbles list={faces.few} ask photoMap={photoMap} onOpen={(pid) => setOpen({ pid })} />
             </details>
           )}
 
@@ -145,7 +203,7 @@ export default function CirclesPage() {
               {showHidden && (
                 <div className="pc-grid">{faces.hidden.map((g) => (
                   <div key={g.id} className="pc-bubble">
-                    <FaceCrop className="pc-face" photo={photoMap.get(g.cover?.p)} box={g.cover?.b} />
+                    <PersonAvatar className="pc-face" g={g} photoMap={photoMap} />
                     <strong>{g.named ? g.name : 'Hidden'}</strong>
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.hidePerson(g.id, false)}>Unhide</button>
                   </div>
@@ -154,7 +212,7 @@ export default function CirclesPage() {
             </section>
           )}
 
-          {!faces.named.length && !faces.unnamed.length && !faces.few.length && !sug.length && (
+          {!faces.named.length && !faces.unnamed.length && !faces.few.length && !faces.reviews.length && (
             <p className="pc-empty">{enabled ? (progress.running ? 'Looking for faces… people will appear here as they are found.' : 'No faces found yet.') : 'Press “Start scanning” to find the people in your photos.'}</p>
           )}
         </>

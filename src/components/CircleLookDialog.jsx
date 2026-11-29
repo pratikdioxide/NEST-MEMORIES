@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon';
 import { IconDrop, ColorPicker, KindPicker, useCircleColor } from './CircleLook';
+import IconFromPhotos from './IconFromPhotos';
 import { useLibrary } from '../core/store';
+import { lockScroll } from '../core/scrollLock';
 
 /* Name, image, colour and group of a circle: nothing about events.
    Edit (`circle`): Save. New (`draft`): "Next" goes on to choosing events (the other dialog) and Back there returns here with everything kept.
@@ -20,11 +22,13 @@ export default function CircleLookDialog({ circle, draft, onBack, onNext, onEven
   const close = () => { if (closing) return; setClosing(true); setTimeout(onClose, 180); };
 
   useEffect(() => {
+    const unlock = lockScroll();
+    return unlock;
+  }, []);
+  useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && close();
     window.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+    return () => window.removeEventListener('keydown', onKey);
   }); // eslint-disable-line
 
   const can = name.trim().length > 0;
@@ -47,6 +51,7 @@ export default function CircleLookDialog({ circle, draft, onBack, onNext, onEven
         </div>
         <div className="modal-body">
           <IconDrop icon={icon} setIcon={setIcon} name={name} vars={st.vars} />
+          {circle && <IconFromPhotos circle={circle} onPick={setIcon} />}
           <label className="lbl">Circle name
             <input className="field" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && primary()}
               placeholder="Trips, Friends, Family…" maxLength={24} disabled={!!circle?.builtin} autoFocus />

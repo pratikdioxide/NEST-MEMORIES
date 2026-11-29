@@ -79,3 +79,17 @@ export async function cropFaceDataUrl(url, box, size = 128) {
   g.drawImage(img, r.x, r.y, r.side, r.side, 0, 0, size, size);
   return c.toDataURL('image/jpeg', 0.82);
 }
+
+/* A small square picture cut from the middle of a photo (a data-URL), to use as a circle's icon. */
+export async function squareDataUrl(url, size = 160) {
+  const img = await loadImage(url);
+  const W = img.naturalWidth; const H = img.naturalHeight;
+  const side = Math.min(W, H);
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ddd';
+  g.fillRect(0, 0, size, size);
+  g.drawImage(img, (W - side) / 2, (H - side) / 2, side, side, 0, 0, size, size);
+  return c.toDataURL('image/jpeg', 0.82);
+}

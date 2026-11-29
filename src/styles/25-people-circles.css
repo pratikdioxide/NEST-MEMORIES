@@ -100,3 +100,74 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
   .pd-grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   .pc-sec-h .btn { margin-left: 0; }
 }
+
+/* ---------- circle image set by hand (or picked from photos) shows the same everywhere ---------- */
+.fc.has-icon img { position: static; width: 100%; height: 100%; object-fit: cover; }
+
+/* ---------- scan card: small info icon + dropdown ---------- */
+.pc-scan-t strong { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.pc-err { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+.pc-info { position: relative; display: inline-flex; align-items: center; }
+.pc-info-btn { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; transition: color 0.15s, background 0.15s; }
+.pc-info-btn:hover, .pc-info-btn.on { color: var(--text); background: var(--surface-2); }
+.pc-info-pop {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: -8px; width: min(320px, 78vw);
+  padding: 12px 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 14px;
+  box-shadow: var(--shadow-lg); font-family: var(--font-body), sans-serif; font-size: 13px; font-weight: 500; line-height: 1.5; letter-spacing: 0; text-align: left;
+}
+
+/* ---------- live scan preview ---------- */
+.pc-live { display: grid; justify-items: center; gap: 8px; margin: 10px 0 4px; padding: 16px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); text-align: center; }
+.pc-live-frame { position: relative; display: inline-block; max-width: 100%; line-height: 0; border-radius: 14px; overflow: hidden; background: var(--surface-3); box-shadow: 0 0 0 1px var(--line-strong); }
+.pc-live-frame img { display: block; max-width: 100%; max-height: 240px; width: auto; height: auto; }
+.pc-live-box { position: absolute; border: 2px solid #fff; border-radius: 8px; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55), 0 0 12px rgba(255, 255, 255, 0.5); }
+.pc-live p { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; font-weight: 600; }
+.pc-live small { color: var(--muted); font-size: 12.5px; }
+.pc-more-btn { margin: 14px auto 0; display: flex; }
+
+/* ---------- "Is this …?" review boxes ---------- */
+.rv-list { display: grid; gap: 14px; }
+.rv-box { padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); }
+.rv-head { display: flex; align-items: center; gap: 12px; }
+.rv-av { flex: none; width: 46px; box-shadow: 0 0 0 1px var(--line-strong); }
+.rv-q { flex: 1; min-width: 0; }
+.rv-q strong { display: block; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-q small { color: var(--muted); font-size: 12.5px; }
+.rv-hint { margin: 10px 0 10px; color: var(--muted); font-size: 13px; }
+.rv-hint b { color: var(--text); }
+.rv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 10px; max-height: 340px; overflow-y: auto; padding: 4px 2px 6px; -webkit-overflow-scrolling: touch; }
+.rv-tile { position: relative; }
+.rv-pick { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rv-pick .fc { transition: opacity 0.15s, box-shadow 0.15s; box-shadow: 0 0 0 1px var(--line-strong); }
+.rv-tile.on .rv-pick .fc { opacity: 0.4; box-shadow: 0 0 0 3px var(--text); }
+.rv-tick { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--surface); color: var(--muted); box-shadow: 0 0 0 1.5px var(--line-strong); }
+.rv-tile.on .rv-tick { background: var(--text); color: var(--ink); box-shadow: none; }
+.rv-open { position: absolute; left: -2px; top: -2px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer; opacity: 0; transition: opacity 0.15s; }
+.rv-tile:hover .rv-open, .rv-open:focus-visible { opacity: 1; }
+@media (hover: none) { .rv-open { opacity: 1; } }
+.rv-foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rv-foot .btn { gap: 6px; }
+
+/* ---------- circle image: choose from the circle's own pictures ---------- */
+.ifp { margin-top: 8px; }
+.ifp-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font: inherit; font-size: 13.5px; font-weight: 600; text-align: left; cursor: pointer; }
+.ifp-toggle span { flex: 1; }
+.ifp-toggle .ifp-up { transform: rotate(180deg); }
+.ifp-panel { margin-top: 8px; padding: 10px; background: var(--surface-2); border-radius: 12px; }
+.ifp-seg { margin-bottom: 10px; }
+.ifp-grid { display: grid; gap: 8px; max-height: 220px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.ifp-faces { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
+.ifp-photos { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+.ifp-it { position: relative; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 50%; }
+.ifp-it:hover .fc { box-shadow: 0 0 0 2px var(--text); }
+.ifp-it:disabled { opacity: 0.55; cursor: progress; }
+.ifp-it em { position: absolute; left: 50%; bottom: -4px; transform: translateX(-50%); padding: 1px 6px; border-radius: 99px; background: var(--text); color: var(--ink); font-size: 9.5px; font-style: normal; font-weight: 700; }
+.ifp-ph { aspect-ratio: 1; border-radius: 10px; overflow: hidden; }
+.ifp-ph:hover { box-shadow: 0 0 0 2px var(--text); }
+.ifp-note { margin: 8px 0 0; }
+
+@media (max-width: 700px) {
+  .rv-grid { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; max-height: 300px; }
+  .rv-foot .btn { flex: 1 1 auto; justify-content: center; }
+  .pc-info-pop { left: 0; }
+}

@@ -8,12 +8,13 @@ import { useLibrary } from './store';
 import { useSession } from './session';
 import { uid } from './utils';
 import { notify } from './toast';
-import { bestPerson, decodeEmb, membersOf, tidyPairs, MIN_GROUP } from './faceMath.mjs';
+import { bestPerson, decodeEmb, membersOf, nearScore, tidyPairs, MIN_GROUP } from './faceMath.mjs';
 import { cropFaceDataUrl, detectFaces } from './faceEngine';
 
 const Ctx = createContext(null);
 export const useFaces = () => useContext(Ctx);
 
+const IGN_MATCH = 0.4;   // a new face this close to a face you ignored is ignored too (strangers in the background)
 const IDLE_MS = 8000;   // in the background (not on the Circles page) wait for this much quiet before scanning
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const chunks = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
@@ -39,6 +40,7 @@ export function FacesProvider({ children }) {
   const engineReady = useRef(false);
   const [tick, setTick] = useState(0);
   const lastMove = useRef(Date.now());
+  const iconTried = useRef(new Set());
 
   /* ---------- saving (batched, in order) ---------- */
   const queue = useRef([]);
@@ -116,6 +118,8 @@ export function FacesProvider({ children }) {
       const person = s.people.find((p) => p.id === pid) || newPeople.find((p) => p.id === pid);
       return { pid, status: circleOf(person) ? 'suggest' : 'auto' };
     }
+    const ign = s.faces.filter((f) => f.s === 'ign' && f.v).map((f) => f.v);
+    if (ign.length && nearScore(vec, ign) < IGN_MATCH) return { pid: null, status: 'ign' };
     const id = uid('pp-');
     const np = { id, name: '', circleId: null, cover: null, hidden: false };
     newPeople.push(np);
@@ -137,6 +141,7 @@ export function FacesProvider({ children }) {
         }
         const p = todo[0];
         let dets;
+        setProgress((x) => ({ ...x, now: { photoId: p.id, boxes: [] } }));
         try {
           if (!engineReady.current) setProgress((x) => ({ ...x, loadingModels: true }));
           dets = await detectFaces(p.thumb || p.src);
@@ -151,13 +156,14 @@ export function FacesProvider({ children }) {
           failed.current.add(p.id); // this picture can't be read; skip it for now
           continue;
         }
+        setProgress((x) => ({ ...x, now: { photoId: p.id, boxes: dets.map((d) => d.b) } }));
         const taken = [];
         const newPeople = [];
         const made = [];
         for (const d of dets) {
           const v = decodeEmb(d.e);
           const { pid, status, fresh } = placeFace(v, taken, newPeople);
-          taken.push(pid);
+          if (pid) taken.push(pid);
           const f = { id: uid('fc-'), p: p.id, b: d.b.map((n) => Math.round(n * 10000) / 10000), e: d.e, v, pid, s: status };
           made.push(f);
           // later faces in this same picture see this one
@@ -182,7 +188,7 @@ export function FacesProvider({ children }) {
     } finally {
       flush();
       running.current = false;
-      setProgress((x) => ({ ...x, running: false, loadingModels: false }));
+      setProgress((x) => ({ ...x, running: false, loadingModels: false, now: null }));
     }
   }, [eligible, placeFace, send, flush, circleOf, userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -383,6 +389,38 @@ export function FacesProvider({ children }) {
       if (c) { const icon = await iconFor(face); if (icon) libRef.current.actions.updateCircle(c.id, { icon }); }
     },
 
+    /* "Ignore": these faces are strangers / not worth grouping. They leave every person (and the person's circle for that picture),
+       and faces that look the same are ignored automatically from now on. */
+    ignoreFaces(ids) {
+      const set = new Set(ids);
+      const list = S.current.faces.filter((f) => set.has(f.id) && f.s !== 'ign');
+      if (!list.length) return;
+      const untag = new Map();
+      for (const f of list) {
+        const oc = circleOf(S.current.people.find((x) => x.id === f.pid));
+        if (oc && f.s === 'ok' && !S.current.faces.some((x) => !set.has(x.id) && x.p === f.p && x.pid === f.pid && x.s === 'ok')) {
+          if (!untag.has(oc.id)) untag.set(oc.id, []);
+          untag.get(oc.id).push(f.p);
+        }
+      }
+      setFaceFields(list.map((f) => ({ id: f.id, pid: null, s: 'ign', r: f.r })));
+      for (const [cid, photos] of untag) tagPhotos(photos, cid, true);
+    },
+
+    /* named people whose circle has no picture yet get their best face as the picture (once) */
+    async fillIcons() {
+      const L = libRef.current;
+      for (const person of S.current.people) {
+        const c = circleOf(person);
+        if (!c || c.icon || c.builtin || iconTried.current.has(c.id)) continue;
+        iconTried.current.add(c.id);
+        const faces = S.current.faces.filter((f) => f.pid === person.id && f.s !== 'suggest' && f.s !== 'ign');
+        const cf = faces.find((f) => f.id === person.cover) || bestFace(faces);
+        const icon = await iconFor(cf);
+        if (icon) L.actions.updateCircle(c.id, { icon });
+      }
+    },
+
     hidePerson(pid, hidden = true) { setPerson(pid, { hidden }); },
   }), [setOn, circleOf]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -412,9 +450,12 @@ export function FacesProvider({ children }) {
     const suggestions = [];
     for (const g of list) if (g.named) for (const f of g.suggest) suggestions.push({ face: f, person: g });
     suggestions.sort((a, b) => String(photoOfDate(lib, b.face.p)).localeCompare(String(photoOfDate(lib, a.face.p))));
+    const reviews = list.filter((g) => g.named && g.suggest.length)
+      .map((g) => ({ person: g, items: [...g.suggest].sort((a, b) => String(photoOfDate(lib, b.p)).localeCompare(String(photoOfDate(lib, a.p)))) }))
+      .sort((a, b) => b.items.length - a.items.length);
     const eligibleCount = lib.photos.filter((p) => (p.kind === 'video' ? !!p.thumb : true)).length;
     const scannedCount = lib.photos.filter((p) => (p.kind === 'video' ? !!p.thumb : true) && s.scanned.has(p.id)).length;
-    return { loaded: s.loaded, enabled, progress, named, unnamed, few, hidden, suggestions, byPerson: groups, eligibleCount, scannedCount, faceCount: s.faces.length, actions };
+    return { loaded: s.loaded, enabled, progress, named, unnamed, few, hidden, suggestions, reviews, byPerson: groups, eligibleCount, scannedCount, faceCount: s.faces.length, actions };
   }, [lib, enabled, progress, actions, tick, S.current]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

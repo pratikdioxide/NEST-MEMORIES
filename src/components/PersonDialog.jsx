@@ -5,27 +5,16 @@ import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import CircleLookDialog from './CircleLookDialog';
 import { CircleAvatar } from './CirclePicker';
+import IconFromPhotos from './IconFromPhotos';
 import { useLibrary } from '../core/store';
 import { useFaces } from '../core/faces';
 import { useUI } from '../core/ui';
-import { cropRect } from '../core/faceMath.mjs';
+import { FaceCrop, PersonAvatar } from './FaceCrop';
+import { lockScroll } from '../core/scrollLock';
 import { circleVars, isPerson } from '../core/circleColors';
 import { plural } from '../core/utils';
 
-/* One face cut out of its photo (the photo's own preview, moved and zoomed with CSS: nothing extra is stored). */
-export function FaceCrop({ photo, box, className = '' }) {
-  const [dim, setDim] = useState(null);
-  if (!photo || !box) return <span className={`fc ${className}`} aria-hidden="true" />;
-  const W = dim?.w || photo.w || 1; const H = dim?.h || photo.h || 1;
-  const r = cropRect(box, W, H);
-  return (
-    <span className={`fc ${className}`} aria-hidden="true">
-      <img src={photo.thumb || photo.src} alt="" draggable={false} loading="lazy"
-        onLoad={(e) => { const { naturalWidth: w, naturalHeight: h } = e.currentTarget; if (w && h && (w !== W || h !== H)) setDim({ w, h }); }}
-        style={{ width: `${(W / r.side) * 100}%`, left: `${(-r.x / r.side) * 100}%`, top: `${(-r.y / r.side) * 100}%` }} />
-    </span>
-  );
-}
+export { FaceCrop };
 
 /* A person (a group of faces) or a plain circle: its pictures, and everything you can do to fix it.
    `pid`: the person.  `circleId`: a circle with no face group (just shows its pictures).  `onOpen(pid)`: jump to another person. */
@@ -47,12 +36,11 @@ export default function PersonDialog({ pid, circleId, onClose, onOpen }) {
   const [draft, setDraft] = useState('');
   const close = () => { if (closing) return; setClosing(true); setTimeout(onClose, 180); };
 
+  useEffect(() => lockScroll(), []);
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape' && !viewer && !mode) close(); };
     window.addEventListener('keydown', onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+    return () => window.removeEventListener('keydown', onKey);
   }); // eslint-disable-line
 
   // the person is gone (merged / hidden): close
@@ -86,7 +74,6 @@ export default function PersonDialog({ pid, circleId, onClose, onOpen }) {
   const doMerge = async (target) => { if (!group || busy) return; setBusy(true); try { await actions.mergePeople(group.id, target.id); onOpen?.(target.id); } finally { setBusy(false); setMode(''); } };
   const doLink = async (c) => { if (!group || busy) return; setBusy(true); try { await actions.linkPerson(group.id, c.id); } finally { setBusy(false); } };
   const cover = group?.cover || null;
-  const coverPhoto = cover ? photoMap.get(cover.p) : null;
 
   if (mode === 'look' && circle) return <CircleLookDialog circle={circle} onClose={() => setMode('')} />;
 
@@ -96,7 +83,7 @@ export default function PersonDialog({ pid, circleId, onClose, onOpen }) {
       <div className="modal-card pd-card">
         <div className="modal-head">
           <div className="pd-who">
-            {group ? <FaceCrop className="pd-av" photo={coverPhoto} box={cover?.b} /> : circle ? <span className="pd-av pd-av-c" style={circleVars(circle)}>{circle.icon ? <img src={circle.icon} alt="" /> : <i />}</span> : null}
+            {group ? <PersonAvatar className="pd-av" g={group} photoMap={photoMap} /> : circle ? <span className="pd-av pd-av-c" style={circleVars(circle)}>{circle.icon ? <img src={circle.icon} alt="" /> : <i />}</span> : null}
             <div>
               {renaming && named
                 ? <input className="field pd-rename" autoFocus value={draft} maxLength={24} onChange={(e) => setDraft(e.target.value)}
@@ -139,7 +126,13 @@ export default function PersonDialog({ pid, circleId, onClose, onOpen }) {
             </div>
           )}
 
-          {group && mode === 'cover' && (
+          {group && mode === 'cover' && named && !circle.builtin && (
+            <section className="pd-panel">
+              <IconFromPhotos circle={circle} defaultOpen onPick={(icon) => { lib.actions.updateCircle(circle.id, { icon }); setMode(''); }} />
+            </section>
+          )}
+
+          {group && mode === 'cover' && !(named && !circle.builtin) && (
             <section className="pd-panel">
               <p className="hint">Pick the face to use as the picture{named ? ' of this circle' : ''}.</p>
               <div className="pd-faces">
@@ -158,7 +151,7 @@ export default function PersonDialog({ pid, circleId, onClose, onOpen }) {
               <div className="pd-people">
                 {others.map((g) => (
                   <button key={g.id} type="button" className="pd-person" disabled={busy} onClick={() => doMerge(g)}>
-                    <FaceCrop photo={photoMap.get(g.cover?.p)} box={g.cover?.b} /><span>{g.named ? g.name : 'Unnamed'}</span><b>{g.count}</b>
+                    <PersonAvatar g={g} photoMap={photoMap} /><span>{g.named ? g.name : 'Unnamed'}</span><b>{g.count}</b>
                   </button>
                 ))}
               </div>

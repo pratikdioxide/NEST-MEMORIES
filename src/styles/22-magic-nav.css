@@ -156,6 +156,9 @@
    [data-theme='dark'] .sb-add / .sb-item.is-active rules in 05 / 07.
    ========================================================================= */
 @media (min-width: 901px) {
+  /* third box: Add memories, Favourites, Settings stacked one under the other */
+  .sidebar .sb-profile { grid-template-columns: minmax(0, 1fr); }
+
   /* ---------- Add memories: dashed, fills only on hover ---------- */
   .sidebar .sb-profile .sb-add {
     border: 1.5px dashed var(--line-strong);

@@ -39,7 +39,7 @@ export default function Nav() {
   const isActive = (href) => (href === '/' ? path === '/' : path.startsWith(href));
   const eventsActive = isActive('/events') || path.startsWith('/albums');
   // Magic pill: which slot the sliding highlight sits on (favourites / lobby / settings have no pill slot).
-  const pillActive = isActive('/') ? 'home' : isActive('/timeline') ? 'timeline' : eventsActive ? 'events' : isActive('/photos') ? 'photos' : 'none';
+  const pillActive = isActive('/') ? 'home' : isActive('/timeline') ? 'timeline' : eventsActive ? 'events' : isActive('/photos') ? 'photos' : isActive('/circles') ? 'circles' : 'none';
 
   return (
     <>
@@ -77,8 +77,8 @@ export default function Nav() {
           <Link href="/photos" className={`sb-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}>
             <Icon name="grid" size={21} /><span>All photos</span>
           </Link>
-          <Link href="/favourites" className={`sb-item ${isActive('/favourites') ? 'is-active' : ''}`} aria-current={isActive('/favourites') ? 'page' : undefined}>
-            <Icon name="heart" size={21} /><span>Favourites</span>
+          <Link href="/circles" className={`sb-item ${isActive('/circles') ? 'is-active' : ''}`} aria-current={isActive('/circles') ? 'page' : undefined}>
+            <Icon name="circles" size={21} /><span>Circles</span>
           </Link>
           <Link href="/lobby" className={`sb-item ${isActive('/lobby') ? 'is-active' : ''}`} aria-current={isActive('/lobby') ? 'page' : undefined}>
             <Icon name="lobby" size={21} /><span>Lobby</span>
@@ -90,13 +90,16 @@ export default function Nav() {
           <button type="button" className="sb-item sb-add" onClick={() => openUpload({})}>
             <Icon name="plus" size={21} strokeWidth={2.4} /><span>Add memories</span>
           </button>
+          <Link href="/favourites" className={`sb-item ${isActive('/favourites') ? 'is-active' : ''}`} aria-current={isActive('/favourites') ? 'page' : undefined}>
+            <Icon name="heart" size={21} /><span>Favourites</span>
+          </Link>
           <Link href="/settings" className={`sb-item ${isActive('/settings') ? 'is-active' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>
             <Icon name="settings" size={21} /><span>Settings</span>
           </Link>
         </div>
       </aside>
 
-      {/* Mobile / tablet: top strip with the user menu, bottom dock with five slots */}
+      {/* Mobile / tablet: top strip with the user menu, bottom bar: five pages in a pill, plus a round + beside it */}
       <header className="topbar">
         <Link href="/" className="brand" aria-label="Nest home">
           <LogoBadge />
@@ -107,24 +110,29 @@ export default function Nav() {
         </div>
       </header>
 
-      <nav className="dock" data-active={pillActive} aria-label="Main">
-        <span className="dock-lens" aria-hidden="true" />
-        <Link href="/" className={`dock-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}>
-          <span className="dock-ico"><Icon name="home" size={22} /></span><span className="dock-label">Home</span>
-        </Link>
-        <Link href="/timeline" className={`dock-item ${isActive('/timeline') ? 'is-active' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}>
-          <span className="dock-ico"><Icon name="timeline" size={22} /></span><span className="dock-label">Timeline</span>
-        </Link>
-        <button type="button" className="dock-item dock-add" onClick={() => openUpload({})} aria-label="Add memories" title="Add memories">
-          <span className="dock-add-btn"><Icon name="plus" size={24} strokeWidth={2.4} /></span>
+      <div className="dock-row">
+        <nav className="dock" data-active={pillActive} aria-label="Main">
+          <span className="dock-lens" aria-hidden="true" />
+          <Link href="/" className={`dock-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}>
+            <span className="dock-ico"><Icon name="home" size={22} /></span><span className="dock-label">Home</span>
+          </Link>
+          <Link href="/timeline" className={`dock-item ${isActive('/timeline') ? 'is-active' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}>
+            <span className="dock-ico"><Icon name="timeline" size={22} /></span><span className="dock-label">Timeline</span>
+          </Link>
+          <Link href="/events" className={`dock-item ${eventsActive ? 'is-active' : ''}`} aria-current={eventsActive ? 'page' : undefined}>
+            <span className="dock-ico"><Icon name="sparkle" size={22} /></span><span className="dock-label">Events</span>
+          </Link>
+          <Link href="/photos" className={`dock-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}>
+            <span className="dock-ico"><Icon name="grid" size={22} /></span><span className="dock-label">Photos</span>
+          </Link>
+          <Link href="/circles" className={`dock-item ${isActive('/circles') ? 'is-active' : ''}`} aria-current={isActive('/circles') ? 'page' : undefined}>
+            <span className="dock-ico"><Icon name="circles" size={22} /></span><span className="dock-label">Circles</span>
+          </Link>
+        </nav>
+        <button type="button" className="dock-fab" onClick={() => openUpload({})} aria-label="Add memories" title="Add memories">
+          <Icon name="plus" size={24} strokeWidth={2.4} />
         </button>
-        <Link href="/events" className={`dock-item ${eventsActive ? 'is-active' : ''}`} aria-current={eventsActive ? 'page' : undefined}>
-          <span className="dock-ico"><Icon name="sparkle" size={22} /></span><span className="dock-label">Events</span>
-        </Link>
-        <Link href="/photos" className={`dock-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}>
-          <span className="dock-ico"><Icon name="grid" size={22} /></span><span className="dock-label">Photos</span>
-        </Link>
-      </nav>
+      </div>
     </>
   );
 }
