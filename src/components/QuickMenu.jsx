@@ -87,7 +87,7 @@ const BTN = 50; // button size
 const GAP = 8; // minimum space between two buttons
 const RADII = [88, 76, 66]; // distances from the finger to try, roomiest first
 
-export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit }) {
+export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, removeAction }) {
   const { favPhotoIds, actions } = useLibrary();
   const me = useSession();
   const ref = useRef(null);
@@ -101,6 +101,7 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit }) 
     onSelect && mine && { key: 'select', label: 'Select', icon: 'check', run: () => onSelect(p) },
     onEdit && mine && { key: 'edit', label: 'Date / circles', icon: 'calendar', run: () => onEdit(p) },
     onMove && mine && { key: 'move', label: 'Move', icon: 'folder', run: () => onMove(p) },
+    removeAction && removeAction.can(p) && { key: 'rm', label: removeAction.label, icon: 'close', run: () => removeAction.run(p) },
     { key: 'dl', label: 'Download', icon: 'download', run: () => downloadPhotos([p]) },
     mine && { key: 'del', label: 'Delete', icon: 'trash', cls: 'qm-danger', run: () => { if (window.confirm('Delete this photo?')) actions.deletePhotos([p.id]); } },
   ].filter(Boolean);

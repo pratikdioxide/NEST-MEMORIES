@@ -179,16 +179,11 @@ export default function PersonPage({ pid, circleId }) {
           compact
           photos={shown}
           onOpen={(n) => openViewer(ids, n, { title: named ? circle.name : '' })}
-          extra={(p) => {
-            const f = faceByPhoto.get(p.id);
-            if (!f) return null;
-            const flip = (e) => { e.preventDefault(); e.stopPropagation(); actions.rejectFaces([f.id]); };
-            return <span role="button" tabIndex={0} className="pd-not" title="Not this person" aria-label="Not this person" onClick={flip} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') flip(e); }}><Icon name="close" size={13} strokeWidth={2.6} /></span>;
-          }}
+          removeAction={{ label: 'Not this person', can: (p) => faceByPhoto.has(p.id), run: (p) => { const f = faceByPhoto.get(p.id); if (f) actions.rejectFaces([f.id]); } }}
         />
       ) : <p className="hint">No photos yet.</p>}
 
       {mode === 'look' && circle && <CircleLookDialog circle={circle} onClose={() => setMode('')} />}
     </div>
   );
-}
+}``

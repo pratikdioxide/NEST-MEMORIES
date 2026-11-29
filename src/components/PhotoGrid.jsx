@@ -8,7 +8,7 @@ import { useQuickMenu, QuickMenu } from './QuickMenu';
 
 const PER_BLOCK = 40; // tiles per block; blocks far off screen are emptied (see Windowed)
 
-export default function PhotoGrid({ photos, onOpen, selecting = false, selected, onToggle, onSelect, onEdit, onMove, compact = false, extra }) {
+export default function PhotoGrid({ photos, onOpen, selecting = false, selected, onToggle, onSelect, onEdit, onMove, compact = false, extra, removeAction }) {
   const { commentCount, favPhotoIds, actions } = useLibrary();
   const qm = useQuickMenu();
   return (
@@ -38,7 +38,7 @@ export default function PhotoGrid({ photos, onOpen, selecting = false, selected,
           </div>
         </Windowed>
       ))}
-      {qm.menu && <QuickMenu menu={qm.menu} onClose={qm.close} onSelect={onSelect} onEdit={onEdit} onMove={onMove} />}
+      {qm.menu && <QuickMenu menu={qm.menu} onClose={qm.close} onSelect={onSelect} onEdit={onEdit} onMove={onMove} removeAction={removeAction} />}
     </>
   );
 }
