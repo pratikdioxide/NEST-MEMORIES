@@ -139,7 +139,7 @@ function roam(layer, bird, flap, size, dir, from, v0, onGone, ent) {
     while (deg - st.rot > 180) deg -= 360;
     while (deg - st.rot < -180) deg += 360;
     st.rot += (deg - st.rot) * Math.min(1, dt * 8);
-    const sc = lerp(0.93, 0.7, Math.min(1, (now - born) / 1500));
+    const sc = lerp(from.scale ?? 0.93, 0.7, Math.min(1, (now - born) / 1500));
     bird.style.transform = `translate(${st.x - size / 2}px, ${st.y - size / 2 + Math.sin(now / 350) * 3}px) scale(${st.flip}, 1) rotate(${st.rot}deg) scale(${sc})`;
     if (now - st.lf > 650) { st.lf = now; feather(st.x, st.y); }
     if (leaving) { // fully out of the window: gone for good
@@ -189,6 +189,9 @@ function fly(layer, origin, dir, word, onGone) {
     passPts.map((p) => ({ offset: p.t / SEG.B, opacity: p.opacity, transform: `translate(${p.x - size / 2}px, ${p.y - size / 2}px) scale(${dir}, 1) rotate(${p.rot}deg) scale(${p.scale})` })),
     { duration: DP, easing: 'linear', fill: 'forwards' }
   ).onfinish = () => {
+    // commit the final pose BEFORE cancelling the animation, otherwise the bird snaps to left:0/top:0 (top-left of the page) for a frame
+    bird.style.opacity = String(last.opacity ?? 1);
+    bird.style.transform = `translate(${last.x - size / 2}px, ${last.y - size / 2}px) scale(${dir}, 1) rotate(${last.rot}deg) scale(${last.scale})`;
     bird.getAnimations().forEach((an) => an.cancel());
     roam(layer, bird, flap, size, dir, last, passSpeed, onGone, ent);
   };
