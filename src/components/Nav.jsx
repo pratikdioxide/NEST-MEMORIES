@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Icon from './Icon';
@@ -43,6 +43,10 @@ export default function Nav() {
   const pillActive = isActive('/') ? 'home' : isActive('/timeline') ? 'timeline' : eventsActive ? 'events' : isActive('/photos') ? 'photos' : isActive('/circles') ? 'circles' : 'none';
 
   /* One highlight pill for the whole sidebar: it slides to the hovered link (even in another box) and glides back to the current page. */
+  const SLOTS = ['home', 'timeline', 'events', 'photos', 'circles'];
+  const [dockHover, setDockHover] = useState(null); // bottom bar: the pill follows the pointer / finger, then returns to the current page
+  const dockOver = (e) => { const el = e.target.closest && e.target.closest('.dock-item'); if (!el) return; const i = [...e.currentTarget.querySelectorAll('.dock-item')].indexOf(el); setDockHover(i >= 0 ? SLOTS[i] : null); };
+  const dockActive = dockHover || pillActive;
   const side = useRef(null);
   const placed = useRef(false);
   const place = (el) => {
@@ -127,34 +131,35 @@ export default function Nav() {
       </aside>
 
       {/* Mobile / tablet: one bar joined to the bottom edge: Nest + round add + profile menu on top, the five pages under them */}
-      <div className="dock-row">
-        <div className="dock-top">
-          <Link href="/" className="brand" aria-label="Nest home">
-            <LogoBadge />
-            <span className="brand-name" onClick={callBirdHome}>Nest</span>
-          </Link>
-          <div className="topbar-right">
-            <button type="button" className="topbar-add" onClick={() => openUpload({})} aria-label="Add memories" title="Add memories">
-              <Icon name="plus" size={19} strokeWidth={2.6} />
-            </button>
-            <UserMenu />
-          </div>
+      <header className="topbar">
+        <Link href="/" className="brand" aria-label="Nest home">
+          <LogoBadge />
+          <span className="brand-name" onClick={callBirdHome}>Nest</span>
+        </Link>
+        <div className="topbar-right">
+          <button type="button" className="topbar-add" onClick={() => openUpload({})} aria-label="Add memories" title="Add memories">
+            <Icon name="plus" size={19} strokeWidth={2.6} />
+          </button>
+          <UserMenu />
         </div>
-        <nav className="dock" data-active={pillActive} aria-label="Main">
+      </header>
+
+      <div className="dock-row">
+        <nav className="dock" data-active={dockActive} aria-label="Main" onMouseOver={dockOver} onMouseLeave={() => setDockHover(null)} onTouchEnd={() => setTimeout(() => setDockHover(null), 0)}>
           <span className="dock-lens" aria-hidden="true" />
-          <Link href="/" className={`dock-item ${isActive('/') ? 'is-active' : ''}`} aria-current={isActive('/') ? 'page' : undefined}>
+          <Link href="/" className={`dock-item ${isActive('/') ? 'is-active' : ''} ${dockActive === 'home' ? 'hot' : ''}`} aria-current={isActive('/') ? 'page' : undefined}>
             <span className="dock-ico"><Icon name="home" size={22} /></span><span className="dock-label">Home</span>
           </Link>
-          <Link href="/timeline" className={`dock-item ${isActive('/timeline') ? 'is-active' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}>
+          <Link href="/timeline" className={`dock-item ${isActive('/timeline') ? 'is-active' : ''} ${dockActive === 'timeline' ? 'hot' : ''}`} aria-current={isActive('/timeline') ? 'page' : undefined}>
             <span className="dock-ico"><Icon name="timeline" size={22} /></span><span className="dock-label">Timeline</span>
           </Link>
-          <Link href="/events" className={`dock-item ${eventsActive ? 'is-active' : ''}`} aria-current={eventsActive ? 'page' : undefined}>
+          <Link href="/events" className={`dock-item ${eventsActive ? 'is-active' : ''} ${dockActive === 'events' ? 'hot' : ''}`} aria-current={eventsActive ? 'page' : undefined}>
             <span className="dock-ico"><Icon name="sparkle" size={22} /></span><span className="dock-label">Events</span>
           </Link>
-          <Link href="/photos" className={`dock-item ${isActive('/photos') ? 'is-active' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}>
+          <Link href="/photos" className={`dock-item ${isActive('/photos') ? 'is-active' : ''} ${dockActive === 'photos' ? 'hot' : ''}`} aria-current={isActive('/photos') ? 'page' : undefined}>
             <span className="dock-ico"><Icon name="grid" size={22} /></span><span className="dock-label">Photos</span>
           </Link>
-          <Link href="/circles" className={`dock-item ${isActive('/circles') ? 'is-active' : ''}`} aria-current={isActive('/circles') ? 'page' : undefined}>
+          <Link href="/circles" className={`dock-item ${isActive('/circles') ? 'is-active' : ''} ${dockActive === 'circles' ? 'hot' : ''}`} aria-current={isActive('/circles') ? 'page' : undefined}>
             <span className="dock-ico"><Icon name="circles" size={22} /></span><span className="dock-label">Circles</span>
           </Link>
         </nav>

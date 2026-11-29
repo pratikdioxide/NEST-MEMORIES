@@ -105,7 +105,7 @@
 @media (prefers-reduced-motion: reduce) {
   .dock-row, .dock-lens, .dock-ico, .topbar-add, .topbar-add .icon { animation: none !important; transition-duration: 0.001ms !important; }
 }
-/* ===== One bar joined to the bottom edge: Nest, the round +, the profile menu, then the five pages ===== */
+/* ===== Bottom bar joined to the bottom edge (five pages) + a top bar that stays on screen while scrolling ===== */
 @media (max-width: 900px) {
   .dock-row {
     --dk-h: 56px;
@@ -115,20 +115,39 @@
     border-top: 1px solid var(--line-strong);
     box-shadow: 0 -12px 28px -20px rgba(0, 0, 0, 0.55);
   }
-  .dock-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px 4px; }
-  .dock-top .logo { width: 26px; height: 26px; }
-  .dock-top .brand { gap: 8px; }
-  .dock-top .brand-name { font-size: 1.25rem; }
-  .dock-top .topbar-right { height: 40px; gap: 10px; }
-  .dock-top .umenu, .dock-top .umenu-btn { height: 40px; }
-  .dock-top .topbar-add { width: 36px; height: 36px; }
   .dock { border-radius: 0; box-shadow: none; background: transparent; height: var(--dk-h); }
   .dock-lens::before { border-radius: 16px; }
-  /* the profile menu opens upward from the bar */
-  .dock-row .umenu-pop { position: absolute; top: auto; bottom: calc(100% + 12px); right: 0; left: auto; max-height: calc(100dvh - 220px); transform-origin: bottom right; }
-  .page { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .page { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 65; box-sizing: border-box; height: auto; min-height: 0; max-height: none;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px;
+    background: var(--surface); border-bottom: 1px solid var(--line-strong);
+    box-shadow: 0 12px 28px -22px rgba(0, 0, 0, 0.55);
+  }
+  .topbar .logo { width: 26px; height: 26px; }
+  .topbar .brand { gap: 8px; }
+  .topbar .brand-name { font-size: 1.25rem; }
+  .topbar .topbar-right, .topbar .umenu, .topbar .umenu-btn { height: 40px; }
+  .topbar .topbar-right { gap: 10px; }
+  .topbar .topbar-add { width: 36px; height: 36px; }
+  .topbar .umenu-pop { position: absolute; top: calc(100% + 12px); bottom: auto; right: 0; max-height: calc(100dvh - 190px); }
 }
 @media (max-width: 380px) {
   .dock-row { padding-left: 0; padding-right: 0; --dk-h: 52px; }
-  .dock-top { padding-left: 10px; padding-right: 10px; }
+  .topbar { padding-left: 10px; padding-right: 10px; }
+}
+
+/* ===== Same look as the PC sidebar: card background, solid black / white pill that follows the finger or pointer ===== */
+@media (max-width: 900px) {
+  .dock-lens::before { background: var(--text); inset: 0 4px; border-radius: 14px; }
+  .dock-item { color: var(--muted); }
+  .dock-item.is-active { color: var(--muted); }
+  .dock-item.hot, .dock-item.is-active.hot, .dock-item:hover.hot { color: var(--ink); }
+  .dock-item:hover:not(.hot) { color: var(--muted); }
+  .dock-item.hot .dock-label { font-weight: 800; }
+  [data-theme='dark'] .dock-row, [data-theme='dark'] .topbar {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.07), rgba(0, 0, 0, 0.45) 60%), rgba(10, 10, 10, 0.94);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
 }
