@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon';
 import UserCircle from './UserCircle';
 import { useLibrary } from '../core/store';
@@ -57,11 +57,23 @@ function Pie({ slices, total, active, onActive }) {
 /* Settings card: total size, photos / videos per person, and size per year as a pie chart.
    Worked out in the browser from the library that is already loaded, so it costs no extra request. */
 export default function StorageStats() {
-  const { photos } = useLibrary();
+  const { photos, refresh } = useLibrary();
   const me = useSession();
   const { get } = useProfiles();
   const admin = isAdmin(me);
   const [active, setActive] = useState(null);
+
+  // Keep the numbers fresh while this card is on screen: check right away, every 15 s, and when the tab is shown again.
+  // (refresh is a tiny version check; the whole library is only downloaded when something changed.)
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useEffect(() => {
+    const tick = () => { if (document.visibilityState === 'visible') refreshRef.current(); };
+    tick();
+    const t = setInterval(tick, 15000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', tick); };
+  }, []);
 
   const s = useMemo(() => {
     let total = 0, videos = 0, images = 0, videoBytes = 0, imageBytes = 0;

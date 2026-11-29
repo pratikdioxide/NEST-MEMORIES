@@ -34,6 +34,18 @@ export default function Lightbox() {
   const album = viewer?.albumId ? albumMap.get(viewer.albumId) : photo?.albumId ? albumMap.get(photo.albumId) : null;
   const canEdit = Boolean(photo && (me?.role === 'admin' || ownerOf(photo) === me?.id)); // items shared with you are view-only
   const go = (d) => photos.length && setViewerIndex((index + d + photos.length) % photos.length);
+  // Stories-style: tap the left / right edge to step, swipe sideways on touch screens
+  const touch = useRef(null);
+  const swiped = useRef(false);
+  const onTouchStart = (e) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY }; swiped.current = false; };
+  const onTouchEnd = (e) => {
+    const s0 = touch.current; touch.current = null;
+    if (!s0) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { swiped.current = true; go(dx < 0 ? 1 : -1); }
+  };
+  const tap = (d) => () => { if (swiped.current) { swiped.current = false; return; } go(d); };
 
   useEffect(() => { if (viewer && photos.length === 0) closeViewer(); }, [viewer, photos.length, closeViewer]);
   useEffect(() => {
@@ -78,10 +90,21 @@ export default function Lightbox() {
               <button type="button" className="icon-btn" onClick={requestClose} aria-label="Close viewer"><Icon name="close" /></button>
             </div>
           </div>
-          <div className="lb-stage">
-            <button type="button" className="lb-nav lb-prev" onClick={() => go(-1)} aria-label="Previous photo"><Icon name="left" size={26} strokeWidth={2.6} /></button>
+          <div className="lb-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+            {photos.length > 1 && (photos.length <= 20 ? (
+              <div className="lb-prog" aria-hidden="true">
+                {photos.map((p, i) => <i key={p.id} className={i <= index ? 'on' : ''} />)}
+              </div>
+            ) : (
+              <div className="lb-prog lb-prog-one" aria-hidden="true"><i className="on" style={{ width: `${((index + 1) / photos.length) * 100}%` }} /></div>
+            ))}
             <PhotoImg key={photo.id} photo={photo} full eager className="lb-img" alt={photo.caption || 'Photo'} />
-            <button type="button" className="lb-nav lb-next" onClick={() => go(1)} aria-label="Next photo"><Icon name="right" size={26} strokeWidth={2.6} /></button>
+            {photos.length > 1 && (
+              <>
+                <button type="button" className={`lb-zone lb-zone-prev${photo.kind === 'video' ? ' vid' : ''}`} onClick={tap(-1)} aria-label="Previous photo" />
+                <button type="button" className={`lb-zone lb-zone-next${photo.kind === 'video' ? ' vid' : ''}`} onClick={tap(1)} aria-label="Next photo" />
+              </>
+            )}
           </div>
           <div className="lb-rail" ref={railRef}>
             {photos.map((p, i) => (
@@ -146,4 +169,4 @@ export default function Lightbox() {
       {moving && <MoveDialog ids={[photo.id]} onClose={() => setMoving(false)} />}
     </div>
   );
-                                                                                                                     }
+}

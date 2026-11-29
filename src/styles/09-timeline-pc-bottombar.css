@@ -105,3 +105,22 @@ video.lb-img { background: #000; }
 .lobby-add.share { right: 42px; }
 .lobby-add.share.on { opacity: 1; transform: scale(1); background: var(--terra); color: var(--ink); }
 .lobby-chip { position: absolute; left: 6px; top: 6px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border-radius: 999px; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 1.2; pointer-events: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+
+/* ---------- viewer: stories-style edge taps + progress segments ---------- */
+.lb-nav { display: none; }
+.lb-prog { position: absolute; z-index: 3; top: 6px; left: 16px; right: 16px; display: flex; gap: 3px; pointer-events: none; }
+.lb-prog i { flex: 1; height: 3px; border-radius: 999px; background: rgba(128, 128, 128, 0.35); }
+.lb-prog i.on { background: var(--text, #111); }
+.lb-prog-one i { flex: none; transition: width 0.2s ease; }
+.lb-zone {
+  position: absolute; top: 0; bottom: 0; z-index: 2; width: 28%; padding: 0; border: 0; background: transparent;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; outline: none; transition: background-color 0.18s;
+}
+.lb-zone-prev { left: 0; cursor: w-resize; background-image: linear-gradient(to right, rgba(0, 0, 0, 0), transparent); }
+.lb-zone-next { right: 0; cursor: e-resize; }
+.lb-zone-prev:hover, .lb-zone-prev:active { background: linear-gradient(to right, rgba(0, 0, 0, 0.18), transparent); }
+.lb-zone-next:hover, .lb-zone-next:active { background: linear-gradient(to left, rgba(0, 0, 0, 0.18), transparent); }
+.lb-zone:focus-visible { background: rgba(0, 0, 0, 0.12); }
+/* videos: keep the bottom strip free so the play bar stays usable */
+.lb-zone.vid { bottom: 72px; }
+@media (max-width: 900px) { .lb-prog { top: 4px; left: 10px; right: 10px; } .lb-zone { width: 32%; } }
