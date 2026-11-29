@@ -83,6 +83,15 @@ Anything you post in the private channel from the Telegram app (photos, videos, 
 - **Take back:** photos handed to Ashish (including `#in` / `#ashish` ones) can be taken back with **Take back** (Photos, Lobby or an event). Items Ashish uploaded himself cannot be taken back.
 - **Own events only:** Ashish can only file photos into events and random days he owns; the server ignores anything else.
 
+## People in photos (the Circles page, `/circles`)
+
+- **What it does.** The browser looks for faces in your photos (and one preview frame of each video), groups the same person together, and asks **Who is this?**. Naming a group makes a circle with that face as its picture, or you can link the group to a circle you already have, or merge two groups that are the same person. You can also change the picture, rename, hide a group, or take a wrong face out of a person.
+- **New media.** Anything added later (Lobby, upload, anywhere) is scanned when the site is quiet. A face that matches a named person shows under **Recent** as *Is this X?*, and the photo only gets that circle after you press **Yes**.
+- **Where it runs.** Entirely in the browser with [face-api.js](https://github.com/vladmandic/face-api) (`@vladmandic/face-api`). The three model files live in `public/models` (about 12 MB, downloaded once and cached; they only load after you press *Start scanning*). No pictures leave the site; the database stores each face's position and a 128-number fingerprint.
+- **Scanning uses each photo's preview image** (about 320 px), so very small faces in big group shots are skipped. Same-person matching is a best guess: use Merge / Not this person to fix mistakes.
+- **Privacy.** Face fingerprints are biometric data. They are stored per user, visible only to that user, and scanning is off until someone turns it on.
+- Database: new tables `people`, `faces` and `face_scans` (created automatically on first start). API: `GET/POST /api/faces`.
+
 ## Photo dates and circles
 
 - **Date taken, found automatically.** When you drag & drop, paste or pick files, each one is read for its real date: the photo's EXIF (JPEG, HEIC, PNG, WebP), a video's creation time (MP4/MOV), then a date in the file name (`IMG_20230415_…`, WhatsApp, Pixel), then the file's own date. Every file shows where its date came from, and you can change the day and time per file, use **Same day for all**, or **Undo** back to the detected one.

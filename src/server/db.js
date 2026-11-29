@@ -114,6 +114,36 @@ create table if not exists passwords (
   user_id text primary key,
   hash text not null
 );
+create table if not exists people (
+  id text not null,
+  owner text not null,
+  name text not null default '',
+  circle_id text,
+  cover_face text,
+  hidden boolean not null default false,
+  created_at timestamptz not null default now(),
+  primary key (owner, id)
+);
+create table if not exists faces (
+  id text primary key,
+  owner text not null,
+  photo_id text not null,
+  box jsonb not null,
+  emb text not null,
+  person_id text,
+  status text not null default 'auto',
+  rej jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists faces_owner_idx on faces (owner);
+create index if not exists faces_photo_idx on faces (photo_id);
+create table if not exists face_scans (
+  owner text not null,
+  photo_id text not null,
+  n int not null default 0,
+  at timestamptz not null default now(),
+  primary key (owner, photo_id)
+);
 `;
 
 export function ready() {

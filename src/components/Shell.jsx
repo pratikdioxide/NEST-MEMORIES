@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { ThemeProvider } from '../core/theme';
 import { StoreProvider } from '../core/store';
+import { FacesProvider } from '../core/faces';
 import { SessionProvider } from '../core/session';
 import { ProfilesProvider, useProfiles } from '../core/profiles';
 import { UIProvider, useUI } from '../core/ui';
@@ -66,12 +67,14 @@ export default function Shell({ userId, children }) {
       <ProfilesProvider>
         <LiveSession userId={userId}>
           <StoreProvider>
-            <UIProvider>
-              <div className="bg-pattern" aria-hidden="true" />
-              <Nav />
-              <main className="page">{children}</main>
-              <Overlays />
-            </UIProvider>
+            <FacesProvider>
+              <UIProvider>
+                <div className="bg-pattern" aria-hidden="true" />
+                <Nav />
+                <main className="page">{children}</main>
+                <Overlays />
+              </UIProvider>
+            </FacesProvider>
           </StoreProvider>
         </LiveSession>
       </ProfilesProvider>
