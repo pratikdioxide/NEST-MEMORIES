@@ -65,7 +65,7 @@ export function CopyButton({ photo, className = 'btn btn-ghost btn-sm' }) {
     setTimeout(() => setState(''), 2200);
   };
   return (
-    <button type="button" className={className} disabled={!photo} onClick={go} aria-live="polite">
+    <button type="button" className={`${className}${state && state !== 'failed' ? ' done' : ''}`} disabled={!photo} onClick={go} aria-live="polite">
       <Icon name={state && state !== 'failed' ? 'check' : 'copy'} size={className.includes('lb-act') ? 19 : 15} />
       {(() => { const txt = state === 'image' ? 'Copied' : state === 'link' ? 'Link copied' : state === 'failed' ? 'Failed' : 'Copy'; return className.includes('lb-act') ? <span>{txt}</span> : txt; })()}
     </button>

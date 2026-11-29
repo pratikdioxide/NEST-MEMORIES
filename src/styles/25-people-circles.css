@@ -280,3 +280,11 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
   .ecard:hover .owner-mark { transform: scale(0.72); }
   .ecard:hover { transform: none; }
 }
+
+
+/* ---------- Copy button: turns green for a moment after it has copied (same look as the Cover button when it is on) ---------- */
+.lb-act.done, .lb-act.done .icon, .lb-act.done span { color: #1f9d55; }
+.lb-act.done, .lb-act.done:hover { border-color: color-mix(in srgb, #1f9d55 45%, var(--line)); background: color-mix(in srgb, #1f9d55 14%, var(--surface-2)); }
+.lb-act.done .icon { opacity: 1; stroke-width: 2.6; }
+.btn.done, .btn.done:hover { color: #1f9d55; border-color: color-mix(in srgb, #1f9d55 45%, var(--line)); background: color-mix(in srgb, #1f9d55 14%, var(--surface)); }
+[data-theme='dark'] .lb-act.done, [data-theme='dark'] .lb-act.done .icon, [data-theme='dark'] .lb-act.done span, [data-theme='dark'] .btn.done { color: #3ddc84; }
