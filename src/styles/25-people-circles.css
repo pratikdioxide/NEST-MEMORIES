@@ -297,3 +297,13 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
   .ecard .vid-badge svg { width: 7px; height: 7px; }
   .ecard .collage-more { font-size: 0.95rem; }
 }
+
+
+/* Event cards: photo + video counts as small icon pills (same look as the timeline cards) */
+.ecard-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
+.ecard-counts .tl-pill { padding: 3px 9px; font-size: 11.5px; gap: 5px; cursor: inherit; }
+@media (max-width: 640px) {
+  .ecard-counts { gap: 4px; margin-top: 2px; }
+  .ecard-counts .tl-pill { padding: 2px 6px; font-size: 10px; gap: 3px; }
+  .ecard-counts .tl-pill .icon, .ecard-counts .tl-pill svg { width: 11px; height: 11px; }
+}
