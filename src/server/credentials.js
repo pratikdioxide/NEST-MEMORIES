@@ -39,13 +39,7 @@ const sha = (v) => createHash('sha256').update(String(v)).digest();
 
 export async function checkPassword(userId, attempt) {
   if (typeof attempt !== 'string') return false;
-  if (dbConfigured()) {
-    // If a stored hash exists but can't be read right now, refuse instead of falling back to the old password.
-    try {
-      const { rows } = await query('select hash from passwords where user_id = $1', [userId]);
-      if (rows[0]) return await verifyHash(rows[0].hash, attempt);
-    } catch (e) { return false; }
-  }
+  // Only the Render environment variable is checked (PRATIK_PASSWORD / ASHISH_PASSWORD). The database is never used for passwords.
   const real = passwordFor(userId);
   if (!real) return false;
   return timingSafeEqual(sha(real), sha(attempt));
