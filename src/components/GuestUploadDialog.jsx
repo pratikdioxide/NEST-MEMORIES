@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
+import ImageEditor from './ImageEditor';
 import { USERS } from '../core/users';
 import { plural } from '../core/utils';
 import { MAX_BYTES, isImage, isVideo, uploadMany } from '../core/media';
@@ -14,6 +15,7 @@ export default function GuestUploadDialog({ who, onClose }) {
   const input = useRef(null);
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(0);
+  const [editId, setEditId] = useState(null); // the picture open in the editor
   const [fst, setFst] = useState([]); // per file: wait | live | done | fail
   const [fpct, setFpct] = useState([]); // per file: 0-100
   const [over, setOver] = useState(false);
@@ -68,6 +70,10 @@ export default function GuestUploadDialog({ who, onClose }) {
     return () => window.removeEventListener('paste', onPaste);
   }, []);
 
+  const applyEdit = (id, file) => { // the edited picture replaces the chosen file, so it is the one that gets uploaded
+    setFiles((cur) => cur.map((f) => { if (f.id !== id) return f; URL.revokeObjectURL(f.url); return { ...f, file, url: URL.createObjectURL(file), pictureEdited: true }; }));
+    setEditId(null);
+  };
   const remove = (id) => setFiles((cur) => cur.filter((f) => { if (f.id === id) URL.revokeObjectURL(f.url); return f.id !== id; }));
   const setWhen = (id, patch) => setFiles((cur) => cur.map((f) => (f.id === id ? { ...f, ...patch, edited: true, source: 'manual' } : f)));
   const resetWhen = (id) => setFiles((cur) => cur.map((f) => (f.id === id ? { ...f, date: f.auto.date, time: f.auto.time, source: f.auto.source, edited: false } : f)));
@@ -166,7 +172,7 @@ export default function GuestUploadDialog({ who, onClose }) {
                         <span className="up-info">
                           <span className="up-name" title={f.file.name}>{f.file.name}</span>
                           <span className={`up-src ${f.source === 'exif' || f.source === 'video' || f.source === 'name' ? 'is-found' : ''}`}>
-                            {stateOf(i) === 'done' ? 'Done' : stateOf(i) === 'fail' ? 'Failed' : stateOf(i) === 'live' ? `Uploading ${fpct[i] || 0}%` : stateOf(i) === 'wait' ? 'Waiting' : f.detecting ? 'Looking for the date…' : SOURCE_LABEL[f.source]}
+                            {stateOf(i) === 'done' ? 'Done' : stateOf(i) === 'fail' ? 'Failed' : stateOf(i) === 'live' ? `Uploading ${fpct[i] || 0}%` : stateOf(i) === 'wait' ? 'Waiting' : f.detecting ? 'Looking for the date…' : `${f.pictureEdited ? 'Edited · ' : ''}${SOURCE_LABEL[f.source]}`}
                             {!busy && f.edited && <button type="button" onClick={() => resetWhen(f.id)}>Undo</button>}
                           </span>
                         </span>
@@ -174,6 +180,7 @@ export default function GuestUploadDialog({ who, onClose }) {
                           <input className="field" type="date" value={f.date} disabled={Boolean(busy)} onChange={(e) => setWhen(f.id, { date: e.target.value })} aria-label={`Date for ${f.file.name}`} />
                           <input className="field" type="time" value={f.time} disabled={Boolean(busy)} onChange={(e) => setWhen(f.id, { time: e.target.value || '12:00' })} aria-label={`Time for ${f.file.name}`} />
                         </span>
+                        {!isVideo(f.file) && <button type="button" className="up-edit" disabled={Boolean(busy)} onClick={() => setEditId(f.id)} aria-label={`Edit ${f.file.name}`}><Icon name="crop" size={14} strokeWidth={2.4} /></button>}
                         <button type="button" className="up-rm" disabled={Boolean(busy)} onClick={() => remove(f.id)} aria-label={`Remove ${f.file.name}`}><Icon name="close" size={13} strokeWidth={3} /></button>
                         {stateOf(i) === 'live' && <span className="up-fbar" style={{ width: `${fpct[i] || 0}%` }} aria-hidden="true" />}
                       </li>
@@ -199,6 +206,7 @@ export default function GuestUploadDialog({ who, onClose }) {
           </div>
         )}
       </div>
+      {editId && (() => { const f = files.find((x) => x.id === editId); return f ? <ImageEditor source={f.file} name={f.file.name} onCancel={() => setEditId(null)} onSave={(file) => applyEdit(f.id, file)} /> : null; })()}
     </div>
   );
 }

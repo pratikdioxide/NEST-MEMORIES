@@ -23,6 +23,7 @@ import '../styles/24-circle-picker-dropdown.css';
 import '../styles/25-people-circles.css';
 import '../styles/26-confirm-dialog.css';
 import '../styles/27-recently-deleted.css';
+import '../styles/28-image-editor.css';
 import '../components/skeletons/skeleton.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';

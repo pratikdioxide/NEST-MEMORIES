@@ -22,7 +22,8 @@ const withAshish = (list) => {
 const initial = { albums: [], photos: [], comments: [], circles: withAshish([]), favPhotos: [], favAlbums: [], ready: false, error: '' };
 
 /* The server sends photos without URLs or empty fields; put them back. */
-const inflate = (p) => ({ ...p, src: `/api/media/${p.id}`, thumb: p.th ? `/api/media/${p.id}?thumb=1` : null, sharedWith: p.sharedWith || [], sharedFrom: p.sharedFrom || null, circleIds: p.circleIds || [] });
+const vq = (p, first) => (p.ev ? `${first}v=${p.ev}` : ''); // an edited photo carries a version so the browser fetches the new picture
+const inflate = (p) => ({ ...p, src: `/api/media/${p.id}${vq(p, '?')}`, thumb: p.th ? `/api/media/${p.id}?thumb=1${vq(p, '&')}` : null, sharedWith: p.sharedWith || [], sharedFrom: p.sharedFrom || null, circleIds: p.circleIds || [] });
 
 /* The photo an event / random day falls back to as its cover when the chosen one is gone: the first picture by date (a photo before a video).
    Same rule as the server (src/server/covers.js), so what you see now is what you get after a reload. */
@@ -106,6 +107,7 @@ function reducer(state, a) {
       return { ...state, photos: state.photos.map((p) => (ids.has(p.id) ? { ...p, circleIds: [...new Set([...(p.circleIds || []).filter((x) => !rm.has(x)), ...(a.add || [])])] } : p)) };
     }
     case 'setThumb': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, th: 1, thumb: `/api/media/${p.id}?thumb=1` } : p)) };
+    case 'replaceImage': { const ev = Date.now(); return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, tgMsgId: a.tgMsgId, size: a.size, w: a.w, h: a.h, mime: a.mime, name: a.name, ev, th: a.thumbMsgId ? 1 : p.th, src: `/api/media/${p.id}?v=${ev}`, thumb: a.thumbMsgId ? `/api/media/${p.id}?thumb=1&v=${ev}` : p.thumb } : p)) }; }
     case 'updatePhoto': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) };
     case 'addCircle': return { ...state, circles: [...state.circles, a.circle] };
     case 'updateCircle': return { ...state, circles: state.circles.map((c) => (c.id === a.id ? { ...c, ...a.patch } : c)) };
@@ -467,6 +469,8 @@ export function StoreProvider({ children }) {
     transferAlbum: (id, userId) => act({ type: 'transferAlbum', id, userId }),
     sharePhotos: (ids, userId, shared = true) => act({ type: 'sharePhotos', ids, userId, shared }),
     updatePhoto: (id, patch) => act({ type: 'updatePhoto', id, patch }),
+    /* An edited photo (already stored in Telegram with its preview) takes the place of the old one. */
+    replaceImage: (id, f) => act({ type: 'replaceImage', id, tgMsgId: f.tgMsgId, thumbMsgId: f.thumbMsgId || null, size: f.size, w: f.w, h: f.h, mime: f.mime, name: f.name }),
     setThumb: (id, thumbMsgId) => act({ type: 'setThumb', id, thumbMsgId }),
     addCircle: (name, albumIds, tint = 0, icon = '', color = '', kind = 'other') => { const id = uid('c-'); act({ type: 'addCircle', circle: { id, name, albumIds, tint, kind, ...(icon ? { icon } : {}), ...(color ? { color } : {}) } }); return id; },
     updateCircle: (id, patch) => act({ type: 'updateCircle', id, patch }),

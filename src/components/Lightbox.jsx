@@ -5,6 +5,7 @@ import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import CommentBox from './CommentBox';
 import PhotoEditDialog from './PhotoEditDialog';
+import ImageEditor from './ImageEditor';
 import MoveDialog from './MoveDialog';
 import { CircleAvatar } from './CirclePicker';
 import { CopyButton, DownloadButton } from './PhotoActions';
@@ -15,6 +16,8 @@ import { useSession } from '../core/session';
 import { ownerOf } from '../core/users';
 import { fmtDate } from '../core/utils';
 import { confirmDeletePhotos } from '../core/confirm';
+import { uploadMedia } from '../core/media';
+import { notify } from '../core/toast';
 
 export default function Lightbox() {
   const { viewer, closeViewer, setViewerIndex } = useUI();
@@ -24,6 +27,7 @@ export default function Lightbox() {
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [imgEdit, setImgEdit] = useState(null); // { id, src, name } of the photo being rotated / cropped / zoomed
   const [sheet, setSheet] = useState(false); // mobile: tabs + actions live in a bottom sheet opened from the 3 dots
   const requestClose = () => { if (closing) return; setClosing(true); setTimeout(closeViewer, 200); };
   const railRef = useRef(null);
@@ -146,6 +150,7 @@ export default function Lightbox() {
                     </button>
                   );
                 })()}
+                {canEdit && photo.kind === 'image' && <button type="button" className="lb-act" onClick={() => setImgEdit({ id: photo.id, src: photo.src, name: photo.name })}><Icon name="crop" size={19} /><span>Edit</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)}><Icon name="calendar" size={19} /><span>Date</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setMoving(true)}><Icon name="folder" size={19} /><span>Move</span></button>}
                 {canEdit && <button type="button" className="lb-act danger" onClick={async () => { if (await confirmDeletePhotos(1)) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={19} /><span>Delete</span></button>}
@@ -164,6 +169,14 @@ export default function Lightbox() {
         </aside>
       </div>
       {editing && <PhotoEditDialog ids={[photo.id]} onClose={() => setEditing(false)} />}
+      {imgEdit && <ImageEditor source={imgEdit.src} name={imgEdit.name} onCancel={() => setImgEdit(null)}
+        onSave={async (file) => {
+          // the edited picture goes to Telegram again (with its preview) and takes the old one's place
+          const r = await uploadMedia(file).catch(() => { throw new Error('Could not upload the edited photo. Try again.'); });
+          actions.replaceImage(imgEdit.id, r);
+          setImgEdit(null);
+          notify({ key: 'img-edit', type: 'success', title: 'Photo updated' });
+        }} />}
       {moving && <MoveDialog ids={[photo.id]} onClose={() => setMoving(false)} />}
     </div>
   );

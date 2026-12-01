@@ -52,6 +52,7 @@ create table if not exists photos (
 );
 alter table photos add column if not exists shared_with jsonb not null default '[]'::jsonb;
 alter table photos add column if not exists shared_from text;
+alter table photos add column if not exists edited_v bigint;
 alter table albums add column if not exists created_by text;
 update photos set shared_from = owner, owner = 'ashish', shared_with = '[]'::jsonb where shared_with @> '["ashish"]'::jsonb and owner <> 'ashish';
 update photos set shared_with = '[]'::jsonb where shared_with @> '["ashish"]'::jsonb;

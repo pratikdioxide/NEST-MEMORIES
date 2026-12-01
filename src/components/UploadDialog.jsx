@@ -8,6 +8,7 @@ import { fmtDate, plural, todayISO } from '../core/utils';
 import { MAX_BYTES, isImage, isVideo, uploadMany } from '../core/media';
 import { SOURCE_LABEL, detectTakenAt, makeTaken, quickGuess } from '../core/photoDate';
 import CirclePicker from './CirclePicker';
+import ImageEditor from './ImageEditor';
 import { notify } from '../core/toast';
 
 export default function UploadDialog() {
@@ -24,6 +25,7 @@ export default function UploadDialog() {
   const [circleSel, setCircleSel] = useState(() => new Set()); // circles besides All (All is always on)
   const [allDate, setAllDate] = useState('');
   const [busy, setBusy] = useState(0);
+  const [editId, setEditId] = useState(null); // the picture open in the editor
   const [fst, setFst] = useState([]); // per file: wait | live | done | fail
   const [fpct, setFpct] = useState([]); // per file: 0-100
   const warn = (text, type = 'error') => notify({ key: 'upload', type, title: type === 'error' ? 'Couldn’t add files' : 'Some files skipped', text });
@@ -79,6 +81,11 @@ export default function UploadDialog() {
     return () => window.removeEventListener('paste', onPaste);
   }, []);
 
+  /* the edited picture replaces the chosen file, so it is the one that gets uploaded (dates and caption stay) */
+  const applyEdit = (id, file) => {
+    setFiles((cur) => cur.map((f) => { if (f.id !== id) return f; URL.revokeObjectURL(f.url); return { ...f, file, url: URL.createObjectURL(file), pictureEdited: true }; }));
+    setEditId(null);
+  };
   const remove = (id) => setFiles((cur) => cur.filter((f) => { if (f.id === id) URL.revokeObjectURL(f.url); return f.id !== id; }));
 
   const setWhen = (id, patch) => setFiles((cur) => cur.map((f) => (f.id === id ? { ...f, ...patch, edited: true, source: 'manual' } : f)));
@@ -178,7 +185,7 @@ export default function UploadDialog() {
                       <span className="up-info">
                         <span className="up-name" title={f.file.name}>{f.file.name}</span>
                         <span className={`up-src ${f.source === 'exif' || f.source === 'video' || f.source === 'name' ? 'is-found' : ''}`}>
-                          {stateOf(i) === 'done' ? 'Done' : stateOf(i) === 'fail' ? 'Failed' : stateOf(i) === 'live' ? `Uploading ${fpct[i] || 0}%` : stateOf(i) === 'wait' ? 'Waiting' : f.detecting ? 'Looking for the date…' : SOURCE_LABEL[f.source]}
+                          {stateOf(i) === 'done' ? 'Done' : stateOf(i) === 'fail' ? 'Failed' : stateOf(i) === 'live' ? `Uploading ${fpct[i] || 0}%` : stateOf(i) === 'wait' ? 'Waiting' : f.detecting ? 'Looking for the date…' : `${f.pictureEdited ? 'Edited · ' : ''}${SOURCE_LABEL[f.source]}`}
                           {!busy && f.edited && <button type="button" onClick={() => resetWhen(f.id)}>Undo</button>}
                         </span>
                       </span>
@@ -186,6 +193,7 @@ export default function UploadDialog() {
                         <input className="field" type="date" value={f.date} disabled={Boolean(busy)} onChange={(e) => setWhen(f.id, { date: e.target.value })} aria-label={`Date for ${f.file.name}`} />
                         <input className="field" type="time" value={f.time} disabled={Boolean(busy)} onChange={(e) => setWhen(f.id, { time: e.target.value || '12:00' })} aria-label={`Time for ${f.file.name}`} />
                       </span>
+                      {!isVideo(f.file) && <button type="button" className="up-edit" disabled={Boolean(busy)} onClick={() => setEditId(f.id)} aria-label={`Edit ${f.file.name}`}><Icon name="crop" size={14} strokeWidth={2.4} /></button>}
                       <button type="button" className="up-rm" disabled={Boolean(busy)} onClick={() => remove(f.id)} aria-label={`Remove ${f.file.name}`}><Icon name="close" size={13} strokeWidth={3} /></button>
                       <input className="field up-cap" value={f.caption} maxLength={2000} placeholder="Caption (optional)" aria-label={`Caption for ${f.file.name}`} disabled={Boolean(busy)}
                         onChange={(e) => setFiles((cur) => cur.map((x) => (x.id === f.id ? { ...x, caption: e.target.value } : x)))} />
@@ -259,6 +267,7 @@ export default function UploadDialog() {
           </button>
         </div>
       </div>
+      {editId && (() => { const f = files.find((x) => x.id === editId); return f ? <ImageEditor source={f.file} name={f.file.name} onCancel={() => setEditId(null)} onSave={(file) => applyEdit(f.id, file)} /> : null; })()}
     </div>
   );
 }

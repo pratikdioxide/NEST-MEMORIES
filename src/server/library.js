@@ -1,6 +1,6 @@
 /* Reads and writes the library in Neon. The client sends the same small actions its reducer uses ("ops"). */
 import { query, tx } from './db';
-import { ignoreMessages } from './telegram';
+import { ignoreMessages, isOwnRecent } from './telegram';
 import { purgeSoon } from './trash';
 import { repairCovers } from './covers';
 import { USERS } from '../core/users';
@@ -16,6 +16,7 @@ const album = (r) => ({ id: r.id, type: r.type, title: r.title, date: r.date, en
 const photo = (r) => {
   const o = { id: r.id, albumId: r.album_id, kind: r.kind, mime: r.mime, name: r.name, size: Number(r.size), w: r.w, h: r.h, duration: r.duration, takenAt: r.taken_at, caption: r.caption, owner: r.owner };
   if (r.thumb_msg_id) o.th = 1;
+  if (r.edited_v) o.ev = Number(r.edited_v); // edited in the app: changes the image URL so browsers drop the old cached picture
   if (r.shared_from) o.sharedFrom = r.shared_from;
   if (Array.isArray(r.shared_with) && r.shared_with.length) o.sharedWith = r.shared_with;
   if (Array.isArray(r.circle_ids) && r.circle_ids.length) o.circleIds = r.circle_ids;
@@ -292,6 +293,17 @@ async function apply(c, me, admin, op) {
     case 'setThumb': { // a preview image for a video that had none
       const tid = int(op.thumbMsgId);
       if (tid > 0) await c.query(`update photos set thumb_msg_id = $2 where id = $1 and kind = 'video' and thumb_msg_id is null and ${mine()}`, [str(op.id, 80), tid]);
+      break;
+    }
+    case 'replaceImage': { // a photo edited in the app (rotate / crop / zoom): the new file (and its preview) replaces the old one
+      const tg = int(op.tgMsgId);
+      if (tg <= 0 || !isOwnRecent(tg)) break; // only a file this server just stored in Telegram
+      const tid = int(op.thumbMsgId);
+      const th = tid > 0 && isOwnRecent(tid) ? tid : null;
+      await c.query(
+        `update photos set tg_msg_id = $2, thumb_msg_id = $3, size = $4, w = $5, h = $6, mime = $7, name = $8, edited_v = $9 where id = $1 and kind = 'image' and ${mine()}`,
+        [str(op.id, 80), tg, th, int(op.size), Math.max(1, int(op.w, 1)), Math.max(1, int(op.h, 1)), str(op.mime, 100) || 'image/jpeg', str(op.name, 300), Date.now()]
+      );
       break;
     }
     case 'updatePhoto': {
