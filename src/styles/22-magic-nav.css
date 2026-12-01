@@ -285,9 +285,9 @@
 /* ---------- Recently deleted: small count on the trash icon (PC sidebar). Red in both themes, text always readable. ---------- */
 @media (min-width: 901px) {
   .sidebar .sb-trash-count {
-    position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box;
-    border-radius: 999px; background: var(--sb-red); color: #fff; font-size: 9.5px; font-weight: 800; line-height: 16px; text-align: center;
-    pointer-events: none; box-shadow: 0 0 0 2px var(--surface, var(--bg));
+    position: absolute; top: 1px; right: 1px; min-width: 13px; height: 13px; padding: 0 3px; box-sizing: border-box;
+    border-radius: 999px; background: var(--sb-red); color: #fff; font-size: 8.5px; font-weight: 800; line-height: 13px; text-align: center;
+    pointer-events: none; box-shadow: 0 0 0 1.5px var(--surface, var(--bg));
   }
-  [data-theme='dark'] .sidebar .sb-trash-count { color: #1a0604; box-shadow: 0 0 0 2px #0a0a0a; }
+  [data-theme='dark'] .sidebar .sb-trash-count { color: #1a0604; box-shadow: 0 0 0 1.5px #0a0a0a; }
 }
