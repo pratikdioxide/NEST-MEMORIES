@@ -346,10 +346,10 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
 
   /* slideshow + thumbnails take the free height; the slideshow is the part that gives way */
   .home-main { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
-  .home-main .stage { flex: 0 1 auto; height: min(40dvh, 320px); min-height: 140px; } /* shorter big slideshow; it only shrinks further if the screen is tiny */
+  .home-main .stage { flex: 0 1 auto; height: min(47dvh, 390px); min-height: 170px; } /* big main slideshow: taller, the small thumbnails below stay small */
   /* the 4 thumbnails (3 + "+N more"): natural size, centred, no sideways scrolling */
   .home-rail { flex: none; justify-content: center; gap: 10px; padding: 3px 4px; overflow: visible; }
-  .home-rail button, .rail-more-wrap { width: 64px; height: 44px; }
+  .home-rail button, .rail-more-wrap { width: 52px; height: 36px; border-radius: 10px; }
 
   /* the two boxes in one row, then the Lobby box full width */
   .home-side { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -456,3 +456,18 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
   .comments.compact .comment-form .btn { height: 32px; padding: 0 12px; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .tl-pop { animation: none; } .tl-caret { transition-duration: 0.001ms !important; } }
+
+/* =====================================================================
+   Home slideshow controls
+   PC / tablet: the prev / pause / next pill sits bottom-right.
+   Phone (<= 720px): title + the 3 buttons share ONE row at the top of the slideshow.
+   ===================================================================== */
+.stage-title { right: 24px; }
+.stage-ctrl { top: auto; left: auto; right: 24px; bottom: 24px; }
+.stage-chips { max-width: calc(100% - 170px); }
+@media (max-width: 720px) {
+  .stage-title { top: 16px; left: 16px; right: 112px; height: 32px; font-size: 1.2rem; line-height: 32px; text-wrap: nowrap; }
+  .stage-title p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stage-ctrl { top: 16px; right: 14px; left: auto; bottom: auto; }
+  .stage-chips { left: 16px; bottom: 16px; max-width: calc(100% - 32px); }
+}
