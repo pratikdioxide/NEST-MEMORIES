@@ -84,8 +84,8 @@ export function useQuickMenu() {
 }
 
 const BTN = 50; // button size
-const GAP = 8; // minimum space between two buttons
-const RADII = [88, 76, 66]; // distances from the finger to try, roomiest first
+const GAP = 10; // minimum space between two neighbouring buttons
+const PHOTO_MAX = 130; // the lifted photo is shown at most this big (px), so the ring always has room
 
 export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, removeAction }) {
   const { favPhotoIds, actions } = useLibrary();
@@ -107,38 +107,30 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, re
   ].filter(Boolean);
   const n = items.length;
 
-  // Smart placement: try arcs in every direction (and a few radii), keep the one where every button is fully on screen,
-  // preferring "above the finger". Near an edge or corner the fan simply turns away from it instead of squashing.
+  // One full ring: the buttons sit on a circle around the lifted photo, evenly spaced (360° / count) starting at the top,
+  // so 4, 5, 6 or 7 actions always look the same. The ring grows just enough to clear the photo and to keep neighbours apart,
+  // and the whole thing slides inside the screen if the photo was near an edge.
   useLayoutEffect(() => {
     const vw = window.innerWidth, vh = window.innerHeight;
     const r = menu.rect;
-    const cx = Math.max(r.left + 12, Math.min(menu.x, r.right - 12));
-    const cy = Math.max(r.top + 12, Math.min(menu.y, r.bottom - 12));
-    const m = BTN / 2 + 8;
-    const box = { l: m, r: vw - m, t: m + 34, b: vh - m - 14 }; // t / b leave room for the status bar and gesture bar
-    let best = null;
-    for (const R of RADII) {
-      const step = Math.max(34, 2 * Math.asin((BTN + GAP) / (2 * R)) * 180 / Math.PI);
-      const total = step * (n - 1);
-      for (let c = -270; c < 90; c += 15) { // centre direction of the fan, -90 = straight up
-        let pts = items.map((it, i) => {
-          const a = (c - total / 2 + step * i) * Math.PI / 180;
-          return { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) };
-        });
-        if (Math.sin(c * Math.PI / 180) > 0.2) pts = pts.reverse(); // fan opens downward: keep the first action on the left
-        const over = pts.reduce((sum, q) => sum + Math.max(0, box.l - q.x) + Math.max(0, q.x - box.r) + Math.max(0, box.t - q.y) + Math.max(0, q.y - box.b), 0);
-        const dev = Math.abs((((c + 90) % 360) + 540) % 360 - 180); // degrees away from "up"
-        const score = over * 20 + dev * 0.2 + (RADII[0] - R) * 0.4;
-        if (!best || score < best.score) best = { score, pts, over };
-      }
-    }
-    // only if nothing fits at all (a very small screen) squeeze each button inside
-    const pts = best.over > 0
-      ? best.pts.map((q) => ({ x: Math.min(box.r, Math.max(box.l, q.x)), y: Math.min(box.b, Math.max(box.t, q.y)) }))
-      : best.pts;
-    setSpots({ pts, cx, cy });
+    const k = Math.min(1, PHOTO_MAX / Math.max(r.width, r.height, 1));
+    const dw = r.width * k, dh = r.height * k;
+    const apart = n > 1 ? (BTN + GAP) / (2 * Math.sin(Math.PI / n)) : 0; // radius at which neighbours just don't touch
+    const clear = Math.hypot(dw, dh) / 2 + BTN / 2 + 6; // radius at which the buttons clear the photo's corners
+    const pad = BTN / 2 + 8;
+    const top = pad + 34, bottom = pad + 14; // room for the status bar and the gesture bar
+    const maxR = Math.max(40, Math.min((vw - 2 * pad) / 2, (vh - top - bottom) / 2));
+    const R = Math.min(Math.max(apart, clear, 76), maxR);
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const cx = clamp(r.left + r.width / 2, pad + R, vw - pad - R);
+    const cy = clamp(r.top + r.height / 2, top + R, vh - bottom - R);
+    const pts = items.map((_, i) => {
+      const a = -Math.PI / 2 + (2 * Math.PI * i) / n; // first action at the top, then clockwise
+      return { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) };
+    });
+    setSpots({ pts, cx, cy, dw, dh });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menu.rect, menu.x, menu.y, n]);
+  }, [menu.rect, n]);
 
   // tap anywhere else (or resize) closes it; that tap does nothing else
   useEffect(() => {
@@ -170,7 +162,7 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, re
   return createPortal(
     <div ref={ref} className="qm-layer" role="menu" aria-label="Photo actions" onContextMenu={(e) => e.preventDefault()}>
       <div className="qm-dim" />
-      <div className="qm-photo" style={{ left: r.left, top: r.top, width: r.width, height: r.height }}>
+      <div className="qm-photo" style={spots ? { left: spots.cx - spots.dw / 2, top: spots.cy - spots.dh / 2, width: spots.dw, height: spots.dh } : { left: r.left, top: r.top, width: r.width, height: r.height }}>
         <PhotoImg photo={p} badge="none" />
       </div>
       {spots && items.map((it, i) => (
