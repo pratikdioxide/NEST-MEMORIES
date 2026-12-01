@@ -82,7 +82,7 @@ export default function NestBird() {
     const makeBird = () => {
       const b = document.createElement('span');
       b.className = 'fly-bird';
-      b.style.cssText = `width:${S}px;height:${S}px`;
+      b.style.cssText = `width:${S}px;height:${S}px;opacity:1`; // .fly-bird is opacity:0 in the login CSS, so it must be shown explicitly
       const f = document.createElement('span');
       f.className = 'fly-flap';
       b.appendChild(f);
