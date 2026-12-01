@@ -112,35 +112,96 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, re
   ].filter(Boolean);
   const n = items.length;
 
-  // One full ring: the buttons sit on a circle around the lifted photo, evenly spaced (360° / count) starting at the top,
-  // so 4, 5, 6 or 7 actions always look the same. The ring grows just enough to clear the photo and to keep neighbours apart,
-  // and the whole thing slides inside the screen if the photo was near an edge.
+  // Smart layout. The lifted photo stays exactly where it was in the grid (it is only scaled / lifted, never dragged to the middle).
+  // - photo near the centre of the screen: the buttons form one full ring around it, evenly spaced, first action at the top.
+  // - photo near the left / right / top / bottom edge: a full ring would run off the screen, so the buttons fan out along an arc
+  //   on the side that has room (a photo on the left gets its buttons on the right, and so on), still hugging the photo.
+  // - only if nothing fits at all (tiny screen, many actions) do we fall back to nudging the whole thing inside the screen.
   useLayoutEffect(() => {
     const vw = window.innerWidth, vh = window.innerHeight;
     const r = menu.rect;
     const k = Math.min(1, PHOTO_MAX / Math.max(r.width, r.height, 1));
     const dw = r.width * k, dh = r.height * k;
-    const apart = n > 1 ? (BTN + GAP) / (2 * Math.sin(Math.PI / n)) : 0; // radius at which neighbours just don't touch
-    // the smallest radius at which every button clears the photo by EDGE px (measured to the photo's real edge, so the ring hugs it)
     const hw = dw / 2, hh = dh / 2;
-    const fits = (rad) => items.every((_, i) => {
-      const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
-      return Math.hypot(Math.max(Math.abs(rad * Math.cos(a)) - hw, 0), Math.max(Math.abs(rad * Math.sin(a)) - hh, 0)) >= BTN / 2 + EDGE;
-    });
-    let clear = Math.max(hw, hh);
-    while (clear < 400 && !fits(clear)) clear += 1;
     const pad = BTN / 2 + 8;
     const top = pad + 34, bottom = pad + 14; // room for the status bar and the gesture bar
-    const maxR = Math.max(40, Math.min((vw - 2 * pad) / 2, (vh - top - bottom) / 2));
-    const R = Math.min(Math.max(apart, clear), maxR);
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-    const cx = clamp(r.left + r.width / 2, pad + R, vw - pad - R);
-    const cy = clamp(r.top + r.height / 2, top + R, vh - bottom - R);
-    const pts = items.map((_, i) => {
-      const a = -Math.PI / 2 + (2 * Math.PI * i) / n; // first action at the top, then clockwise
-      return { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) };
-    });
-    setSpots({ pts, cx, cy, dw, dh });
+    const DEG = Math.PI / 180;
+    const apart = n > 1 ? (BTN + GAP) / (2 * Math.sin(Math.PI / n)) : 0; // radius at which neighbours just don't touch
+
+    // the photo keeps its place (only pulled back if it was partly off screen)
+    const cx = clamp(r.left + r.width / 2, hw + 4, vw - hw - 4);
+    const cy = clamp(r.top + r.height / 2, hh + 4, vh - hh - 4);
+
+    // can a button sit at angle `a` on a circle of radius `R`? (inside the screen, and clear of the photo's real edge)
+    const ok = (R, a) => {
+      const dx = R * Math.cos(a), dy = R * Math.sin(a);
+      const x = cx + dx, y = cy + dy;
+      if (x < pad || x > vw - pad || y < top || y > vh - bottom) return false;
+      return Math.hypot(Math.max(Math.abs(dx) - hw, 0), Math.max(Math.abs(dy) - hh, 0)) >= BTN / 2 + EDGE;
+    };
+
+    // 1) a full ring
+    const ringAt = (R) => {
+      const as = items.map((_, i) => -Math.PI / 2 + (2 * Math.PI * i) / n);
+      return as.every((a) => ok(R, a)) ? as : null;
+    };
+    // 2) an arc along the longest stretch of the circle that is free
+    const arcAt = (R) => {
+      const N = 360;
+      const good = [];
+      for (let d = 0; d < N; d++) good.push(ok(R, -Math.PI / 2 + d * (2 * Math.PI / N)));
+      const s0 = good.findIndex((g) => !g);
+      if (s0 < 0 || !good.some(Boolean)) return null;
+      // every free stretch of the circle (each one ends where a blocked spot begins)
+      const runs = [];
+      let curStart = -1, curLen = 0;
+      for (let j = 1; j <= N; j++) {
+        const d = (s0 + j) % N;
+        if (good[d]) { if (!curLen) curStart = d; curLen += 1; } else if (curLen) { runs.push({ start: curStart, len: curLen }); curLen = 0; }
+      }
+      const minStep = n > 1 ? (2 * Math.asin(Math.min(1, (BTN + GAP) / (2 * R)))) / DEG : 0; // closest two buttons may be
+      // a stretch is usable if all buttons fit in it; the longest wins, and a tie goes to the side that faces the middle of the screen (more room there)
+      const toMid = Math.atan2(vh / 2 - cy, vw / 2 - cx);
+      let best = null, bestScore = -Infinity;
+      runs.forEach((run) => {
+        const span = run.len - 1;
+        if (n > 1 && span < minStep * (n - 1)) return;
+        const mid = -Math.PI / 2 + (run.start + span / 2) * DEG;
+        const score = span + 25 * Math.cos(mid - toMid);
+        if (score > bestScore) { bestScore = score; best = { start: run.start, span }; }
+      });
+      if (!best) return null;
+      const { start: bestStart, span } = best;
+      let degs;
+      if (n === 1) degs = [bestStart + span / 2];
+      else {
+        const step = Math.min(span / (n - 1), minStep * 1.6); // spread out, but never wider than needed
+        const first = bestStart + (span - step * (n - 1)) / 2; // centred in the free stretch
+        degs = items.map((_, i) => first + step * i);
+      }
+      let as = degs.map((d) => -Math.PI / 2 + d * DEG);
+      if (as.length > 1 && Math.sin(as[0]) > Math.sin(as[as.length - 1])) as = as.reverse(); // first action at the top end
+      return as;
+    };
+
+    const R0 = Math.max(30, apart);
+    let ring = null, Rr = 0, arc = null, Ra = 0;
+    for (let R = R0; R <= 320; R += 2) { const as = ringAt(R); if (as) { ring = as; Rr = R; break; } }
+    for (let R = R0; R <= 320; R += 2) { const as = arcAt(R); if (as) { arc = as; Ra = R; break; } }
+
+    let angles, R, px = cx, py = cy, rx = cx, ry = cy;
+    if (ring && (!arc || Rr <= Ra + 24)) { angles = ring; R = Rr; }
+    else if (arc) { angles = arc; R = Ra; }
+    else { // last resort: slide photo + ring together until the ring fits on screen
+      angles = items.map((_, i) => -Math.PI / 2 + (2 * Math.PI * i) / n);
+      const maxR = Math.max(40, Math.min((vw - 2 * pad) / 2, (vh - top - bottom) / 2));
+      R = Math.min(Math.max(R0, hw + BTN / 2 + EDGE + 4), maxR);
+      rx = px = clamp(cx, pad + R, vw - pad - R);
+      ry = py = clamp(cy, top + R, vh - bottom - R);
+    }
+    const pts = angles.map((a) => ({ x: rx + R * Math.cos(a), y: ry + R * Math.sin(a) }));
+    setSpots({ pts, px, py, dw, dh });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menu.rect, n]);
 
@@ -174,7 +235,7 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, re
   return createPortal(
     <div ref={ref} className="qm-layer" role="menu" aria-label={custom ? (p.label || 'Actions') : 'Photo actions'} onContextMenu={(e) => e.preventDefault()}>
       <div className="qm-dim" />
-      <div className={`qm-photo ${custom && p.round ? 'qm-round' : ''}`} style={spots ? { left: spots.cx - spots.dw / 2, top: spots.cy - spots.dh / 2, width: spots.dw, height: spots.dh } : { left: r.left, top: r.top, width: r.width, height: r.height }}>
+      <div className={`qm-photo ${custom && p.round ? 'qm-round' : ''}`} style={spots ? { left: spots.px - spots.dw / 2, top: spots.py - spots.dh / 2, width: spots.dw, height: spots.dh } : { left: r.left, top: r.top, width: r.width, height: r.height }}>
         {custom ? p.preview : <PhotoImg photo={p} badge="none" />}
       </div>
       {spots && items.map((it, i) => (

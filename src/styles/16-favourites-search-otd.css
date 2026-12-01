@@ -269,14 +269,14 @@ html:not([data-theme='dark']) .tl-card {
 /* Pinterest-style hold menu: dimmed screen, the photo lifted, round buttons fanned around the finger */
 html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscroll-behavior: none; }
 .qm-layer { position: fixed; inset: 0; z-index: 2147483000; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.qm-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55); -webkit-backdrop-filter: blur(14px) saturate(0.9); backdrop-filter: blur(14px) saturate(0.9); animation: qm-fade 0.18s ease-out both; }
+.qm-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); -webkit-backdrop-filter: blur(18px) saturate(0.85); backdrop-filter: blur(18px) saturate(0.85); animation: qm-fade 0.18s ease-out both; }
 .qm-photo {
   position: absolute; overflow: hidden; border-radius: 14px; background: var(--surface-3); pointer-events: none;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); animation: qm-lift 0.22s var(--ease) both;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.6); animation: qm-lift 0.22s var(--ease) both; z-index: 1;
 }
 .qm-photo img, .qm-photo .ph-fallback { width: 100%; height: 100%; object-fit: cover; display: block; }
 .qm-btn {
-  position: absolute; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  position: absolute; z-index: 2; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
   background: rgba(52, 52, 52, 0.96); color: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
   animation: qm-pop 0.22s var(--ease) backwards; transition: background-color 0.12s, transform 0.12s var(--ease);
@@ -293,7 +293,7 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
 /* the label flips under a button that is near the top of the screen */
 .qm-label.below { transform: translate(-50%, 0); }
 @keyframes qm-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes qm-lift { from { transform: scale(1); } to { transform: scale(1.045); } }
+@keyframes qm-lift { from { transform: scale(1); } to { transform: scale(1.06); } }
 @keyframes qm-pop { from { opacity: 0; transform: scale(0.3); } to { opacity: 1; transform: scale(1); } }
 
 /* album page: the "more actions" menu must sit above the photos below the header */
