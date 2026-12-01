@@ -7,6 +7,7 @@ import CommentBox from './CommentBox';
 import PhotoEditDialog from './PhotoEditDialog';
 import ImageEditor from './ImageEditor';
 import MoveDialog from './MoveDialog';
+import CircleIconDialog from './CircleIconDialog';
 import { CircleAvatar } from './CirclePicker';
 import { CopyButton, DownloadButton } from './PhotoActions';
 import { FavHeart } from './FavButtons';
@@ -27,6 +28,7 @@ export default function Lightbox() {
   const [closing, setClosing] = useState(false);
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [iconing, setIconing] = useState(false); // "set as circle icon" dialog
   const [imgEdit, setImgEdit] = useState(null); // { id, src, name } of the photo being rotated / cropped / zoomed
   const [sheet, setSheet] = useState(false); // mobile: tabs + actions live in a bottom sheet opened from the 3 dots
   const requestClose = () => { if (closing) return; setClosing(true); setTimeout(closeViewer, 200); };
@@ -141,6 +143,7 @@ export default function Lightbox() {
                 <FavHeart id={photo.id} on={favPhotoIds.has(photo.id)} toggle={actions.toggleFavPhoto} label className="lb-act" size={19} />
                 <DownloadButton photos={[photo]} className="lb-act" />
                 <CopyButton photo={photo} className="lb-act" />
+                {photo.kind === 'image' && <button type="button" className="lb-act" disabled={photo.pending} onClick={() => setIconing(true)} title="Use this photo as a circle icon"><Icon name="user" size={19} /><span>Circle icon</span></button>}
                 {canEdit && album && (() => {
                   const isCover = album.cover === photo.id;
                   return (
@@ -187,6 +190,7 @@ export default function Lightbox() {
             .finally(() => setTimeout(() => URL.revokeObjectURL(local), 4000));
         }} />}
       {moving && <MoveDialog ids={[photo.id]} onClose={() => setMoving(false)} />}
+      {iconing && <CircleIconDialog photo={photo} onClose={() => setIconing(false)} />}
     </div>
   );
 }
