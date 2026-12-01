@@ -10,6 +10,7 @@ import { useSession, signOut } from '../core/session';
 import { useProfiles } from '../core/profiles';
 import { useTheme } from '../core/theme';
 import { useUI } from '../core/ui';
+import { useBinCount, binLabel } from '../core/binCount';
 import NestBird, { releaseBird, callBirdHome } from './NestBird';
 
 function LogoBadge() {
@@ -36,6 +37,7 @@ export default function Nav() {
   const { openUpload } = useUI();
   const { lobby } = useLibrary();
   const user = useSession();
+  const binCount = useBinCount();
   const { loaded } = useProfiles();
   const isActive = (href) => (href === '/' ? path === '/' : path.startsWith(href));
   const deletedActive = isActive('/settings/deleted');
@@ -143,8 +145,9 @@ export default function Nav() {
               <Icon name="settings" size={21} /><span>Settings</span>
             </Link>
             {/* PC only (the sidebar is hidden on phones): Recently deleted, a trash icon that turns red on hover */}
-            <Link href="/settings/deleted" className={`sb-trash ${deletedActive ? 'is-active' : ''}`} aria-label="Recently deleted" aria-current={deletedActive ? 'page' : undefined} title="Recently deleted">
+            <Link href="/settings/deleted" className={`sb-trash ${deletedActive ? 'is-active' : ''}`} aria-label={binCount > 0 ? `Recently deleted, ${binCount} ${binCount === 1 ? 'item' : 'items'}` : 'Recently deleted'} aria-current={deletedActive ? 'page' : undefined} title={binCount > 0 ? `Recently deleted (${binCount})` : 'Recently deleted'}>
               <Icon name="trash" size={19} strokeWidth={1.9} />
+              {binCount > 0 && <b className="sb-trash-count" aria-hidden="true">{binLabel(binCount)}</b>}
             </Link>
           </div>
         </div>

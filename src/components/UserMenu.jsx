@@ -8,11 +8,13 @@ import { useLibrary } from '../core/store';
 import { useSession, signOut } from '../core/session';
 import { useProfiles } from '../core/profiles';
 import { useTheme } from '../core/theme';
+import { useBinCount, binLabel } from '../core/binCount';
 
 /* Mobile top-right menu: Lobby, Settings, theme and sign out live here. */
 export default function UserMenu() {
   const user = useSession();
   const { lobby } = useLibrary();
+  const binCount = useBinCount();
   const { loaded } = useProfiles();
   const { theme, toggle } = useTheme();
   const path = usePathname();
@@ -51,7 +53,7 @@ export default function UserMenu() {
             <Icon name="heart" size={19} /><span>Favourites</span>
           </Link>
           <Link href="/settings/deleted" role="menuitem" className={`umenu-item ${path.startsWith('/settings/deleted') ? 'on' : ''}`}>
-            <Icon name="trash" size={19} /><span>Recently deleted</span>
+            <Icon name="trash" size={19} /><span>Recently deleted</span>{binCount > 0 && <b className="umenu-bin" aria-label={`${binCount} in the bin`}>{binLabel(binCount)}</b>}
           </Link>
           <Link href="/settings" role="menuitem" className={`umenu-item ${path.startsWith('/settings') && !path.startsWith('/settings/deleted') ? 'on' : ''}`}>
             <Icon name="settings" size={19} /><span>Settings</span>

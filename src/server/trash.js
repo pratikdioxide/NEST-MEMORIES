@@ -41,6 +41,18 @@ export async function loadTrash(me) {
   };
 }
 
+/* Just how many things are in the bin (for the little count on the sidebar / menu). Same rules as loadTrash, no rows. */
+export async function countTrash(me) {
+  if (!USERS[me]) throw new Error('bad user');
+  const admin = USERS[me].role === 'admin';
+  const [p, a, c] = await Promise.all([
+    query(`select count(*)::int as n from photos where deleted_at is not null and deleted_via is null and (${admin ? 'true' : 'owner = $1'})`, admin ? [] : [me]),
+    query(`select count(*)::int as n from albums where deleted_at is not null and (${admin ? 'true' : 'owner = $1'})`, admin ? [] : [me]),
+    query('select count(*)::int as n from circles where owner = $1 and deleted_at is not null', [me]),
+  ]);
+  return p.rows[0].n + a.rows[0].n + c.rows[0].n;
+}
+
 /* ---------- wiping for good (database only) ---------- */
 async function wipePhotos(c, ids) {
   if (!ids.length) return;

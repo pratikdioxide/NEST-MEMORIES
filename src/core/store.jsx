@@ -6,6 +6,7 @@ import { useSession } from './session';
 import { useProfiles } from './profiles';
 import { USERS, isAdmin, ownerOf } from './users';
 import { notify, dismissToast } from './toast';
+import { pingBin } from './binCount';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const Ctx = createContext(null);
@@ -389,12 +390,12 @@ export function StoreProvider({ children }) {
     const restoreItems = (items) => {
       if (!items.length) return Promise.resolve();
       sendRef.current({ type: 'restore', items });
-      return chain.current.then(() => loadRef.current(false));
+      return chain.current.then(() => { pingBin(); return loadRef.current(false); });
     };
-    const binToast = (kind, ids, title, afterUndo) => notify({
+    const binToast = (kind, ids, title, afterUndo) => { chain.current.then(pingBin); return notify({
       key: 'bin-' + kind, type: 'info', title, text: 'Kept for 30 days in Settings › Recently deleted.', duration: 7000,
       action: { label: 'Undo', onClick: () => { restoreItems(ids.map((id) => ({ kind, id }))).then(() => { if (afterUndo) afterUndo(); notify({ key: 'bin-' + kind, type: 'success', title: 'Restored' }); }); } },
-    });
+    }); };
 
     return {
     uploadPhotos(files, dest, opts = {}) {

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { COOKIE, readSession } from '../../../core/auth';
 import { dbConfigured } from '../../../server/db';
 import { bumpVersion } from '../../../server/library';
-import { emptyTrash, loadTrash, purgeItems, purgeSoon } from '../../../server/trash';
+import { countTrash, emptyTrash, loadTrash, purgeItems, purgeSoon } from '../../../server/trash';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,6 +13,7 @@ export async function GET(req) {
   if (!me) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
   if (!dbConfigured()) return NextResponse.json({ error: 'The database is not set up yet (DATABASE_URL).' }, { status: 503 });
   try {
+    if (req.nextUrl.searchParams.get('count')) return NextResponse.json({ count: await countTrash(me) }, { headers: { 'Cache-Control': 'no-store' } });
     purgeSoon();
     return NextResponse.json(await loadTrash(me), { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {

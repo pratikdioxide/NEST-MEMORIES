@@ -130,3 +130,7 @@ main.page.page-auth { margin: 0 auto; max-width: none; padding: 0; }
   .pill-item { font-size: 9.5px; }
 }
 
+
+/* Mobile profile menu: count next to "Recently deleted" (red, readable in light and dark) */
+.umenu-item b.umenu-bin { background: #d93025; color: #fff; }
+[data-theme='dark'] .umenu-item b.umenu-bin { background: #ff6b5e; color: #1a0604; }

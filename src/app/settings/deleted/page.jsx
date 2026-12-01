@@ -9,6 +9,7 @@ import { useLibrary } from '../../../core/store';
 import { useSelectAll } from '../../../core/useSelectAll';
 import { confirmDialog } from '../../../core/confirm';
 import { notify } from '../../../core/toast';
+import { pingBin } from '../../../core/binCount';
 import { circleVars } from '../../../core/circleColors';
 import { fmtRange, plural } from '../../../core/utils';
 
@@ -73,7 +74,7 @@ function TrashContent() {
     setBusy(true);
     dropLocal(items); stop();
     try {
-      await lib.actions.restoreItems(brief(items));
+      await lib.actions.restoreItems(brief(items)); // restoreItems already refreshes the sidebar count
       notify({ type: 'success', title: items.length === 1 ? `Restored the ${nameOf(items)}` : `Restored ${items.length} items`, text: 'It is back where it was.' });
     } catch (e) { notify({ type: 'error', title: 'Could not restore', text: 'Try again.' }); load(); }
     setBusy(false);
@@ -91,6 +92,7 @@ function TrashContent() {
       const r = await fetch('/api/trash', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(all ? { action: 'empty' } : { action: 'purge', items: brief(items) }) });
       if (!r.ok) throw new Error('failed');
       dropLocal(items); stop();
+      pingBin();
       notify({ type: 'success', title: all ? 'Bin emptied' : 'Deleted forever' });
     } catch (e) { notify({ type: 'error', title: 'Could not delete', text: 'Nothing was removed. Try again.' }); load(); }
     setBusy(false);
