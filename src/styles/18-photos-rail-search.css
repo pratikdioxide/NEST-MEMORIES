@@ -36,16 +36,23 @@
 @media (min-width: 701px) {
   .ap-searchcard.is-collapsed { flex: 0 0 auto; min-width: 0; padding: 5px; }
 }
-@media (max-width: 700px) {
+/* Phone / tablet (the top navbar is showing): scrolled down, the search becomes a round icon that slides out from UNDER the top navbar
+   and rests just below it (--topbar-h is the navbar's real height, set in Nav). Tap it for a full-width bar in the same spot. */
+@keyframes ap-drop { from { opacity: 0; transform: translateY(calc(-100% - 14px)); } }
+@media (max-width: 900px) {
+  .ap-bar { top: calc(var(--topbar-h, 64px) + 8px); } /* a sticky bar stops under the navbar, never behind it */
   .ap-searchcard { min-height: 46px; } /* keeps its place, so the page never jumps when the search floats */
   .ap-searchcard.is-collapsed:not(.is-float) { align-self: flex-end; min-height: 0; }
   .ap-search-ico { width: 46px; height: 46px; }
-  /* scrolled down: a round search button floats top-right; tap it for a full-width bar */
-  .ap-searchcard.is-float .ap-sc-in { position: fixed; z-index: 55; top: calc(10px + env(safe-area-inset-top)); right: 12px; }
+  .ap-searchcard.is-float { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  [data-theme='dark'] .ap-searchcard.is-float { background: none; }
+  .ap-searchcard.is-float .ap-sc-in { position: fixed; z-index: 55; top: calc(var(--topbar-h, 64px) + 10px); right: 12px; animation: ap-drop 0.3s var(--ease, ease-out) both; } /* z-index is under the navbar's (65) */
   .ap-searchcard.is-float:not(.is-collapsed) .ap-sc-in { left: 12px; }
   .ap-searchcard.is-float .ap-search-ico { border: 1px solid var(--line); border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-lg); }
   .ap-searchcard.is-float .ap-search-ico i { box-shadow: 0 0 0 2px var(--surface); }
   .ap-searchcard.is-float .searchbox { background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow-lg); }
   [data-theme='dark'] .ap-searchcard.is-float .ap-search-ico, [data-theme='dark'] .ap-searchcard.is-float .searchbox { background: #121212; }
 }
-@media (prefers-reduced-motion: reduce) { .ap-sc-in { animation: none; } }
+/* Favourites: the search sits on the left, not pushed right (there are no filters beside it) */
+.fav-bar .ap-searchcard { margin-left: 0; }
+@media (prefers-reduced-motion: reduce) { .ap-sc-in, .ap-searchcard.is-float .ap-sc-in { animation: none; } }

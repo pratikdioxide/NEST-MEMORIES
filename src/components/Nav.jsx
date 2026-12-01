@@ -38,6 +38,8 @@ export default function Nav() {
   const user = useSession();
   const { loaded } = useProfiles();
   const isActive = (href) => (href === '/' ? path === '/' : path.startsWith(href));
+  const deletedActive = isActive('/settings/deleted');
+  const settingsActive = isActive('/settings') && !deletedActive; // on Recently deleted the trash icon is the lit one
   const eventsActive = isActive('/events') || path.startsWith('/albums');
   // Magic pill: which slot the sliding highlight sits on (favourites / lobby / settings have no pill slot).
   const pillActive = isActive('/') ? 'home' : isActive('/timeline') ? 'timeline' : eventsActive ? 'events' : isActive('/photos') ? 'photos' : isActive('/circles') ? 'circles' : 'none';
@@ -48,6 +50,7 @@ export default function Nav() {
   const dockOver = (e) => { const el = e.target.closest && e.target.closest('.dock-item'); if (!el) return; const i = [...e.currentTarget.querySelectorAll('.dock-item')].indexOf(el); setDockHover(i >= 0 ? SLOTS[i] : null); };
   const dockActive = dockHover || pillActive;
   const side = useRef(null);
+  const topRef = useRef(null);
   const placed = useRef(false);
   const place = (el) => {
     const box = side.current;
@@ -69,6 +72,17 @@ export default function Nav() {
     window.addEventListener('resize', settle);
     return () => { clearTimeout(t); window.removeEventListener('resize', settle); };
   }, [path]);
+  // Publish the real height of the top navbar (phone / tablet) as --topbar-h, so things that float under it (the search icon) sit exactly below it.
+  useEffect(() => {
+    const el = topRef.current;
+    if (!el) return undefined;
+    const set = () => document.documentElement.style.setProperty('--topbar-h', `${Math.round(el.getBoundingClientRect().height)}px`);
+    set();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(set) : null;
+    if (ro) ro.observe(el);
+    window.addEventListener('resize', set);
+    return () => { if (ro) ro.disconnect(); window.removeEventListener('resize', set); };
+  }, []);
   const over = (e) => { const a = e.target.closest && e.target.closest('.sb-item:not(.sb-add)'); if (a && side.current.contains(a)) place(a); };
 
   return (
@@ -124,14 +138,20 @@ export default function Nav() {
           <Link href="/favourites" className={`sb-item ${isActive('/favourites') ? 'is-active' : ''}`} aria-current={isActive('/favourites') ? 'page' : undefined}>
             <Icon name="heart" size={21} /><span>Favourites</span>
           </Link>
-          <Link href="/settings" className={`sb-item ${isActive('/settings') ? 'is-active' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>
-            <Icon name="settings" size={21} /><span>Settings</span>
-          </Link>
+          <div className="sb-row">
+            <Link href="/settings" className={`sb-item ${settingsActive ? 'is-active' : ''}`} aria-current={settingsActive ? 'page' : undefined}>
+              <Icon name="settings" size={21} /><span>Settings</span>
+            </Link>
+            {/* PC only (the sidebar is hidden on phones): Recently deleted, a trash icon that turns red on hover */}
+            <Link href="/settings/deleted" className={`sb-trash ${deletedActive ? 'is-active' : ''}`} aria-label="Recently deleted" aria-current={deletedActive ? 'page' : undefined} title="Recently deleted">
+              <Icon name="trash" size={19} strokeWidth={1.9} />
+            </Link>
+          </div>
         </div>
       </aside>
 
       {/* Mobile / tablet: one bar joined to the bottom edge: Nest + round add + profile menu on top, the five pages under them */}
-      <header className="topbar">
+      <header className="topbar" ref={topRef}>
         <Link href="/" className="brand" aria-label="Nest home">
           <LogoBadge />
           <span className="brand-name" onClick={callBirdHome}>Nest</span>

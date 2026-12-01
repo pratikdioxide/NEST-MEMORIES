@@ -4,7 +4,7 @@ import Link from 'next/link';
 import Icon from '../../components/Icon';
 import PhotoImg from '../../components/PhotoImg';
 import EventCard from '../../components/EventCard';
-import SearchBox from '../../components/SearchBox';
+import CollapsingSearch from '../../components/CollapsingSearch';
 import Windowed, { chunk } from '../../components/Windowed';
 import { FavHeart } from '../../components/FavButtons';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
@@ -115,7 +115,7 @@ function FavouritesContent() {
         </div>
       ) : (
         <>
-          <div className="ap-toolbar"><SearchBox className="ap-search" value={q} onChange={setQ} /></div>
+          <div className="ap-bar fav-bar"><CollapsingSearch value={q} onChange={setQ} selecting={selecting} /></div>
 
           {events.length > 0 && (
             <section className="fav-sec" aria-label="Starred events and days">
