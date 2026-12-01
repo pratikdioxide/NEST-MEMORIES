@@ -46,3 +46,7 @@
 .ph-pending i { position: absolute; right: 10px; bottom: 10px; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid color-mix(in srgb, var(--text) 25%, transparent); border-top-color: var(--terra); animation: ph-spin .7s linear infinite; }
 @keyframes ph-spin { to { transform: rotate(360deg); } }
 @keyframes ph-shine { to { transform: translateX(100%); } }
+
+/* photo grid: columns are real columns now (see PhotoGrid), so there are no holes between photos */
+.masonry.mflex { columns: auto; column-gap: 0; display: flex; align-items: flex-start; }
+.masonry.mflex .mcol { flex: 1 1 0; min-width: 0; }
