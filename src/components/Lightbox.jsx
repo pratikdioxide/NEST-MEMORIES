@@ -142,7 +142,7 @@ export default function Lightbox() {
               <div className="lb-actions" role="toolbar" aria-label="Photo actions">
                 <DownloadButton photos={[photo]} className="lb-act" />
                 <CopyButton photo={photo} className="lb-act" />
-                {photo.kind === 'image' && <button type="button" className="lb-act" disabled={photo.pending} onClick={() => setIconing(true)} title="Use this photo as a circle icon"><Icon name="user" size={19} /><span>Circle icon</span></button>}
+                {photo.kind === 'image' && <button type="button" className="lb-act" disabled={photo.pending} onClick={() => setIconing(true)} title="Use this photo as a circle icon"><Icon name="user" size={19} /><span>Set to</span></button>}
                 {canEdit && album && (() => {
                   const isCover = album.cover === photo.id;
                   return (
