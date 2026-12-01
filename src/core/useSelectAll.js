@@ -13,7 +13,7 @@ export function useSelectAll({ enabled = true, selecting = false, onSelectAll, o
       if (!c.enabled || e.defaultPrevented) return;
       const t = e.target;
       if (t instanceof Element && t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return; // let the field do its own select-all
-      if (document.querySelector('.modal, .lb, .qm-layer')) return; // a dialog / the viewer / the hold-menu owns the keyboard
+      if (document.querySelector('.modal, .lb, .qm-layer, .cfd')) return; // a dialog / the viewer / the hold-menu owns the keyboard
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'a' || e.key === 'A')) {
         e.preventDefault();
         c.onSelectAll?.();

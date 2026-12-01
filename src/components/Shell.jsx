@@ -13,6 +13,7 @@ import Lightbox from './Lightbox';
 import UploadDialog from './UploadDialog';
 import GlobalDrop from './GlobalDrop';
 import ToastHost from './ToastHost';
+import ConfirmHost from './ConfirmHost';
 import ThumbBackfill from './ThumbBackfill';
 
 /* The signed-in user, with any name / email / icon they have changed. */
@@ -40,6 +41,7 @@ function Overlays() {
       <NoContextMenu />
       <GlobalDrop />
       <ToastHost />
+      <ConfirmHost />
       <ThumbBackfill />
     </>
   );

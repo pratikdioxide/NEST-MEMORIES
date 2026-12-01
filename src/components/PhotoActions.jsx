@@ -6,6 +6,7 @@ import { downloadZip } from '../core/zip';
 import { useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { ownerOf } from '../core/users';
+import { confirmDialog } from '../core/confirm';
 
 /* Admin only: hand the selected photos to Ashish. They become his own (he can move, edit and delete them) and still show for you everywhere; Unshare takes back what you handed over. */
 export function ShareButtons({ photos, to = 'ashish', onDone }) {
@@ -14,9 +15,10 @@ export function ShareButtons({ photos, to = 'ashish', onDone }) {
   if (me?.role !== 'admin') return null;
   const toGive = photos.filter((p) => ownerOf(p) !== to);
   const toTake = photos.filter((p) => ownerOf(p) === to && p.sharedFrom === me.id);
-  const give = () => {
+  const give = async () => {
     if (!toGive.length) return;
-    if (!window.confirm(`Share ${toGive.length === 1 ? 'this item' : `${toGive.length} items`} with Ashish?\n\nAshish will own ${toGive.length === 1 ? 'it' : 'them'}: he can move, edit and delete ${toGive.length === 1 ? 'it' : 'them'}. You will still see ${toGive.length === 1 ? 'it' : 'them'} everywhere.`)) return;
+    const one = toGive.length === 1;
+    if (!(await confirmDialog({ title: `Share ${one ? 'this item' : `${toGive.length} items`} with Ashish?`, text: `Ashish will own ${one ? 'it' : 'them'}: he can move, edit and delete ${one ? 'it' : 'them'}. You will still see ${one ? 'it' : 'them'} everywhere.`, confirmLabel: 'Share', icon: 'share' }))) return;
     actions.sharePhotos(toGive.map((p) => p.id), to, true); onDone?.();
   };
   const take = () => { if (toTake.length) { actions.sharePhotos(toTake.map((p) => p.id), to, false); onDone?.(); } };

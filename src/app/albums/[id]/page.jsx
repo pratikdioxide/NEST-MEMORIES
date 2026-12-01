@@ -22,6 +22,7 @@ import { useSession } from '../../../core/session';
 import { ownerOf } from '../../../core/users';
 import { useRangeSelect } from '../../../core/useRangeSelect';
 import { useSelectAll } from '../../../core/useSelectAll';
+import { confirmDeletePhotos } from '../../../core/confirm';
 import { downloadZip } from '../../../core/zip';
 import { fmtDate, fmtRange, plural } from '../../../core/utils';
 
@@ -193,7 +194,7 @@ export default function AlbumPage() {
             <ShareButtons photos={photos.filter((x) => sel.has(x.id))} onDone={stop} />
             <ZipButton photos={photos.filter((x) => sel.has(x.id))} name={album.title} />
             {sel.size === 1 && <CopyButton photo={photos.find((x) => sel.has(x.id))} />}
-            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
+            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!sel.size} onClick={async () => { if (await confirmDeletePhotos(sel.size)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
           </>}
         />
       )}

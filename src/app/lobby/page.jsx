@@ -19,6 +19,7 @@ import { useProfiles } from '../../core/profiles';
 import { ownerOf } from '../../core/users';
 import { useRangeSelect } from '../../core/useRangeSelect';
 import { useSelectAll } from '../../core/useSelectAll';
+import { confirmDeletePhotos, confirmDialog } from '../../core/confirm';
 import { notify } from '../../core/toast';
 import { fmtDate, fmtDay, groupByDay, plural } from '../../core/utils';
 
@@ -89,15 +90,15 @@ function LobbyContent() {
   const toggleAll = () => setSel(allOn ? new Set() : new Set(selectable.map((p) => p.id)));
   const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
   useSelectAll({ selecting, onEscape: stop, onSelectAll: () => { if (!selectable.length) return; setSelecting(true); setSel(new Set(selectable.map((p) => p.id))); } }); // Ctrl+A
-  const del = () => { if (sel.size && window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } };
+  const del = async () => { if (sel.size && await confirmDeletePhotos(sel.size)) { actions.deletePhotos([...sel]); stop(); } };
 
   /* Share with Ashish: admin only, and only items that are Pratik's own (Ashish's own uploads are already his). */
   const SHARE_TO = 'ashish';
   const isShared = (p) => ownerOf(p) === SHARE_TO && p.sharedFrom === me?.id; // handed to Ashish by me: he owns it now
   const shareable = (p) => admin && (ownerOf(p) !== SHARE_TO || isShared(p));
-  const share = (list, on) => {
+  const share = async (list, on) => {
     if (!list.length) return;
-    if (on && !window.confirm('Share this item with Ashish?\n\nAshish will own it: he can move, edit and delete it. You will still see it everywhere.')) return;
+    if (on && !(await confirmDialog({ title: 'Share with Ashish?', text: 'Ashish will own it: he can move, edit and delete it. You will still see it everywhere.', confirmLabel: 'Share', icon: 'share' }))) return;
     actions.sharePhotos(list.map((p) => p.id), SHARE_TO, on);
   };
   const toggleDay = (list) => {

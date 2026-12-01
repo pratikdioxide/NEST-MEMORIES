@@ -24,6 +24,7 @@ import { useProfiles } from '../../core/profiles';
 import { useRangeSelect } from '../../core/useRangeSelect';
 import { useSelectAll } from '../../core/useSelectAll';
 import { notify } from '../../core/toast';
+import { confirmDeletePhotos } from '../../core/confirm';
 import { matchesAll, photoSearchText, searchTerms } from '../../core/search';
 import { ownerOf } from '../../core/users';
 import { fmtDate, fmtDay, groupByDay, plural, yearOf } from '../../core/utils';
@@ -292,7 +293,7 @@ function PhotosContent() {
             <ShareButtons photos={filtered.filter((p) => sel.has(p.id))} onDone={stop} />
             <ZipButton photos={filtered.filter((p) => sel.has(p.id))} />
             {sel.size === 1 && <CopyButton photo={filtered.find((p) => sel.has(p.id))} />}
-            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!sel.size} onClick={() => { if (window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
+            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!sel.size} onClick={async () => { if (await confirmDeletePhotos(sel.size)) { actions.deletePhotos([...sel]); stop(); } }}><Icon name="trash" size={15} />Delete</button>
           </>}
         />
       )}

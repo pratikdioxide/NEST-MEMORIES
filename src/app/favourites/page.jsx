@@ -19,6 +19,7 @@ import { useProfiles } from '../../core/profiles';
 import { useSession } from '../../core/session';
 import { useRangeSelect } from '../../core/useRangeSelect';
 import { useSelectAll } from '../../core/useSelectAll';
+import { confirmDeletePhotos } from '../../core/confirm';
 import { ownerOf } from '../../core/users';
 import { albumSearchText, matchesAll, photoSearchText, searchTerms } from '../../core/search';
 import { downloadZip } from '../../core/zip';
@@ -174,7 +175,7 @@ function FavouritesContent() {
             <ShareButtons photos={chosen} onDone={stop} />
             <ZipButton photos={chosen} name="Favourites" />
             {chosen.length === 1 && <CopyButton photo={chosen[0]} />}
-            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!chosenMine.length} onClick={() => { if (window.confirm(`Delete ${plural(chosenMine.length, 'photo')}?`)) { actions.deletePhotos(chosenMine.map((p) => p.id)); stop(); } }}><Icon name="trash" size={15} />Delete</button>
+            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!chosenMine.length} onClick={async () => { if (await confirmDeletePhotos(chosenMine.length)) { actions.deletePhotos(chosenMine.map((p) => p.id)); stop(); } }}><Icon name="trash" size={15} />Delete</button>
           </>}
         />
       )}

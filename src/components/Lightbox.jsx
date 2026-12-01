@@ -14,6 +14,7 @@ import { useUI } from '../core/ui';
 import { useSession } from '../core/session';
 import { ownerOf } from '../core/users';
 import { fmtDate } from '../core/utils';
+import { confirmDeletePhotos } from '../core/confirm';
 
 export default function Lightbox() {
   const { viewer, closeViewer, setViewerIndex } = useUI();
@@ -147,7 +148,7 @@ export default function Lightbox() {
                 })()}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)}><Icon name="calendar" size={19} /><span>Date</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setMoving(true)}><Icon name="folder" size={19} /><span>Move</span></button>}
-                {canEdit && <button type="button" className="lb-act danger" onClick={() => { if (window.confirm('Delete this photo?')) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={19} /><span>Delete</span></button>}
+                {canEdit && <button type="button" className="lb-act danger" onClick={async () => { if (await confirmDeletePhotos(1)) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={19} /><span>Delete</span></button>}
               </div>
               <div className="lb-comments">
                 <h3 className="lb-h">Comments</h3>

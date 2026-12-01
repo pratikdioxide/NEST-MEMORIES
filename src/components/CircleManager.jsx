@@ -6,6 +6,7 @@ import CircleDialog from './CircleDialog';
 import { useLibrary } from '../core/store';
 import { downloadZip } from '../core/zip';
 import { notify } from '../core/toast';
+import { confirmDeleteCircle } from '../core/confirm';
 
 /* The whole "Edit circles" flow (list → name / image / colour → events & days) for pages other than the timeline.
    Open it with `open`; it calls `onClose` when finished and `onPick(id)` after a circle is created / saved. */
@@ -30,7 +31,7 @@ export default function CircleManager({ open, onClose, countOf, unit = 'photo', 
         onNew={() => { setManage(false); startNew('manage'); }}
         onLook={(c) => { setManage(false); setLook({ circle: c, from: 'manage' }); }}
         onEvents={(c) => { setManage(false); setDialog({ circle: c, back: 'manage' }); }}
-        onDelete={(c) => { if (window.confirm(`Delete the circle “${c.name}”? Your photos stay untouched.`)) actions.deleteCircle(c.id); }} />}
+        onDelete={async (c) => { if (await confirmDeleteCircle(c.name)) actions.deleteCircle(c.id); }} />}
       {look && <CircleLookDialog
         circle={look.create ? null : (circles.find((c) => c.id === look.circle.id) || look.circle)}
         draft={look.draft}

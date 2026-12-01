@@ -20,6 +20,7 @@ import { useUI } from '../../core/ui';
 import { useSession } from '../../core/session';
 import { useProfiles } from '../../core/profiles';
 import { notify } from '../../core/toast';
+import { confirmDeleteCircle } from '../../core/confirm';
 import { ownerOf } from '../../core/users';
 import { MONTHS, fmtRange, plural } from '../../core/utils';
 
@@ -507,7 +508,7 @@ function TimelineContent() {
         onNew={() => { setManage(false); startNew('other', 'manage'); }}
         onLook={(c) => { setManage(false); setLook({ circle: c, from: 'manage' }); }}
         onEvents={(c) => { setManage(false); setDialog({ circle: c, back: 'manage' }); }}
-        onDelete={(c) => { if (window.confirm(`Delete the circle “${c.name}”? Your photos stay untouched.`)) { actions.deleteCircle(c.id); if (circleId === c.id) setCircleId('all'); } }} />}
+        onDelete={async (c) => { if (await confirmDeleteCircle(c.name)) { actions.deleteCircle(c.id); if (circleId === c.id) setCircleId('all'); } }} />}
       {look && <CircleLookDialog
         circle={look.create ? null : (circles.find((c) => c.id === look.circle.id) || look.circle)}
         draft={look.draft}

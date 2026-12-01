@@ -7,6 +7,7 @@ import CirclePicker from './CirclePicker';
 import { ASHISH_ID, useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { USER_LIST, ownerOf } from '../core/users';
+import { confirmDialog } from '../core/confirm';
 
 /* Pop-up editor for an event (or random day when showKind). Animated in/out like the other dialogs. */
 export default function EventEditModal({ album, count = 0, showKind = false, onClose, onDeleted }) {
@@ -49,10 +50,10 @@ export default function EventEditModal({ album, count = 0, showKind = false, onC
     actions.setAlbumCircles(album.id, [...inCircles]);
     requestClose();
   };
-  const transfer = () => {
+  const transfer = async () => {
     if (!other) return;
     const what = album.type === 'event' ? 'event' : 'day';
-    if (!window.confirm(`Transfer “${album.title}” and ${count === 1 ? 'its 1 photo' : `its ${count} photos`} to ${other.name}? They become ${other.name}’s ${what}${other.role !== 'admin' ? ' and he can edit or delete them' : ''}.`)) return;
+    if (!(await confirmDialog({ title: `Transfer “${album.title}” to ${other.name}?`, text: `The ${what} and ${count === 1 ? 'its 1 photo' : `its ${count} photos`} become ${other.name}’s${other.role !== 'admin' ? ', and he can edit or delete them' : ''}.`, confirmLabel: 'Transfer', icon: 'user' }))) return;
     actions.transferAlbum(album.id, other.id);
     requestClose();
   };

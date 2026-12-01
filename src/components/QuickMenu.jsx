@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import { downloadPhotos } from '../core/download';
+import { confirmDeletePhotos } from '../core/confirm';
 import { useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { ownerOf } from '../core/users';
@@ -104,7 +105,7 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, re
     onMove && mine && { key: 'move', label: 'Move', icon: 'folder', run: () => onMove(p) },
     removeAction && removeAction.can(p) && { key: 'rm', label: removeAction.label, icon: 'close', run: () => removeAction.run(p) },
     { key: 'dl', label: 'Download', icon: 'download', run: () => downloadPhotos([p]) },
-    mine && { key: 'del', label: 'Delete', icon: 'trash', cls: 'qm-danger', run: () => { if (window.confirm('Delete this photo?')) actions.deletePhotos([p.id]); } },
+    mine && { key: 'del', label: 'Delete', icon: 'trash', cls: 'qm-danger', run: async () => { if (await confirmDeletePhotos(1)) actions.deletePhotos([p.id]); } },
   ].filter(Boolean);
   const n = items.length;
 

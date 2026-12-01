@@ -21,6 +21,7 @@ import { useUI } from '../core/ui';
 import { useSession } from '../core/session';
 import { ownerOf } from '../core/users';
 import { notify } from '../core/toast';
+import { confirmDeletePhotos, confirmDialog } from '../core/confirm';
 import { useRangeSelect } from '../core/useRangeSelect';
 import { useSelectAll } from '../core/useSelectAll';
 import { circleVars, isPerson } from '../core/circleColors';
@@ -102,13 +103,13 @@ export default function PersonPage({ pid, circleId }) {
   /* Bulk remove. A person: the selected faces are "not this person". A plain circle: the selected photos leave the circle
      (photos that are in it only because their whole event is in it stay: take that event out of the circle instead). */
   const removeLabel = group ? 'Not this person' : 'Remove from circle';
-  const removeSelected = () => {
+  const removeSelected = async () => {
     if (!chosen.length) return;
     if (group) {
       const set = new Set(chosen.map((p) => p.id));
       const fids = group.faces.filter((f) => set.has(f.p)).map((f) => f.id);
       if (!fids.length) return;
-      if (!window.confirm(`Mark ${plural(chosen.length, 'photo')} as not ${named ? circle.name : 'this person'}?`)) return;
+      if (!(await confirmDialog({ title: `Mark ${plural(chosen.length, 'photo')} as not ${named ? circle.name : 'this person'}?`, text: 'They will leave this page. The photos stay in your library.', confirmLabel: 'Mark as not them', icon: 'user' }))) return;
       actions.rejectFaces(fids);
       stop();
       return;
@@ -119,7 +120,7 @@ export default function PersonPage({ pid, circleId }) {
       notify({ key: 'rm-circle', type: 'info', title: 'Nothing removed', text: viaEvent ? 'These photos are in this circle through their event (or are view-only). Take the event out of the circle instead.' : 'Nothing selected.' });
       return;
     }
-    if (!window.confirm(`Remove ${plural(direct.length, 'photo')} from ${circle.name}? The photos stay in your library.`)) return;
+    if (!(await confirmDialog({ title: `Remove ${plural(direct.length, 'photo')} from ${circle.name}?`, text: 'The photos stay in your library.', confirmLabel: 'Remove', danger: true, icon: 'close' }))) return;
     lib.actions.setPhotoCircles(direct.map((p) => p.id), [], [circle.id]);
     if (viaEvent > 0) notify({ key: 'rm-circle', type: 'info', title: 'Some stayed', text: `${plural(viaEvent, 'photo')} ${viaEvent === 1 ? 'is' : 'are'} in this circle through an event, so ${viaEvent === 1 ? 'it' : 'they'} stayed.` });
     stop();
@@ -257,7 +258,7 @@ export default function PersonPage({ pid, circleId }) {
             <ShareButtons photos={chosen} onDone={stop} />
             <ZipButton photos={chosen} name={named ? circle.name : 'Nest memories'} />
             {chosen.length === 1 && <CopyButton photo={chosen[0]} />}
-            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!chosenMine.length} onClick={() => { if (window.confirm(`Delete ${plural(chosenMine.length, 'photo')} from your library?`)) { lib.actions.deletePhotos(chosenMine.map((p) => p.id)); stop(); } }}><Icon name="trash" size={15} />Delete</button>
+            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!chosenMine.length} onClick={async () => { if (await confirmDeletePhotos(chosenMine.length)) { lib.actions.deletePhotos(chosenMine.map((p) => p.id)); stop(); } }}><Icon name="trash" size={15} />Delete</button>
           </>}
         />
       )}
