@@ -21,6 +21,7 @@ import { useUI } from '../../../core/ui';
 import { useSession } from '../../../core/session';
 import { ownerOf } from '../../../core/users';
 import { useRangeSelect } from '../../../core/useRangeSelect';
+import { useSelectAll } from '../../../core/useSelectAll';
 import { downloadZip } from '../../../core/zip';
 import { fmtDate, fmtRange, plural } from '../../../core/utils';
 
@@ -71,6 +72,18 @@ export default function AlbumPage() {
   const orderIds = useMemo(() => (byAlbum.get(id) || []).map((p) => p.id), [byAlbum, id]);
   const range = useRangeSelect({ order: orderIds, sel, setSel, canPick: (pid) => { const ph = photoMap.get(pid); return Boolean(ph && (me?.role === 'admin' || ownerOf(ph) === me?.id)); } }); // Shift-click selects everything between two photos
 
+  /* Ctrl+A: select every photo of this album that you may change */
+  useSelectAll({
+    selecting,
+    onEscape: stop,
+    onSelectAll: () => {
+      const mine = (byAlbum.get(id) || []).filter((x) => me?.role === 'admin' || ownerOf(x) === me?.id);
+      if (!mine.length) return;
+      setSelecting(true);
+      setSel(new Set(mine.map((x) => x.id)));
+    },
+  });
+
   if (!album) {
     return ready ? (
       <div className="empty-page">
@@ -115,6 +128,9 @@ export default function AlbumPage() {
               {album.description && <p className="album-desc">{album.description}</p>}
               <div className="album-actions">
                 <button type="button" className="btn btn-primary" disabled={!photos.length} onClick={() => openViewer(ids, 0, { albumId: id })}><Icon name="play" size={14} />Open gallery</button>
+                <button type="button" className={`btn ${selecting ? 'btn-sun' : 'btn-ghost'}`} disabled={!photos.length} onClick={() => (selecting ? stop() : setSelecting(true))}>
+                  <Icon name={selecting ? 'close' : 'check'} size={17} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
+                </button>
                 <FavStar label id={id} on={favAlbumIds.has(id)} toggle={actions.toggleFavAlbum} className="btn btn-ghost" size={17} />
                 <div className="amenu" ref={menuRef}>
                   <button type="button" className={`btn btn-ghost amenu-btn ${menu || selecting ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={menu} aria-label="More actions" onClick={() => setMenu((o) => !o)}>

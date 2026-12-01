@@ -22,6 +22,8 @@ import { useUI } from '../../core/ui';
 import { useSession } from '../../core/session';
 import { useProfiles } from '../../core/profiles';
 import { useRangeSelect } from '../../core/useRangeSelect';
+import { useSelectAll } from '../../core/useSelectAll';
+import { notify } from '../../core/toast';
 import { matchesAll, photoSearchText, searchTerms } from '../../core/search';
 import { ownerOf } from '../../core/users';
 import { fmtDate, fmtDay, groupByDay, plural, yearOf } from '../../core/utils';
@@ -147,6 +149,17 @@ function PhotosContent() {
   const ids = useMemo(() => filtered.map((p) => p.id), [filtered]);
   const indexOf = useMemo(() => new Map(filtered.map((p, i) => [p.id, i])), [filtered]); // was a slow search per tile
   const range = useRangeSelect({ order: ids, sel, setSel, canPick: (id) => { const ph = photoMap.get(id); return Boolean(ph && editable(ph)); } }); // Shift-click selects everything between two photos
+  /* Ctrl+A: select every photo that is shown (and that you may change) */
+  useSelectAll({
+    selecting,
+    onEscape: stop,
+    onSelectAll: () => {
+      const mine = filtered.filter(editable);
+      if (!mine.length) { notify({ key: 'sel-none', type: 'info', title: 'Nothing to select', text: 'These photos are view-only for you.' }); return; }
+      setSelecting(true);
+      setSel(new Set(mine.map((p) => p.id)));
+    },
+  });
   const filters = [
     { value: 'all', label: 'Everything' },
     { value: 'events', label: 'Events' },

@@ -22,7 +22,7 @@ export default function SelBar({ count, allOn, onToggleAll, onClose, primary, mo
       <div className="selbar-head">
         {onClose && <button type="button" className="selbar-x" onClick={onClose} aria-label="Cancel selection"><Icon name="close" size={18} strokeWidth={2.2} /></button>}
         <span className="selbar-count">{count} selected</span>
-        <span className="selbar-hint">Shift-click to select a range</span>
+        <span className="selbar-hint">Shift-click for a range · Ctrl+A for all</span>
         <button type="button" className="btn btn-ghost btn-sm selbar-all" onClick={onToggleAll}>{allOn ? 'Clear' : 'Select all'}</button>
       </div>
       <div className="selbar-main">{primary}</div>

@@ -7,11 +7,18 @@ import EventCard from '../../components/EventCard';
 import SearchBox from '../../components/SearchBox';
 import Windowed, { chunk } from '../../components/Windowed';
 import { FavHeart } from '../../components/FavButtons';
+import PhotoEditDialog from '../../components/PhotoEditDialog';
+import MoveDialog from '../../components/MoveDialog';
+import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from '../../components/PhotoActions';
+import SelBar from '../../components/SelBar';
 import { NestIllustration } from '../../components/Illustrations';
 import { OwnerBadge } from '../../components/UserCircle';
 import { useLibrary } from '../../core/store';
 import { useUI } from '../../core/ui';
 import { useProfiles } from '../../core/profiles';
+import { useSession } from '../../core/session';
+import { useRangeSelect } from '../../core/useRangeSelect';
+import { useSelectAll } from '../../core/useSelectAll';
 import { ownerOf } from '../../core/users';
 import { albumSearchText, matchesAll, photoSearchText, searchTerms } from '../../core/search';
 import { downloadZip } from '../../core/zip';
@@ -37,7 +44,13 @@ export default function FavouritesPage() {
 function FavouritesContent() {
   const { favPhotoList, favAlbumList, favPhotoIds, albumMap, byAlbum, albumCircles, photoCircles, circles, actions } = useLibrary();
   const { openViewer } = useUI();
+  const me = useSession();
   const { get: profileOf } = useProfiles();
+  const editable = (p) => me?.role === 'admin' || ownerOf(p) === me?.id; // shared-with-you items are view-only
+  const [selecting, setSelecting] = useState(false);
+  const [sel, setSel] = useState(() => new Set());
+  const [editor, setEditor] = useState(null);
+  const [mover, setMover] = useState(null);
   const [q, setQ] = useState('');
   const dq = useDeferredValue(q);
   const terms = useMemo(() => searchTerms(dq), [dq]);
@@ -65,6 +78,13 @@ function FavouritesContent() {
     return [...map.entries()].sort((a, b) => b[0] - a[0]);
   }, [photos]);
 
+  const range = useRangeSelect({ order: ids, sel, setSel }); // Shift-click selects everything between two photos
+  const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
+  const chosen = useMemo(() => photos.filter((p) => sel.has(p.id)), [photos, sel]);
+  const chosenMine = chosen.filter(editable);
+  /* Ctrl+A: select every favourite that is shown */
+  useSelectAll({ selecting, onEscape: stop, onSelectAll: () => { if (!photos.length) return; setSelecting(true); setSel(new Set(photos.map((p) => p.id))); } });
+
   const nothing = favPhotoList.length === 0 && favAlbumList.length === 0;
   const zipAll = () => downloadZip('Favourites', photos.map((p) => ({ id: p.id, folder: p.albumId ? (albumMap.get(p.albumId)?.title || 'Event') : 'Lobby' })));
 
@@ -81,6 +101,7 @@ function FavouritesContent() {
         </div>
         <div className="row-wrap" style={{ gap: 8 }}>
           <Link href="/photos" className="btn btn-ghost btn-sm ap-sq"><Icon name="grid" size={15} />All photos</Link>
+          <button type="button" className={`btn btn-sm ap-sq ${selecting ? 'btn-sun' : 'btn-ghost'}`} disabled={!photos.length} onClick={() => (selecting ? stop() : setSelecting(true))}><Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}</button>
           <button type="button" className="btn btn-primary btn-sm ap-sq" disabled={!photos.length} onClick={zipAll}><Icon name="zip" size={15} />Download zip</button>
         </div>
       </header>
@@ -113,9 +134,13 @@ function FavouritesContent() {
                     {part.map((p) => {
                       const al = p.albumId ? albumMap.get(p.albumId) : null;
                       return (
-                        <button key={p.id} type="button" className="ap-cell" onClick={() => openViewer(ids, indexOf.get(p.id), al ? { albumId: al.id } : { title: 'Favourites' })} aria-label={`Open ${al ? al.title + ' · ' : ''}${fmtDate(p.takenAt)}`}>
+                        <button key={p.id} type="button" className={`ap-cell ${sel.has(p.id) ? 'is-selected' : ''}`}
+                          onClick={(e) => (selecting ? range.pick(p.id, e.shiftKey) : openViewer(ids, indexOf.get(p.id), al ? { albumId: al.id } : { title: 'Favourites' }))}
+                          aria-pressed={selecting ? sel.has(p.id) : undefined}
+                          aria-label={`Open ${al ? al.title + ' · ' : ''}${fmtDate(p.takenAt)}`}>
                           <PhotoImg photo={p} />
                           <FavHeart inline id={p.id} on={favPhotoIds.has(p.id)} toggle={actions.toggleFavPhoto} className="on-tile" />
+                          {selecting && <span className="tile-check">{sel.has(p.id) && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
                           <OwnerBadge item={p} compact className="ap-owner" />
                           <span className="ap-cell-time">{al ? al.title : 'Lobby'} · {fmtDate(p.takenAt, false)}</span>
                         </button>
@@ -132,6 +157,29 @@ function FavouritesContent() {
           )}
         </>
       )}
+
+      {selecting && (
+        <SelBar
+          count={sel.size}
+          allOn={sel.size > 0}
+          onToggleAll={() => setSel(sel.size ? new Set() : new Set(photos.map((p) => p.id)))}
+          onClose={stop}
+          primary={<>
+            <FavSelButton photos={chosen} onDone={stop} />
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!chosenMine.length} onClick={() => setMover(chosenMine.map((p) => p.id))}><Icon name="folder" size={15} />Move to…</button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!chosenMine.length} onClick={() => setEditor(chosenMine.map((p) => p.id))}><Icon name="calendar" size={15} />Date &amp; circles</button>
+            <DownloadButton photos={chosen} />
+          </>}
+          more={<>
+            <ShareButtons photos={chosen} onDone={stop} />
+            <ZipButton photos={chosen} name="Favourites" />
+            {chosen.length === 1 && <CopyButton photo={chosen[0]} />}
+            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!chosenMine.length} onClick={() => { if (window.confirm(`Delete ${plural(chosenMine.length, 'photo')}?`)) { actions.deletePhotos(chosenMine.map((p) => p.id)); stop(); } }}><Icon name="trash" size={15} />Delete</button>
+          </>}
+        />
+      )}
+      {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={stop} />}
+      {mover && <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={stop} />}
     </div>
   );
 }

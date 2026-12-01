@@ -9,11 +9,20 @@ import CircleLookDialog from './CircleLookDialog';
 import { CircleAvatar } from './CirclePicker';
 import IconFromPhotos from './IconFromPhotos';
 import PersonSkeleton from './skeletons/PersonSkeleton';
+import SelBar from './SelBar';
+import PhotoEditDialog from './PhotoEditDialog';
+import MoveDialog from './MoveDialog';
+import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from './PhotoActions';
 import { NestIllustration } from './Illustrations';
 import { FaceCrop, PersonAvatar } from './FaceCrop';
 import { useLibrary } from '../core/store';
 import { useFaces } from '../core/faces';
 import { useUI } from '../core/ui';
+import { useSession } from '../core/session';
+import { ownerOf } from '../core/users';
+import { notify } from '../core/toast';
+import { useRangeSelect } from '../core/useRangeSelect';
+import { useSelectAll } from '../core/useSelectAll';
 import { circleVars, isPerson } from '../core/circleColors';
 import { plural } from '../core/utils';
 
@@ -35,6 +44,12 @@ export default function PersonPage({ pid, circleId }) {
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState('');
+  const me = useSession();
+  const editable = (p) => me?.role === 'admin' || ownerOf(p) === me?.id; // shared-with-you items are view-only
+  const [selecting, setSelecting] = useState(false);
+  const [sel, setSel] = useState(() => new Set());
+  const [editor, setEditor] = useState(null);
+  const [mover, setMover] = useState(null);
 
   const shown = useMemo(() => {
     let list = [];
@@ -49,6 +64,14 @@ export default function PersonPage({ pid, circleId }) {
   }, [group]);
   const others = useMemo(() => [...faces.named, ...faces.unnamed].filter((g) => g.id !== pid), [faces.named, faces.unnamed, pid]);
   const linkable = useMemo(() => circles.filter((c) => !(group && group.circle && c.id === group.circle.id)), [circles, group]);
+
+  const ids = useMemo(() => shown.map((p) => p.id), [shown]);
+  const range = useRangeSelect({ order: ids, sel, setSel }); // Shift-click selects everything between two photos
+  const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
+  const chosen = useMemo(() => shown.filter((p) => sel.has(p.id)), [shown, sel]);
+  const chosenMine = chosen.filter(editable);
+  /* Ctrl+A: select every photo on this page */
+  useSelectAll({ selecting, onEscape: stop, onSelectAll: () => { if (!shown.length) return; setSelecting(true); setSel(new Set(shown.map((p) => p.id))); } });
 
   if (!ready || (pid && !faces.loaded)) return <PersonSkeleton />;
   if (!group && !circle) {
@@ -75,7 +98,32 @@ export default function PersonPage({ pid, circleId }) {
   const doMerge = async (target) => { if (!group || busy) return; setBusy(true); try { await actions.mergePeople(group.id, target.id); router.replace(`/circles/p/${encodeURIComponent(target.id)}`); } finally { setBusy(false); setMode(''); } };
   const doLink = async (c) => { if (!group || busy) return; setBusy(true); try { await actions.linkPerson(group.id, c.id); } finally { setBusy(false); } };
   const cover = group?.cover || null;
-  const ids = shown.map((p) => p.id);
+
+  /* Bulk remove. A person: the selected faces are "not this person". A plain circle: the selected photos leave the circle
+     (photos that are in it only because their whole event is in it stay: take that event out of the circle instead). */
+  const removeLabel = group ? 'Not this person' : 'Remove from circle';
+  const removeSelected = () => {
+    if (!chosen.length) return;
+    if (group) {
+      const set = new Set(chosen.map((p) => p.id));
+      const fids = group.faces.filter((f) => set.has(f.p)).map((f) => f.id);
+      if (!fids.length) return;
+      if (!window.confirm(`Mark ${plural(chosen.length, 'photo')} as not ${named ? circle.name : 'this person'}?`)) return;
+      actions.rejectFaces(fids);
+      stop();
+      return;
+    }
+    const direct = chosenMine.filter((p) => (p.circleIds || []).includes(circle.id));
+    const viaEvent = chosen.length - direct.length;
+    if (!direct.length) {
+      notify({ key: 'rm-circle', type: 'info', title: 'Nothing removed', text: viaEvent ? 'These photos are in this circle through their event (or are view-only). Take the event out of the circle instead.' : 'Nothing selected.' });
+      return;
+    }
+    if (!window.confirm(`Remove ${plural(direct.length, 'photo')} from ${circle.name}? The photos stay in your library.`)) return;
+    lib.actions.setPhotoCircles(direct.map((p) => p.id), [], [circle.id]);
+    if (viaEvent > 0) notify({ key: 'rm-circle', type: 'info', title: 'Some stayed', text: `${plural(viaEvent, 'photo')} ${viaEvent === 1 ? 'is' : 'are'} in this circle through an event, so ${viaEvent === 1 ? 'it' : 'they'} stayed.` });
+    stop();
+  };
 
   return (
     <div className="album pp-page">
@@ -172,18 +220,49 @@ export default function PersonPage({ pid, circleId }) {
       <div className="album-section-head">
         <h2>Photos</h2>
         <span style={{ color: 'var(--muted)', fontSize: 13 }}>{shown.length ? plural(shown.length, 'photo') : ''}</span>
+        {shown.length > 0 && <button type="button" className={`btn btn-sm ${selecting ? 'btn-sun' : 'btn-ghost'}`} style={{ marginLeft: 'auto' }} onClick={() => (selecting ? stop() : setSelecting(true))}><Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}</button>}
       </div>
 
       {shown.length ? (
         <PhotoGrid
           compact
           photos={shown}
+          selecting={selecting}
+          selected={sel}
+          onToggle={(pid, shift) => range.pick(pid, shift)}
+          onSelect={(ph) => { setSelecting(true); setSel(new Set([ph.id])); }}
+          onEdit={(ph) => setEditor([ph.id])}
+          onMove={(ph) => setMover([ph.id])}
           onOpen={(n) => openViewer(ids, n, { title: named ? circle.name : '' })}
           removeAction={{ label: 'Not this person', can: (p) => faceByPhoto.has(p.id), run: (p) => { const f = faceByPhoto.get(p.id); if (f) actions.rejectFaces([f.id]); } }}
         />
       ) : <p className="hint">No photos yet.</p>}
 
       {mode === 'look' && circle && <CircleLookDialog circle={circle} onClose={() => setMode('')} />}
+
+      {selecting && (
+        <SelBar
+          count={sel.size}
+          allOn={sel.size > 0}
+          onToggleAll={() => setSel(sel.size ? new Set() : new Set(shown.map((p) => p.id)))}
+          onClose={stop}
+          primary={<>
+            {(group || circle) && <button type="button" className="btn btn-primary btn-sm" disabled={!sel.size} onClick={removeSelected}><Icon name="close" size={15} strokeWidth={2.4} />{removeLabel}</button>}
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!chosenMine.length} onClick={() => setMover(chosenMine.map((p) => p.id))}><Icon name="folder" size={15} />Move to…</button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!chosenMine.length} onClick={() => setEditor(chosenMine.map((p) => p.id))}><Icon name="calendar" size={15} />Date &amp; circles</button>
+            <FavSelButton photos={chosen} />
+          </>}
+          more={<>
+            <DownloadButton photos={chosen} />
+            <ShareButtons photos={chosen} onDone={stop} />
+            <ZipButton photos={chosen} name={named ? circle.name : 'Nest memories'} />
+            {chosen.length === 1 && <CopyButton photo={chosen[0]} />}
+            <button type="button" className="btn btn-ghost btn-sm selbar-danger" disabled={!chosenMine.length} onClick={() => { if (window.confirm(`Delete ${plural(chosenMine.length, 'photo')} from your library?`)) { lib.actions.deletePhotos(chosenMine.map((p) => p.id)); stop(); } }}><Icon name="trash" size={15} />Delete</button>
+          </>}
+        />
+      )}
+      {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={stop} />}
+      {mover && <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={stop} />}
     </div>
   );
 }``

@@ -18,6 +18,7 @@ import { useSession } from '../../core/session';
 import { useProfiles } from '../../core/profiles';
 import { ownerOf } from '../../core/users';
 import { useRangeSelect } from '../../core/useRangeSelect';
+import { useSelectAll } from '../../core/useSelectAll';
 import { notify } from '../../core/toast';
 import { fmtDate, fmtDay, groupByDay, plural } from '../../core/utils';
 
@@ -87,6 +88,7 @@ function LobbyContent() {
   const range = useRangeSelect({ order: ids, sel, setSel, canPick: (id) => { const ph = photoMap.get(id); return Boolean(ph && editable(ph)); } }); // Shift-click selects everything between two photos
   const toggleAll = () => setSel(allOn ? new Set() : new Set(selectable.map((p) => p.id)));
   const stop = () => { setSelecting(false); setSel(new Set()); range.forget(); };
+  useSelectAll({ selecting, onEscape: stop, onSelectAll: () => { if (!selectable.length) return; setSelecting(true); setSel(new Set(selectable.map((p) => p.id))); } }); // Ctrl+A
   const del = () => { if (sel.size && window.confirm(`Delete ${plural(sel.size, 'photo')}?`)) { actions.deletePhotos([...sel]); stop(); } };
 
   /* Share with Ashish: admin only, and only items that are Pratik's own (Ashish's own uploads are already his). */
