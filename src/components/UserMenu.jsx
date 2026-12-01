@@ -50,7 +50,10 @@ export default function UserMenu() {
           <Link href="/favourites" role="menuitem" className={`umenu-item ${path.startsWith('/favourites') ? 'on' : ''}`}>
             <Icon name="heart" size={19} /><span>Favourites</span>
           </Link>
-          <Link href="/settings" role="menuitem" className={`umenu-item ${path.startsWith('/settings') ? 'on' : ''}`}>
+          <Link href="/settings/deleted" role="menuitem" className={`umenu-item ${path.startsWith('/settings/deleted') ? 'on' : ''}`}>
+            <Icon name="trash" size={19} /><span>Recently deleted</span>
+          </Link>
+          <Link href="/settings" role="menuitem" className={`umenu-item ${path.startsWith('/settings') && !path.startsWith('/settings/deleted') ? 'on' : ''}`}>
             <Icon name="settings" size={19} /><span>Settings</span>
           </Link>
           <button type="button" role="menuitem" className="umenu-item" onClick={toggle}>

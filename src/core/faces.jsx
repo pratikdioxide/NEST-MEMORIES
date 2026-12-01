@@ -310,7 +310,7 @@ export function FacesProvider({ children }) {
         if (tagged.length) for (const part of chunks(tagged, 400)) L.actions.setPhotoCircles(part, [cB.id], [cA.id]);
         const albums = [...new Set([...(cB.albumIds || []), ...(cA.albumIds || [])])];
         if (albums.length !== (cB.albumIds || []).length) L.actions.updateCircle(cB.id, { albumIds: albums });
-        if (!cA.builtin) L.actions.deleteCircle(cA.id);
+        if (!cA.builtin) L.actions.deleteCircle(cA.id, true);
       } else if (cA && !cB) { // B had no circle yet: it takes over A's name and circle
         target = cA;
         setPerson(into, { name: A.name, circleId: cA.id });

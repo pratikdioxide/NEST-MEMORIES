@@ -166,6 +166,8 @@ export function StoreProvider({ children }) {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', refresh); };
   }, [load]);
 
+  const loadRef = useRef(load);
+  loadRef.current = load;
   const sendRef = useRef(null);
   sendRef.current = (op) => {
     pending.current += 1;
@@ -315,7 +317,7 @@ export function StoreProvider({ children }) {
       act({ type: 'movePhotos', ids: mids, albumId: target });
       ensureCover(target, mids[0]);
       for (const oid of new Set(moving.map((p) => p.albumId))) {
-        if (!s.photos.some((p) => p.albumId === oid && !mids.includes(p.id))) act({ type: 'deleteAlbum', id: oid, keepPhotos: true });
+        if (!s.photos.some((p) => p.albumId === oid && !mids.includes(p.id))) act({ type: 'deleteAlbum', id: oid, keepPhotos: true, quiet: true });
       }
     };
 
@@ -327,7 +329,7 @@ export function StoreProvider({ children }) {
       const tidy = (target) => {
         for (const oid of from) {
           const al = s.albums.find((x) => x.id === oid);
-          if (oid !== target && al && al.type === 'day' && ownerOf(al) === me() && !s.photos.some((p) => p.albumId === oid && !ids.includes(p.id))) act({ type: 'deleteAlbum', id: oid, keepPhotos: true });
+          if (oid !== target && al && al.type === 'day' && ownerOf(al) === me() && !s.photos.some((p) => p.albumId === oid && !ids.includes(p.id))) act({ type: 'deleteAlbum', id: oid, keepPhotos: true, quiet: true });
         }
       };
       if (!ids.length) return { albumId: null };
@@ -364,6 +366,17 @@ export function StoreProvider({ children }) {
       if (dest.kind !== 'new') setPhotoCircles(ids, circleIds);
       return { albumId };
     };
+
+    /* Bring items back from the bin (kind: 'photo' | 'album' | 'circle'). Sent in order after any delete still on its way, then the library is reloaded. */
+    const restoreItems = (items) => {
+      if (!items.length) return Promise.resolve();
+      sendRef.current({ type: 'restore', items });
+      return chain.current.then(() => loadRef.current(false));
+    };
+    const binToast = (kind, ids, title) => notify({
+      key: 'bin-' + kind, type: 'info', title, text: 'Kept for 30 days in Settings › Recently deleted.', duration: 7000,
+      action: { label: 'Undo', onClick: () => { restoreItems(ids.map((id) => ({ kind, id }))).then(() => notify({ key: 'bin-' + kind, type: 'success', title: 'Restored' })); } },
+    });
 
     return {
     uploadPhotos(files, dest, opts = {}) {
@@ -427,16 +440,18 @@ export function StoreProvider({ children }) {
         clampTo(new Set(ref.current.photos.filter((p) => p.albumId === id).map((p) => p.id)), start, end);
       }
     },
-    deleteAlbum: (id, keepPhotos) => act({ type: 'deleteAlbum', id, keepPhotos }),
+    /* Deleting never wipes anything at once: the item goes to "Recently deleted" (Settings) for 30 days, with an Undo. */
+    deleteAlbum: (id, keepPhotos) => { act({ type: 'deleteAlbum', id, keepPhotos }); binToast('album', [id], 'Event moved to Recently deleted'); },
     movePhotos: (ids, albumId) => act({ type: 'movePhotos', ids, albumId }),
-    deletePhotos: (ids) => act({ type: 'deletePhotos', ids }),
+    deletePhotos: (ids) => { act({ type: 'deletePhotos', ids }); binToast('photo', ids, ids.length === 1 ? 'Photo moved to Recently deleted' : `${ids.length} photos moved to Recently deleted`); },
+    restoreItems,
     transferAlbum: (id, userId) => act({ type: 'transferAlbum', id, userId }),
     sharePhotos: (ids, userId, shared = true) => act({ type: 'sharePhotos', ids, userId, shared }),
     updatePhoto: (id, patch) => act({ type: 'updatePhoto', id, patch }),
     setThumb: (id, thumbMsgId) => act({ type: 'setThumb', id, thumbMsgId }),
     addCircle: (name, albumIds, tint = 0, icon = '', color = '', kind = 'other') => { const id = uid('c-'); act({ type: 'addCircle', circle: { id, name, albumIds, tint, kind, ...(icon ? { icon } : {}), ...(color ? { color } : {}) } }); return id; },
     updateCircle: (id, patch) => act({ type: 'updateCircle', id, patch }),
-    deleteCircle: (id) => act({ type: 'deleteCircle', id }),
+    deleteCircle: (id, quiet = false) => { act({ type: 'deleteCircle', id, quiet }); if (!quiet) binToast('circle', [id], 'Circle moved to Recently deleted'); },
     addComment: (targetType, targetId, text) => act({ type: 'addComment', comment: { id: uid('c'), targetType, targetId, author: userRef.current?.name || 'Pratik', authorId: userRef.current?.id, text, at: new Date().toISOString() } }),
     deleteComment: (id) => act({ type: 'deleteComment', id }),
     setFavPhotos: (ids, on = true) => { if (ids.length) act({ type: 'favPhotos', ids: [...ids].slice(0, 500), on }); },

@@ -1,6 +1,7 @@
 /* Reads and writes the library in Neon. The client sends the same small actions its reducer uses ("ops"). */
 import { query, tx } from './db';
 import { ignoreMessages } from './telegram';
+import { purgeSoon } from './trash';
 import { USERS } from '../core/users';
 
 const g = globalThis;
@@ -23,21 +24,22 @@ const comment = (r) => ({ id: r.id, targetType: r.target_type, targetId: r.targe
 const circle = (r) => { const o = { id: r.id, name: r.name, tint: r.tint, albumIds: Array.isArray(r.album_ids) ? r.album_ids : [] }; if (r.icon) o.icon = r.icon; if (r.color) o.color = r.color; if (r.kind === 'person') o.kind = 'person'; return o; };
 
 export async function loadLibrary(me) {
+  purgeSoon(); // wipes what has been in "Recently deleted" for 30 days (at most every half hour; never touches Telegram)
   const admin = USERS[me]?.role === 'admin';
   const [a, p, c, ci, fv, ac] = await Promise.all([
-    admin ? query('select * from albums') : query('select * from albums where owner = $1', [me]),
+    admin ? query('select * from albums where deleted_at is null') : query('select * from albums where owner = $1 and deleted_at is null', [me]),
     admin
-      ? query('select * from photos')
-      : query('select * from photos where owner = $1 or album_id in (select id from albums where owner = $1) or shared_with @> jsonb_build_array($1::text)', [me]),
+      ? query('select * from photos where deleted_at is null')
+      : query('select * from photos where deleted_at is null and (owner = $1 or album_id in (select id from albums where owner = $1 and deleted_at is null) or shared_with @> jsonb_build_array($1::text))', [me]),
     admin
       ? query('select * from comments')
       : query(`select * from comments where
-          (target_type = 'album' and target_id in (select id from albums where owner = $1)) or
-          (target_type = 'photo' and target_id in (select id from photos where owner = $1 or album_id in (select id from albums where owner = $1) or shared_with @> jsonb_build_array($1::text)))`, [me]),
-    query('select * from circles where owner = $1', [me]),
+          (target_type = 'album' and target_id in (select id from albums where owner = $1 and deleted_at is null)) or
+          (target_type = 'photo' and target_id in (select id from photos where deleted_at is null and (owner = $1 or album_id in (select id from albums where owner = $1 and deleted_at is null) or shared_with @> jsonb_build_array($1::text))))`, [me]),
+    query('select * from circles where owner = $1 and deleted_at is null', [me]),
     query('select kind, target_id from favourites where owner = $1', [me]), // hearts and stars are personal: each person has their own
     /* the admin can also look at the other person's own circles (read-only: edits still only touch the signed-in user's rows) */
-    admin ? query("select * from circles where owner <> $1 and id <> 'c-ashish'", [me]) : Promise.resolve({ rows: [] }),
+    admin ? query("select * from circles where owner <> $1 and id <> 'c-ashish' and deleted_at is null", [me]) : Promise.resolve({ rows: [] }),
   ]);
   const favs = { photos: fv.rows.filter((r) => r.kind === 'photo').map((r) => r.target_id), albums: fv.rows.filter((r) => r.kind === 'album').map((r) => r.target_id) };
   return { albums: a.rows.map(album), photos: p.rows.map(photo), comments: c.rows.map(comment), circles: ci.rows.map(circle), ...(admin ? { ashishCircles: ac.rows.map(circle) } : {}), favs };
@@ -160,23 +162,22 @@ async function apply(c, me, admin, op) {
     }
     case 'deleteAlbum': {
       const id = str(op.id, 80);
-      const { rows } = await c.query(`select id from albums where id = $1 and ${mine()}`, [id]);
+      const { rows } = await c.query(`select id from albums where id = $1 and deleted_at is null and ${mine()}`, [id]);
       if (!rows[0]) break;
-      const ph = await c.query('select id, tg_msg_id, thumb_msg_id from photos where album_id = $1', [id]);
-      await c.query(`delete from comments where target_type = 'album' and target_id = $1`, [id]);
-      await c.query(`delete from favourites where kind = 'album' and target_id = $1`, [id]);
-      if (op.keepPhotos) {
-        await c.query('update photos set album_id = null where album_id = $1', [id]);
-      } else {
-        const ids = ph.rows.map((r) => r.id);
-        if (ids.length) {
-          await c.query(`delete from comments where target_type = 'photo' and target_id = any($1)`, [ids]);
-          await c.query(`delete from favourites where kind = 'photo' and target_id = any($1)`, [ids]);
-        }
-        await c.query('delete from photos where album_id = $1', [id]);
-        for (const r of ph.rows) gone.push(r.tg_msg_id, r.thumb_msg_id);
+      const live = await c.query('select id from photos where album_id = $1 and deleted_at is null', [id]);
+      if (op.quiet && !live.rows.length) { // an emptied random day tidying itself up: nothing to bring back, so no trace in the bin
+        await c.query(`delete from comments where target_type = 'album' and target_id = $1`, [id]);
+        await c.query(`delete from favourites where kind = 'album' and target_id = $1`, [id]);
+        await c.query('delete from albums where id = $1', [id]);
+        break;
       }
-      await c.query('delete from albums where id = $1', [id]);
+      if (op.keepPhotos) { // the album goes to the bin; its photos stay in the library (lobby). Their ids are remembered so a restore puts them back.
+        await c.query('update albums set deleted_at = now(), deleted_keep = $2::jsonb where id = $1', [id, JSON.stringify(live.rows.map((r) => r.id))]);
+        await c.query('update photos set album_id = null where album_id = $1 and deleted_at is null', [id]);
+      } else { // the album and every photo in it go to the bin together (deleted_via ties them to the album)
+        await c.query(`update photos set deleted_at = now(), deleted_via = $1, deleted_by = '${me}' where album_id = $1 and deleted_at is null`, [id]);
+        await c.query(`update albums set deleted_at = now(), deleted_keep = '[]'::jsonb where id = $1`, [id]);
+      }
       break;
     }
     case 'addPhotos': {
@@ -222,16 +223,28 @@ async function apply(c, me, admin, op) {
       if (admin) await handOverIfTheirs(c, target);
       break;
     }
-    case 'deletePhotos': {
+    case 'deletePhotos': { // to the bin (comments, hearts and circles stay, so a restore brings the photo back exactly as it was)
       const ids = (op.ids || []).map((x) => str(x, 80)).slice(0, 500);
       if (!ids.length) break;
-      const { rows } = await c.query(`delete from photos where id = any($1) and ${mine()} returning id, tg_msg_id, thumb_msg_id`, [ids]);
-      const done = rows.map((r) => r.id);
-      for (const r of rows) gone.push(r.tg_msg_id, r.thumb_msg_id);
-      if (done.length) {
-        await c.query(`delete from comments where target_type = 'photo' and target_id = any($1)`, [done]);
-        await c.query(`delete from favourites where kind = 'photo' and target_id = any($1)`, [done]);
-        await c.query('update albums set cover = null where cover = any($1)', [done]);
+      await c.query(`update photos set deleted_at = now(), deleted_by = '${me}', deleted_via = null where id = any($1) and deleted_at is null and ${mine()}`, [ids]);
+      break;
+    }
+    case 'restore': { // from the bin: { items: [{ kind: 'photo' | 'album' | 'circle', id }] }
+      for (const it of (Array.isArray(op.items) ? op.items : []).slice(0, 500)) {
+        const id = str(it?.id, 80);
+        if (!id) continue;
+        if (it.kind === 'photo') {
+          await c.query(`update photos set deleted_at = null, deleted_via = null, deleted_by = null where id = $1 and deleted_at is not null and ${mine()}`, [id]);
+        } else if (it.kind === 'album') {
+          const r = await c.query(`update albums set deleted_at = null where id = $1 and deleted_at is not null and ${mine()} returning deleted_keep`, [id]);
+          if (!r.rows[0]) continue;
+          await c.query('update photos set deleted_at = null, deleted_via = null, deleted_by = null where deleted_via = $1', [id]);
+          const keep = Array.isArray(r.rows[0].deleted_keep) ? r.rows[0].deleted_keep : [];
+          if (keep.length) await c.query('update photos set album_id = $1 where id = any($2) and album_id is null and deleted_at is null', [id, keep]);
+          await c.query(`update albums set deleted_keep = '[]'::jsonb where id = $1`, [id]);
+        } else if (it.kind === 'circle') {
+          await c.query('update circles set deleted_at = null where id = $1 and owner = $2 and deleted_at is not null', [id, me]);
+        }
       }
       break;
     }
@@ -301,8 +314,9 @@ async function apply(c, me, admin, op) {
       await c.query(`update circles set ${sets.join(', ')} where id = $1 and owner = $2`, [id, me, ...vals]);
       break;
     }
-    case 'deleteCircle':
-      await c.query('delete from circles where id = $1 and owner = $2', [str(op.id, 80), me]);
+    case 'deleteCircle': // to the bin; `quiet` (two people merged into one circle) removes it for good, there is nothing to bring back
+      if (op.quiet) await c.query('delete from circles where id = $1 and owner = $2', [str(op.id, 80), me]);
+      else await c.query('update circles set deleted_at = now() where id = $1 and owner = $2 and deleted_at is null', [str(op.id, 80), me]);
       break;
     case 'addComment': {
       const m = op.comment || {};

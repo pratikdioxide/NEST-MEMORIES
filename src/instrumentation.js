@@ -8,5 +8,7 @@ export async function register() {
     boot();
     const { startChannelSync } = await import('./server/channelSync');
     startChannelSync();
+    const { startTrashPurge } = await import('./server/trash');
+    startTrashPurge();
   }
 }

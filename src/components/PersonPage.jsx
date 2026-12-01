@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Icon from './Icon';
@@ -73,6 +73,20 @@ export default function PersonPage({ pid, circleId }) {
   const chosenMine = chosen.filter(editable);
   /* Ctrl+A: select every photo on this page */
   useSelectAll({ selecting, onEscape: stop, onSelectAll: () => { if (!shown.length) return; setSelecting(true); setSel(new Set(shown.map((p) => p.id))); } });
+
+  /* opened from the hold / right-click menu on the Circles page (?do=rename | cover | look | merge): start that action straight away */
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !ready || (pid && !faces.loaded) || (!group && !circle)) return;
+    asked.current = true;
+    let what = '';
+    try { what = new URLSearchParams(window.location.search).get('do') || ''; if (what) window.history.replaceState(null, '', window.location.pathname); } catch (e) { /* ignore */ }
+    if (!group || !what) return;
+    if (what === 'rename' && circle && !circle.builtin) { setDraft(circle.name); setRenaming(true); }
+    else if (what === 'cover') setMode('cover');
+    else if (what === 'look' && circle) setMode('look');
+    else if (what === 'merge' && others.length) setMode('merge');
+  }, [ready, faces.loaded, group, circle, pid, others.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!ready || (pid && !faces.loaded)) return <PersonSkeleton />;
   if (!group && !circle) {

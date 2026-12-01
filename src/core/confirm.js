@@ -14,14 +14,14 @@ export function confirmDialog(opts) {
 /* The one wording for every "delete photos" button. */
 export const confirmDeletePhotos = (n) => confirmDialog({
   title: n === 1 ? 'Delete this photo?' : `Delete ${n} photos?`,
-  text: n === 1 ? 'It will be removed from your library.' : 'They will be removed from your library.',
+  text: n === 1 ? 'It moves to Recently deleted (Settings) and is wiped for good after 30 days. You can restore it until then.' : 'They move to Recently deleted (Settings) and are wiped for good after 30 days. You can restore them until then.',
   confirmLabel: 'Delete',
   danger: true,
 });
 
 export const confirmDeleteCircle = (name) => confirmDialog({
   title: `Delete the circle “${name}”?`,
-  text: 'Your photos stay untouched.',
+  text: 'Your photos stay untouched. The circle moves to Recently deleted (Settings) for 30 days.',
   confirmLabel: 'Delete circle',
   danger: true,
   icon: 'circles',

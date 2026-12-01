@@ -22,17 +22,21 @@ const faceRect = (el) => (el.querySelector('.pc-facewrap') || el).getBoundingCli
 /* a square of `size` px centred on the element (a small chip lifts as a big round picture) */
 const centredRect = (size) => (el) => { const r = el.getBoundingClientRect(); const x = r.left + r.width / 2; const y = r.top + r.height / 2; return { left: x - size / 2, top: y - size / 2, width: size, height: size, right: x + size / 2, bottom: y + size / 2 }; };
 
-function Bubble({ g, photoMap, onOpen, ask, sel, qm, onSelect, onLook }) {
+function Bubble({ g, photoMap, onOpen, ask, sel, qm, onSelect, onDo, canMerge }) {
   const picked = !!sel?.set.has(g.id);
   const held = qm?.menu?.photo.id === g.id;
+  /* the same actions as the ⋯ menu on the person's page; each one opens that page with the action ready */
   const bindMenu = qm ? qm.bind({
     custom: true, round: true, id: g.id, label: ask ? 'Person actions' : `${g.name} actions`,
     preview: <PersonAvatar className="qm-av" g={g} photoMap={photoMap} />,
     items: [
       { key: 'open', label: 'Open', icon: 'user', run: () => onOpen(g.id) },
       onSelect && ask && { key: 'select', label: 'Select', icon: 'check', run: () => onSelect(g.id) },
-      onLook && g.circle && { key: 'look', label: 'Colour & image', icon: 'sparkle', run: () => onLook(g.circle) },
-      { key: 'hide', label: ask ? 'Ignore' : 'Hide', icon: 'eyeoff', run: () => qm.actions.hidePerson(g.id, true) },
+      !ask && !g.circle?.builtin && { key: 'rename', label: 'Rename', icon: 'edit', run: () => onDo(g.id, 'rename') },
+      { key: 'cover', label: 'Change picture', icon: 'user', run: () => onDo(g.id, 'cover') },
+      !ask && { key: 'look', label: 'Colour & image', icon: 'sparkle', run: () => onDo(g.id, 'look') },
+      canMerge && { key: 'merge', label: 'Same as…', icon: 'layers', run: () => onDo(g.id, 'merge') },
+      { key: 'hide', label: 'Hide', icon: 'eyeoff', run: () => qm.actions.hidePerson(g.id, true) },
     ].filter(Boolean),
   }, { disabled: !!sel, rectOf: faceRect }) : {};
   return (
@@ -48,11 +52,11 @@ function Bubble({ g, photoMap, onOpen, ask, sel, qm, onSelect, onLook }) {
 }
 
 /* A bubble list that starts short and grows with "Show more", so a big library never makes one endless page. */
-function Bubbles({ list, ask, photoMap, onOpen, sel, qm, onSelect, onLook }) {
+function Bubbles({ list, ask, photoMap, onOpen, sel, qm, onSelect, onDo, canMerge }) {
   const [n, setN] = useState(PAGE);
   return (
     <>
-      <div className="pc-grid">{list.slice(0, n).map((g) => <Bubble key={g.id} g={g} ask={ask} photoMap={photoMap} onOpen={onOpen} sel={sel} qm={qm} onSelect={onSelect} onLook={onLook} />)}</div>
+      <div className="pc-grid">{list.slice(0, n).map((g) => <Bubble key={g.id} g={g} ask={ask} photoMap={photoMap} onOpen={onOpen} sel={sel} qm={qm} onSelect={onSelect} onDo={onDo} canMerge={canMerge} />)}</div>
       {list.length > n && <button type="button" className="btn btn-ghost btn-sm pc-more-btn" onClick={() => setN((x) => x + PAGE * 2)}>Show more ({list.length - n})</button>}
     </>
   );
@@ -134,6 +138,7 @@ export default function CirclesPage() {
   const { openViewer } = useUI();
   const router = useRouter();
   const openPerson = (pid) => router.push(`/circles/p/${encodeURIComponent(pid)}`);
+  const doOnPerson = (pid, what) => router.push(`/circles/p/${encodeURIComponent(pid)}?do=${what}`);
   const openCircle = (id) => router.push(`/circles/c/${encodeURIComponent(id)}`);
   const [showHidden, setShowHidden] = useState(false);
   const [selecting, setSelecting] = useState(false);       // "Select" mode on the Who is this? lists
@@ -248,14 +253,14 @@ export default function CirclesPage() {
             <section className="pc-sec" aria-label="People to name">
               <div className="pc-sec-h"><h2>Who is this?</h2><span>{plural(faces.unnamed.length, 'person', 'people')} found. {selecting ? 'Tick the ones to ignore.' : 'Tap one to name them.'}</span>
                 {!selecting && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelecting(true)}><Icon name="check" size={15} strokeWidth={2.4} />Select</button>}</div>
-              <Bubbles list={faces.unnamed} ask photoMap={photoMap} onOpen={openPerson} sel={sel} qm={qmx} onSelect={startSelecting} />
+              <Bubbles list={faces.unnamed} ask photoMap={photoMap} onOpen={openPerson} sel={sel} qm={qmx} onSelect={startSelecting} onDo={doOnPerson} canMerge={faces.named.length + faces.unnamed.length > 1} />
             </section>
           )}
 
           {faces.named.length > 0 && (
             <section className="pc-sec" aria-label="People">
               <div className="pc-sec-h"><h2>People</h2><span>{faces.named.length}</span></div>
-              <Bubbles list={faces.named} photoMap={photoMap} onOpen={openPerson} qm={qmx} onLook={setLook} />
+              <Bubbles list={faces.named} photoMap={photoMap} onOpen={openPerson} qm={qmx} onDo={doOnPerson} canMerge={faces.named.length + faces.unnamed.length > 1} />
             </section>
           )}
 
@@ -281,7 +286,7 @@ export default function CirclesPage() {
           {faces.few.length > 0 && (
             <details className="pc-sec pc-more">
               <summary>Other faces <em>{faces.few.length}</em><small>Seen only once, so not grouped yet</small></summary>
-              <Bubbles list={faces.few} ask photoMap={photoMap} onOpen={openPerson} sel={sel} qm={qmx} onSelect={startSelecting} />
+              <Bubbles list={faces.few} ask photoMap={photoMap} onOpen={openPerson} sel={sel} qm={qmx} onSelect={startSelecting} onDo={doOnPerson} canMerge={faces.named.length + faces.unnamed.length > 1} />
             </details>
           )}
 

@@ -56,6 +56,14 @@ alter table albums add column if not exists created_by text;
 update photos set shared_from = owner, owner = 'ashish', shared_with = '[]'::jsonb where shared_with @> '["ashish"]'::jsonb and owner <> 'ashish';
 update photos set shared_with = '[]'::jsonb where shared_with @> '["ashish"]'::jsonb;
 alter table photos add column if not exists circle_ids jsonb not null default '[]'::jsonb;
+/* Recently deleted: nothing is removed at once. A deleted item keeps its row with a deleted_at time and is wiped for good after 30 days (server/trash.js).
+   The Telegram messages are NEVER deleted, not even then. */
+alter table photos add column if not exists deleted_at timestamptz;
+alter table photos add column if not exists deleted_via text;
+alter table photos add column if not exists deleted_by text;
+alter table albums add column if not exists deleted_at timestamptz;
+alter table albums add column if not exists deleted_keep jsonb not null default '[]'::jsonb;
+create table if not exists tg_ignored (msg_id bigint primary key);
 create index if not exists photos_album_idx on photos (album_id);
 create index if not exists photos_owner_idx on photos (owner);
 create table if not exists comments (
@@ -79,6 +87,7 @@ create table if not exists circles (
 alter table circles add column if not exists icon text not null default '';
 alter table circles add column if not exists color text not null default '';
 alter table circles add column if not exists kind text not null default 'other';
+alter table circles add column if not exists deleted_at timestamptz; -- Recently deleted
 create table if not exists profiles (
   user_id text primary key,
   name text,

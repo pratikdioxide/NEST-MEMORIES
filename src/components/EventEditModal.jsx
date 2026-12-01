@@ -93,7 +93,7 @@ export default function EventEditModal({ album, count = 0, showKind = false, onC
               </div>
             )}
             {confirming && (
-              <p className="edit-warn">Delete “{album.title}”? {count > 0 ? 'Choose whether its photos should wait in the lobby.' : 'This cannot be undone.'}</p>
+              <p className="edit-warn">Delete “{album.title}”? {count > 0 ? 'Choose whether its photos should wait in the lobby. Either way it can be restored from Recently deleted for 30 days.' : 'It moves to Recently deleted and can be restored for 30 days.'}</p>
             )}
           </div>
           <div className="modal-foot spread">

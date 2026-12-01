@@ -38,6 +38,11 @@ export default function SettingsSkeleton() {
           </div>
         </section>
 
+        <div className="card-a rd-link">
+          <span className="sk sk-rd-linkico" />
+          <span className="rd-link-t"><Bar className="sk-rd-link1" /><Bar className="sk-rd-link2" /></span>
+        </div>
+
         <section className="card-a m-storage">
           <div className="ss-head">
             <div><Bar className="sk-st-h2" /><Bar className="sk-st-sub w2" /></div>

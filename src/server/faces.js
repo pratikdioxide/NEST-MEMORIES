@@ -18,8 +18,8 @@ export async function loadFaces(me) {
   await query('delete from face_scans where owner = $1 and photo_id not in (select id from photos)', [me]);
   const [pe, fa, sc] = await Promise.all([
     query('select id, name, circle_id, cover_face, hidden from people where owner = $1', [me]),
-    query('select id, photo_id, box, emb, person_id, status, rej from faces where owner = $1', [me]),
-    query('select photo_id from face_scans where owner = $1', [me]),
+    query('select id, photo_id, box, emb, person_id, status, rej from faces where owner = $1 and photo_id not in (select id from photos where deleted_at is not null)', [me]), // photos in the bin are left out (and come back on restore)
+    query('select photo_id from face_scans where owner = $1 and photo_id not in (select id from photos where deleted_at is not null)', [me]),
   ]);
   return {
     people: pe.rows.map((r) => ({ id: r.id, name: r.name, circleId: r.circle_id || null, cover: r.cover_face || null, hidden: !!r.hidden })),

@@ -83,6 +83,9 @@ async function knownIds(ids) {
   const { rows } = await query('select tg_msg_id, thumb_msg_id from photos where tg_msg_id = any($1) or thumb_msg_id = any($1)', [ids]);
   const set = new Set();
   for (const r of rows) { set.add(Number(r.tg_msg_id)); if (r.thumb_msg_id) set.add(Number(r.thumb_msg_id)); }
+  // messages of items that were wiped from the bin: they stay in the channel for good, so they must not be imported again
+  const gone = await query('select msg_id from tg_ignored where msg_id = any($1)', [ids]);
+  for (const r of gone.rows) set.add(Number(r.msg_id));
   return set;
 }
 

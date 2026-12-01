@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import Icon from '../../components/Icon';
 import SettingsSkeleton from '../../components/skeletons/SettingsSkeleton';
 import UserCircle from '../../components/UserCircle';
@@ -163,6 +164,11 @@ function SettingsContent() {
       <div className="manage-grid">
         <AccountCard />
 
+        <Link href="/settings/deleted" className="card-a rd-link">
+          <span className="rd-link-ico"><Icon name="trash" size={20} /></span>
+          <span className="rd-link-t"><strong>Recently deleted</strong><small>Deleted photos, events and circles are kept for 30 days, so you can bring them back.</small></span>
+          <Icon name="right" size={18} strokeWidth={2.3} />
+        </Link>
 
         <StorageStats />
       </div>
