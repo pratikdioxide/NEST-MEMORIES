@@ -128,7 +128,7 @@ export default function AlbumPage() {
               {album.description && <p className="album-desc">{album.description}</p>}
               <div className="album-actions">
                 <button type="button" className="btn btn-primary" disabled={!photos.length} onClick={() => openViewer(ids, 0, { albumId: id })}><Icon name="play" size={14} />Open gallery</button>
-                <button type="button" className={`btn ${selecting ? 'btn-sun' : 'btn-ghost'}`} disabled={!photos.length} onClick={() => (selecting ? stop() : setSelecting(true))}>
+                <button type="button" className={`btn ${selecting ? 'btn-sun sel-done' : 'btn-ghost'}`} disabled={!photos.length} onClick={() => (selecting ? stop() : setSelecting(true))}>
                   <Icon name={selecting ? 'close' : 'check'} size={17} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}
                 </button>
                 <FavStar label id={id} on={favAlbumIds.has(id)} toggle={actions.toggleFavAlbum} className="btn btn-ghost" size={17} />

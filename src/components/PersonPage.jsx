@@ -220,7 +220,7 @@ export default function PersonPage({ pid, circleId }) {
       <div className="album-section-head">
         <h2>Photos</h2>
         <span style={{ color: 'var(--muted)', fontSize: 13 }}>{shown.length ? plural(shown.length, 'photo') : ''}</span>
-        {shown.length > 0 && <button type="button" className={`btn btn-sm ${selecting ? 'btn-sun' : 'btn-ghost'}`} style={{ marginLeft: 'auto' }} onClick={() => (selecting ? stop() : setSelecting(true))}><Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}</button>}
+        {shown.length > 0 && <button type="button" className={`btn btn-sm ${selecting ? 'btn-sun sel-done' : 'btn-ghost'}`} style={{ marginLeft: 'auto' }} onClick={() => (selecting ? stop() : setSelecting(true))}><Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}</button>}
       </div>
 
       {shown.length ? (

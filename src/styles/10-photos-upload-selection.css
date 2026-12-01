@@ -232,3 +232,10 @@ input[type='time'].field { padding-right: 10px; }
 .win + .win { margin-top: 8px; }
 .vid-ph { display: grid; place-items: center; color: rgba(255, 255, 255, 0.85); }
 
+
+/* The "Done" button while selecting (album, favourites, circle / person page): always high-contrast, in both themes */
+.btn.btn-sun.sel-done { background: #111111; color: #ffffff; border-color: transparent; opacity: 1; }
+.btn.btn-sun.sel-done:hover { background: #2b2b2b; }
+[data-theme='dark'] .btn.btn-sun.sel-done { background: #ececec; color: #000000; border-color: transparent; }
+[data-theme='dark'] .btn.btn-sun.sel-done:hover { background: #ffffff; }
+.btn.btn-sun.sel-done .icon { color: inherit; }

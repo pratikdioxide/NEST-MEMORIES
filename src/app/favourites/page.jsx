@@ -101,7 +101,7 @@ function FavouritesContent() {
         </div>
         <div className="row-wrap" style={{ gap: 8 }}>
           <Link href="/photos" className="btn btn-ghost btn-sm ap-sq"><Icon name="grid" size={15} />All photos</Link>
-          <button type="button" className={`btn btn-sm ap-sq ${selecting ? 'btn-sun' : 'btn-ghost'}`} disabled={!photos.length} onClick={() => (selecting ? stop() : setSelecting(true))}><Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}</button>
+          <button type="button" className={`btn btn-sm ap-sq ${selecting ? 'btn-sun sel-done' : 'btn-ghost'}`} disabled={!photos.length} onClick={() => (selecting ? stop() : setSelecting(true))}><Icon name={selecting ? 'close' : 'check'} size={15} strokeWidth={2.3} />{selecting ? 'Done' : 'Select'}</button>
           <button type="button" className="btn btn-primary btn-sm ap-sq" disabled={!photos.length} onClick={zipAll}><Icon name="zip" size={15} />Download zip</button>
         </div>
       </header>
