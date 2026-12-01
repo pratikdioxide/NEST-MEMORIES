@@ -131,6 +131,6 @@ main.page.page-auth { margin: 0 auto; max-width: none; padding: 0; }
 }
 
 
-/* Mobile profile menu: count next to "Recently deleted" (red, readable in light and dark) */
-.umenu-item b.umenu-bin { background: #d93025; color: #fff; }
-[data-theme='dark'] .umenu-item b.umenu-bin { background: #ff6b5e; color: #1a0604; }
+/* Mobile profile menu: count next to "Recently deleted". Resting: site theme (same as the Lobby count); red when pressed / current page. */
+.umenu-item:hover b.umenu-bin, .umenu-item.on b.umenu-bin { background: #d93025; color: #fff; }
+[data-theme='dark'] .umenu-item:hover b.umenu-bin, [data-theme='dark'] .umenu-item.on b.umenu-bin { background: #ff6b5e; color: #1a0604; }
