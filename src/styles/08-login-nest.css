@@ -80,7 +80,7 @@
 
 /* the bird (built in JS) */
 .lg-fly { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
-.fly-bird { position: absolute; left: 0; top: 0; display: block; will-change: transform, opacity; filter: drop-shadow(0 16px 12px color-mix(in srgb, var(--text) 22%, transparent)); }
+.fly-bird { position: absolute; left: 0; top: 0; display: block; opacity: 0; will-change: transform, opacity; filter: drop-shadow(0 16px 12px color-mix(in srgb, var(--text) 22%, transparent)); }
 .fly-flap {
   display: block; width: 100%; height: 100%; background: var(--text); will-change: transform;
   -webkit-mask: url('/nest-icon.svg') center / contain no-repeat; mask: url('/nest-icon.svg') center / contain no-repeat;

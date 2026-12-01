@@ -185,9 +185,14 @@ function fly(layer, origin, dir, word, onGone) {
   const passPts = pts.filter((p) => p.t <= SEG.B);
   const last = passPts[passPts.length - 1];
   const passSpeed = (Math.abs(word.right - word.left) / ((DUR * (SEG.B - SEG.A)) / 1000)) * 0.9;
+  const frames = passPts.map((p) => ({ offset: p.t / SEG.B, opacity: p.opacity, transform: `translate(${p.x - size / 2}px, ${p.y - size / 2}px) scale(${dir}, 1) rotate(${p.rot}deg) scale(${p.scale})` }));
+  // Start already posed at the letter (and invisible), so there is never a frame where the bird sits un-posed in the top-left corner (left:0 / top:0)
+  // before the animation takes over; `fill: 'both'` keeps the first pose applied from the very first frame.
+  bird.style.opacity = String(frames[0].opacity);
+  bird.style.transform = frames[0].transform;
   bird.animate(
-    passPts.map((p) => ({ offset: p.t / SEG.B, opacity: p.opacity, transform: `translate(${p.x - size / 2}px, ${p.y - size / 2}px) scale(${dir}, 1) rotate(${p.rot}deg) scale(${p.scale})` })),
-    { duration: DP, easing: 'linear', fill: 'forwards' }
+    frames,
+    { duration: DP, easing: 'linear', fill: 'both' }
   ).onfinish = () => {
     // commit the final pose BEFORE cancelling the animation, otherwise the bird snaps to left:0/top:0 (top-left of the page) for a frame
     bird.style.opacity = String(last.opacity ?? 1);
@@ -207,7 +212,7 @@ function fly(layer, origin, dir, word, onGone) {
     const s = 1 - 0.5 * Math.abs(Math.sin(phase));
     fk.push({ offset: i / M, transform: `rotate(45deg) scaleX(${s.toFixed(3)}) rotate(-45deg) translateY(${(Math.sin(phase) * -2).toFixed(2)}%)` });
   }
-  flap.animate(fk, { duration: DP, easing: 'linear', fill: 'forwards' }).onfinish = () => {
+  flap.animate(fk, { duration: DP, easing: 'linear', fill: 'both' }).onfinish = () => {
     flap.getAnimations().forEach((an) => an.cancel());
     flap.animate(
       [{ transform: 'rotate(45deg) scaleX(1) rotate(-45deg)' }, { transform: 'rotate(45deg) scaleX(0.55) rotate(-45deg) translateY(-2%)' }],
