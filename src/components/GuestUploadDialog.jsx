@@ -168,6 +168,7 @@ export default function GuestUploadDialog({ who, onClose }) {
                           {isVideo(f.file)
                             ? <video src={`${f.url}#t=0.1`} muted playsInline preload="metadata" />
                             : /* eslint-disable-next-line @next/next/no-img-element */ <img src={f.url} alt="" />}
+                        {!isVideo(f.file) && <button type="button" className="up-edit" disabled={Boolean(busy)} onClick={() => setEditId(f.id)} aria-label={`Edit ${f.file.name}`}><Icon name="crop" size={14} strokeWidth={2.4} /></button>}
                         </span>
                         <span className="up-info">
                           <span className="up-name" title={f.file.name}>{f.file.name}</span>
@@ -180,7 +181,6 @@ export default function GuestUploadDialog({ who, onClose }) {
                           <input className="field" type="date" value={f.date} disabled={Boolean(busy)} onChange={(e) => setWhen(f.id, { date: e.target.value })} aria-label={`Date for ${f.file.name}`} />
                           <input className="field" type="time" value={f.time} disabled={Boolean(busy)} onChange={(e) => setWhen(f.id, { time: e.target.value || '12:00' })} aria-label={`Time for ${f.file.name}`} />
                         </span>
-                        {!isVideo(f.file) && <button type="button" className="up-edit" disabled={Boolean(busy)} onClick={() => setEditId(f.id)} aria-label={`Edit ${f.file.name}`}><Icon name="crop" size={14} strokeWidth={2.4} /></button>}
                         <button type="button" className="up-rm" disabled={Boolean(busy)} onClick={() => remove(f.id)} aria-label={`Remove ${f.file.name}`}><Icon name="close" size={13} strokeWidth={3} /></button>
                         {stateOf(i) === 'live' && <span className="up-fbar" style={{ width: `${fpct[i] || 0}%` }} aria-hidden="true" />}
                       </li>
