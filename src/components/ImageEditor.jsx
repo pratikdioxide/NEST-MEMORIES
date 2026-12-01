@@ -151,14 +151,18 @@ export default function ImageEditor({ source, name = 'photo.jpg', onSave, onCanc
     g.drawImage(work.current, -work.current.width / 2, -work.current.height / 2);
     g.restore();
     const fx = cx - frame.cw / 2, fy = cy - frame.ch / 2;
+    const cs = root.current ? getComputedStyle(root.current) : null;
     g.save();
-    g.fillStyle = 'rgba(8,8,10,.62)';
+    g.globalAlpha = 0.72;
+    g.fillStyle = (cs && cs.getPropertyValue('--surface-2').trim()) || '#f0f0f0';
     g.beginPath();
     g.rect(0, 0, box.w, box.h);
     g.rect(fx, fy, frame.cw, frame.ch);
     g.fill('evenodd');
     g.restore();
-    g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 1;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 4;
+    g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1;
     g.beginPath();
     for (let i = 1; i < 3; i++) {
       g.moveTo(fx + (frame.cw * i) / 3, fy); g.lineTo(fx + (frame.cw * i) / 3, fy + frame.ch);
@@ -174,6 +178,7 @@ export default function ImageEditor({ source, name = 'photo.jpg', onSave, onCanc
       g.moveTo(px + dx * L, py); g.lineTo(px, py); g.lineTo(px, py + dy * L);
     }
     g.stroke();
+    g.restore();
   }, [img, frame, box, pan, scale, theta]);
 
   /* drag to move, pinch / wheel to zoom */
@@ -241,37 +246,52 @@ export default function ImageEditor({ source, name = 'photo.jpg', onSave, onCanc
 
   const ready = Boolean(img && frame);
   return createPortal(
-    <div className="ie" role="dialog" aria-modal="true" aria-label="Edit photo" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
-      <div className="ie-top">
-        <button type="button" className="ie-btn" onClick={onCancel} disabled={saving}>Cancel</button>
-        <strong>Edit photo</strong>
-        <button type="button" className="ie-btn ie-save" onClick={save} disabled={!ready || !dirty || saving}>{saving ? 'Saving…' : 'Save'}</button>
-      </div>
-      <div className="ie-stage" ref={stage}>
-        {!ready && !error && <p className="ie-msg">Opening…</p>}
-        {error && <p className="ie-msg">{error}</p>}
-        <canvas ref={cv} style={{ width: box.w, height: box.h, visibility: ready ? 'visible' : 'hidden' }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
-      </div>
-      <div className="ie-panel">
-        <div className="ie-row ie-tools">
-          <button type="button" className="ie-tool" onClick={() => turn(-1)} disabled={!ready} aria-label="Rotate left"><Icon name="rotl" size={22} /><span>Left</span></button>
-          <button type="button" className="ie-tool" onClick={() => turn(1)} disabled={!ready} aria-label="Rotate right"><Icon name="rotr" size={22} /><span>Right</span></button>
-          <button type="button" className="ie-tool" onClick={reset} disabled={!ready || !dirty}><Icon name="refresh" size={22} /><span>Reset</span></button>
+    <div className="modal ie" role="dialog" aria-modal="true" aria-labelledby="ie-title" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
+      <div className="lb-scrim" onClick={() => !saving && onCancel()} />
+      <div className="modal-card ie-card">
+        <div className="modal-head">
+          <h2 id="ie-title">Edit photo</h2>
+          <button type="button" className="icon-btn" onClick={onCancel} disabled={saving} aria-label="Close"><Icon name="close" /></button>
         </div>
-        <label className="ie-slide"><span>Zoom</span>
-          <input type="range" min="1" max="4" step="0.01" value={zoom} disabled={!ready} onChange={(e) => setZoomClamped(Number(e.target.value))} aria-label="Zoom" />
-          <output>{Math.round(zoom * 100)}%</output>
-        </label>
-        <label className="ie-slide"><span>Straighten</span>
-          <input type="range" min="-45" max="45" step="0.5" value={fine} disabled={!ready} onChange={(e) => setFine(Number(e.target.value))} aria-label="Straighten" />
-          <output>{fine > 0 ? '+' : ''}{fine}°</output>
-        </label>
-        <div className="ie-row ie-aspects" role="radiogroup" aria-label="Crop shape">
-          {ASPECTS.map((a) => (
-            <button key={a.id} type="button" role="radio" aria-checked={aspect === a.id} className={`ie-chip ${aspect === a.id ? 'on' : ''}`} disabled={!ready} onClick={() => { setAspect(a.id); setPan({ x: 0, y: 0 }); }}>
-              {a.id === 'orig' && <Icon name="crop" size={15} />}{a.label}
-            </button>
-          ))}
+        <div className="ie-body">
+          <div className="ie-stage" ref={stage}>
+            {!ready && !error && <p className="ie-msg">Opening…</p>}
+            {error && <p className="ie-msg">{error}</p>}
+            <canvas ref={cv} style={{ width: box.w, height: box.h, visibility: ready ? 'visible' : 'hidden' }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
+          </div>
+          <div className="ie-panel">
+            <div className="ie-group">
+              <span className="lbl-t">Rotate</span>
+              <div className="ie-row">
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => turn(-1)} disabled={!ready}><Icon name="rotl" size={16} />Left</button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => turn(1)} disabled={!ready}><Icon name="rotr" size={16} />Right</button>
+                <button type="button" className="btn btn-quiet btn-sm" onClick={reset} disabled={!ready || !dirty}><Icon name="refresh" size={16} />Reset</button>
+              </div>
+            </div>
+            <label className="ie-slide"><span className="lbl-t">Zoom</span>
+              <input type="range" min="1" max="4" step="0.01" value={zoom} disabled={!ready} onChange={(e) => setZoomClamped(Number(e.target.value))} aria-label="Zoom" />
+              <output>{Math.round(zoom * 100)}%</output>
+            </label>
+            <label className="ie-slide"><span className="lbl-t">Straighten</span>
+              <input type="range" min="-45" max="45" step="0.5" value={fine} disabled={!ready} onChange={(e) => setFine(Number(e.target.value))} aria-label="Straighten" />
+              <output>{fine > 0 ? '+' : ''}{fine}°</output>
+            </label>
+            <div className="ie-group">
+              <span className="lbl-t">Crop shape</span>
+              <div className="ie-aspects" role="radiogroup" aria-label="Crop shape">
+                {ASPECTS.map((a) => (
+                  <button key={a.id} type="button" role="radio" aria-checked={aspect === a.id} className={`dest-opt ie-chip ${aspect === a.id ? 'on' : ''}`} disabled={!ready} onClick={() => { setAspect(a.id); setPan({ x: 0, y: 0 }); }}>
+                    {a.id === 'orig' && <Icon name="crop" size={15} />}{a.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="hint ie-hint">Drag the photo to move it. Pinch or scroll to zoom.</p>
+          </div>
+        </div>
+        <div className="modal-foot">
+          <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={saving}>Cancel</button>
+          <button type="button" className="btn btn-orange" onClick={save} disabled={!ready || !dirty || saving}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
     </div>,
