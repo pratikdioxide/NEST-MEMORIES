@@ -2,6 +2,7 @@
 import { query, tx } from './db';
 import { ignoreMessages } from './telegram';
 import { purgeSoon } from './trash';
+import { repairCovers } from './covers';
 import { USERS } from '../core/users';
 
 const g = globalThis;
@@ -181,10 +182,12 @@ async function apply(c, me, admin, op) {
       break;
     }
     case 'addPhotos': {
+      const touched = new Set(); // events that got photos: one with no (or a gone) cover takes the new upload as its cover
       for (const p of (op.photos || []).slice(0, 100)) {
         const tg = int(p.tgMsgId);
         if (!p.id || tg <= 0) continue;
         if (!(await canFile(c, me, admin, p.albumId ? str(p.albumId, 80) : null))) p.albumId = null; // not their event: lands in their lobby
+        if (p.albumId) touched.add(str(p.albumId, 80));
         const taken = isDate(p.takenAt) ? str(p.takenAt, 40) : new Date().toISOString(); // the date the person confirmed, not the upload time
         const circles = Array.isArray(p.circleIds) ? [...new Set(p.circleIds.map((x) => str(x, 80)))].slice(0, 200) : [];
         await c.query(
@@ -194,6 +197,7 @@ async function apply(c, me, admin, op) {
             Number.isFinite(Number(p.duration)) ? Number(p.duration) : null, tg, int(p.thumbMsgId) > 0 ? int(p.thumbMsgId) : null, taken, str(p.caption, 2000), me, JSON.stringify(circles)]
         );
       }
+      await repairCovers(c, [...touched]);
       break;
     }
     case 'setPhotosDate': { // one day for a whole group; every photo keeps its own time of day so the order inside the day stays
@@ -219,14 +223,17 @@ async function apply(c, me, admin, op) {
       const ids = (op.ids || []).map((x) => str(x, 80)).slice(0, 500);
       const target = op.albumId ? str(op.albumId, 80) : null;
       if (!ids.length || !(await canFile(c, me, admin, target))) break;
+      const from = await c.query(`select distinct album_id from photos where id = any($1) and album_id is not null and ${mine()}`, [ids]);
       await c.query(`update photos set album_id = $2 where id = any($1) and ${mine()}`, [ids, target]);
+      await repairCovers(c, [...from.rows.map((r) => r.album_id), target]); // the event they left picks a new cover if it lost its own; the one they joined gets one if it had none
       if (admin) await handOverIfTheirs(c, target);
       break;
     }
     case 'deletePhotos': { // to the bin (comments, hearts and circles stay, so a restore brings the photo back exactly as it was)
       const ids = (op.ids || []).map((x) => str(x, 80)).slice(0, 500);
       if (!ids.length) break;
-      await c.query(`update photos set deleted_at = now(), deleted_by = '${me}', deleted_via = null where id = any($1) and deleted_at is null and ${mine()}`, [ids]);
+      const del = await c.query(`update photos set deleted_at = now(), deleted_by = '${me}', deleted_via = null where id = any($1) and deleted_at is null and ${mine()} returning album_id`, [ids]);
+      await repairCovers(c, del.rows.map((r) => r.album_id)); // a deleted cover is replaced by another photo of the event
       break;
     }
     case 'restore': { // from the bin: { items: [{ kind: 'photo' | 'album' | 'circle', id }] }
@@ -234,7 +241,8 @@ async function apply(c, me, admin, op) {
         const id = str(it?.id, 80);
         if (!id) continue;
         if (it.kind === 'photo') {
-          await c.query(`update photos set deleted_at = null, deleted_via = null, deleted_by = null where id = $1 and deleted_at is not null and ${mine()}`, [id]);
+          const back = await c.query(`update photos set deleted_at = null, deleted_via = null, deleted_by = null where id = $1 and deleted_at is not null and ${mine()} returning album_id`, [id]);
+          await repairCovers(c, back.rows.map((r) => r.album_id));
         } else if (it.kind === 'album') {
           const r = await c.query(`update albums set deleted_at = null where id = $1 and deleted_at is not null and ${mine()} returning deleted_keep`, [id]);
           if (!r.rows[0]) continue;
@@ -242,6 +250,7 @@ async function apply(c, me, admin, op) {
           const keep = Array.isArray(r.rows[0].deleted_keep) ? r.rows[0].deleted_keep : [];
           if (keep.length) await c.query('update photos set album_id = $1 where id = any($2) and album_id is null and deleted_at is null', [id, keep]);
           await c.query(`update albums set deleted_keep = '[]'::jsonb where id = $1`, [id]);
+          await repairCovers(c, [id]);
         } else if (it.kind === 'circle') {
           await c.query('update circles set deleted_at = null where id = $1 and owner = $2 and deleted_at is not null', [id, me]);
         }

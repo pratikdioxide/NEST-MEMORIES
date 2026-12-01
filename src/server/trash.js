@@ -6,6 +6,7 @@
 import { query, tx } from './db';
 import { ignoreMessages } from './telegram';
 import { USERS } from '../core/users';
+import { repairCovers } from './covers';
 
 const g = globalThis;
 export const KEEP_DAYS = 30;
@@ -50,7 +51,8 @@ async function wipePhotos(c, ids) {
   if (done.length) {
     await c.query(`delete from comments where target_type = 'photo' and target_id = any($1)`, [done]);
     await c.query(`delete from favourites where kind = 'photo' and target_id = any($1)`, [done]);
-    await c.query('update albums set cover = null where cover = any($1)', [done]);
+    const hit = await c.query('update albums set cover = null where cover = any($1) returning id', [done]);
+    await repairCovers(c, hit.rows.map((r) => r.id)); // an event that lost its cover for good takes another photo
   }
   if (msgs.length) await c.query('insert into tg_ignored (msg_id) select unnest($1::bigint[]) on conflict do nothing', [msgs]);
   ignoreMessages(msgs);

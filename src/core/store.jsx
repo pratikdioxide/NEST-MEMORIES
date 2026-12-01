@@ -24,6 +24,13 @@ const initial = { albums: [], photos: [], comments: [], circles: withAshish([]),
 /* The server sends photos without URLs or empty fields; put them back. */
 const inflate = (p) => ({ ...p, src: `/api/media/${p.id}`, thumb: p.th ? `/api/media/${p.id}?thumb=1` : null, sharedWith: p.sharedWith || [], sharedFrom: p.sharedFrom || null, circleIds: p.circleIds || [] });
 
+/* The photo an event / random day falls back to as its cover when the chosen one is gone: the first picture by date (a photo before a video).
+   Same rule as the server (src/server/covers.js), so what you see now is what you get after a reload. */
+const pickCover = (list) => {
+  const sorted = [...list].sort((x, y) => String(x.takenAt).localeCompare(String(y.takenAt)) || String(x.id).localeCompare(String(y.id)));
+  return sorted.find((p) => p.kind !== 'video') || sorted[0] || null;
+};
+
 function reducer(state, a) {
   switch (a.type) {
     case 'hydrate': return { ...state, ...a.data, photos: (a.data.photos || []).map(inflate), circles: withAshish(a.data.circles), favPhotos: a.data.favs?.photos || [], favAlbums: a.data.favs?.albums || [], ready: true, error: '' };
@@ -56,6 +63,8 @@ function reducer(state, a) {
         const owners = new Set(photos.filter((p) => p.albumId === al.id).map((p) => ownerOf(p)));
         if (owners.size === 1 && !owners.has(ownerOf(al))) albums = albums.map((x) => (x.id === al.id ? { ...x, createdBy: x.createdBy || x.owner, owner: [...owners][0] } : x));
       }
+      // a cover photo that moves out of its event: that event picks another photo as its cover
+      albums = albums.map((x) => (ids.has(x.cover) && x.id !== a.albumId ? { ...x, cover: pickCover(photos.filter((p) => p.albumId === x.id))?.id || null } : x));
       return { ...state, photos, albums };
     }
     case 'deletePhotos': {
@@ -65,7 +74,8 @@ function reducer(state, a) {
         favPhotos: state.favPhotos.filter((x) => !ids.has(x)),
         photos: state.photos.filter((p) => !ids.has(p.id)),
         comments: state.comments.filter((c) => !(c.targetType === 'photo' && ids.has(c.targetId))),
-        albums: state.albums.map((al) => (ids.has(al.cover) ? { ...al, cover: null } : al)),
+        // a deleted cover is replaced by another photo of the same event (none left: no cover until the next upload)
+        albums: state.albums.map((al) => (ids.has(al.cover) ? { ...al, cover: pickCover(state.photos.filter((p) => p.albumId === al.id && !ids.has(p.id)))?.id || null } : al)),
       };
     }
     case 'transferAlbum': { // the album and every photo inside it change owner together
@@ -273,9 +283,12 @@ export function StoreProvider({ children }) {
       act({ type: 'addAlbum', album: { id, type: 'event', title: title || 'Untitled event', date, endDate: endDate && endDate > date ? endDate : null, description, cover: null, tint: ref.current.albums.length % 5, owner: me() } });
       return id;
     };
+    /* A new upload becomes the cover when the event has none, or when its cover is gone (deleted or moved away). A cover that is still there stays. */
     const ensureCover = (albumId, photoId) => {
-      const target = ref.current.albums.find((x) => x.id === albumId);
-      if (!target || !target.cover) act({ type: 'updateAlbum', id: albumId, patch: { cover: photoId } });
+      const s = ref.current;
+      const target = s.albums.find((x) => x.id === albumId);
+      const fine = target && target.cover && s.photos.some((p) => p.id === target.cover && p.albumId === albumId);
+      if (!fine) act({ type: 'updateAlbum', id: albumId, patch: { cover: photoId } });
     };
     /* Put an event into exactly these circles (every other circle loses it). */
     const setAlbumCircles = (albumId, circleIds) => {
@@ -373,9 +386,9 @@ export function StoreProvider({ children }) {
       sendRef.current({ type: 'restore', items });
       return chain.current.then(() => loadRef.current(false));
     };
-    const binToast = (kind, ids, title) => notify({
+    const binToast = (kind, ids, title, afterUndo) => notify({
       key: 'bin-' + kind, type: 'info', title, text: 'Kept for 30 days in Settings › Recently deleted.', duration: 7000,
-      action: { label: 'Undo', onClick: () => { restoreItems(ids.map((id) => ({ kind, id }))).then(() => notify({ key: 'bin-' + kind, type: 'success', title: 'Restored' })); } },
+      action: { label: 'Undo', onClick: () => { restoreItems(ids.map((id) => ({ kind, id }))).then(() => { if (afterUndo) afterUndo(); notify({ key: 'bin-' + kind, type: 'success', title: 'Restored' }); }); } },
     });
 
     return {
@@ -443,7 +456,13 @@ export function StoreProvider({ children }) {
     /* Deleting never wipes anything at once: the item goes to "Recently deleted" (Settings) for 30 days, with an Undo. */
     deleteAlbum: (id, keepPhotos) => { act({ type: 'deleteAlbum', id, keepPhotos }); binToast('album', [id], 'Event moved to Recently deleted'); },
     movePhotos: (ids, albumId) => act({ type: 'movePhotos', ids, albumId }),
-    deletePhotos: (ids) => { act({ type: 'deletePhotos', ids }); binToast('photo', ids, ids.length === 1 ? 'Photo moved to Recently deleted' : `${ids.length} photos moved to Recently deleted`); },
+    deletePhotos: (ids) => {
+      const gone = new Set(ids);
+      const wasCover = ref.current.albums.filter((al) => gone.has(al.cover)).map((al) => ({ id: al.id, cover: al.cover })); // events whose cover is about to go
+      act({ type: 'deletePhotos', ids }); // each of those events takes another photo as its cover straight away
+      binToast('photo', ids, ids.length === 1 ? 'Photo moved to Recently deleted' : `${ids.length} photos moved to Recently deleted`,
+        wasCover.length ? () => wasCover.forEach((w) => act({ type: 'updateAlbum', id: w.id, patch: { cover: w.cover } })) : undefined); // Undo puts the old cover back too
+    },
     restoreItems,
     transferAlbum: (id, userId) => act({ type: 'transferAlbum', id, userId }),
     sharePhotos: (ids, userId, shared = true) => act({ type: 'sharePhotos', ids, userId, shared }),
