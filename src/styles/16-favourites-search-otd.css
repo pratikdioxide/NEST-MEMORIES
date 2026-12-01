@@ -471,3 +471,16 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
   .stage-ctrl { top: 16px; right: 14px; left: auto; bottom: auto; }
   .stage-chips { left: 16px; bottom: 16px; max-width: calc(100% - 32px); }
 }
+
+/* "Set as circle icon" dialog: big round pictures, 4 per row on PC, 3 on phones */
+.ci-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 8px; }
+.ci-tile { display: grid; justify-items: center; gap: 7px; padding: 8px 2px; border: 0; border-radius: 16px; background: none; color: var(--text); cursor: pointer; transition: background-color 0.15s, transform 0.2s var(--ease); }
+.ci-tile:hover { background: var(--surface-3); }
+.ci-tile:active { transform: scale(0.97); }
+.ci-tile.on { background: var(--surface-3); box-shadow: 0 0 0 1.5px var(--text) inset; }
+.ci-av { position: relative; display: grid; place-items: center; width: 68px; height: 68px; padding: 3px; box-sizing: border-box; border-radius: 50%; background: var(--g, var(--c, var(--surface-3))); }
+.ci-av img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.ci-av b { font-size: 1.5rem; font-weight: 800; color: #fff; }
+.ci-ck { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: var(--bg, #000); }
+.ci-nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82rem; font-weight: 600; }
+@media (max-width: 720px) { .ci-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .ci-av { width: 62px; height: 62px; } }

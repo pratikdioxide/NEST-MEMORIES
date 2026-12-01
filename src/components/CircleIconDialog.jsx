@@ -3,9 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon';
 import PhotoImg from './PhotoImg';
-import { CircleAvatar } from './CirclePicker';
 import { useLibrary } from '../core/store';
-import { splitCircles } from '../core/circleColors';
+import { circleVars, splitCircles } from '../core/circleColors';
 import { squareDataUrl } from '../core/faceEngine';
 import { notify } from '../core/toast';
 
@@ -41,12 +40,14 @@ export default function CircleIconDialog({ photo, onClose }) {
   };
 
   const Chip = ({ c }) => (
-    <button type="button" role="radio" aria-checked={sel === c.id} className={`cf-chip cpick-opt ${sel === c.id ? 'on' : ''}`} onClick={() => setSel(c.id)}>
-      <CircleAvatar c={c} /><span className="cf-nm">{c.name}</span>
-      {sel === c.id && <span className="cpick-ck" aria-hidden="true"><Icon name="check" size={13} strokeWidth={3} /></span>}
+    <button type="button" role="radio" aria-checked={sel === c.id} className={`ci-tile ${sel === c.id ? 'on' : ''}`} onClick={() => setSel(c.id)}>
+      <span className="ci-av" style={circleVars(c)}>
+        {c.icon ? <img src={c.icon} alt="" draggable={false} /> : <b>{c.name.trim().slice(0, 1).toUpperCase() || '•'}</b>}
+        {sel === c.id && <span className="ci-ck" aria-hidden="true"><Icon name="check" size={14} strokeWidth={3} /></span>}
+      </span>
+      <span className="ci-nm">{c.name}</span>
     </button>
   );
-  const row = { display: 'flex', flexWrap: 'wrap', gap: 8 };
 
   return createPortal(
     <div className={`modal ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="ci-title" style={{ zIndex: 400 }}>
@@ -60,8 +61,8 @@ export default function CircleIconDialog({ photo, onClose }) {
           <div className="mv-thumbs" aria-hidden="true"><span className="mv-thumb"><PhotoImg photo={photo} badge="sm" /></span></div>
           {list.length === 0 ? <p className="hint">No circles yet. Create one first.</p> : (
             <div role="radiogroup" aria-label="Circle" style={{ display: 'grid', gap: 12 }}>
-              {people.length > 0 && <div><p className="hint" style={{ margin: '0 0 6px' }}>People</p><div style={row}>{people.map((c) => <Chip key={c.id} c={c} />)}</div></div>}
-              {other.length > 0 && <div><p className="hint" style={{ margin: '0 0 6px' }}>Other</p><div style={row}>{other.map((c) => <Chip key={c.id} c={c} />)}</div></div>}
+              {people.length > 0 && <div><p className="hint" style={{ margin: '0 0 6px' }}>People</p><div className="ci-grid">{people.map((c) => <Chip key={c.id} c={c} />)}</div></div>}
+              {other.length > 0 && <div><p className="hint" style={{ margin: '0 0 6px' }}>Other</p><div className="ci-grid">{other.map((c) => <Chip key={c.id} c={c} />)}</div></div>}
             </div>
           )}
           {err && <small className="circ-icon-err">{err}</small>}

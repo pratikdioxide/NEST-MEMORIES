@@ -140,7 +140,6 @@ export default function Lightbox() {
               <input className="field" key={photo.id} defaultValue={photo.caption} placeholder={canEdit ? 'Add a caption' : ''} aria-label="Caption" readOnly={!canEdit}
                 onBlur={(e) => e.target.value !== photo.caption && actions.updatePhoto(photo.id, { caption: e.target.value.trim() })} />
               <div className="lb-actions" role="toolbar" aria-label="Photo actions">
-                <FavHeart id={photo.id} on={favPhotoIds.has(photo.id)} toggle={actions.toggleFavPhoto} label className="lb-act" size={19} />
                 <DownloadButton photos={[photo]} className="lb-act" />
                 <CopyButton photo={photo} className="lb-act" />
                 {photo.kind === 'image' && <button type="button" className="lb-act" disabled={photo.pending} onClick={() => setIconing(true)} title="Use this photo as a circle icon"><Icon name="user" size={19} /><span>Circle icon</span></button>}
