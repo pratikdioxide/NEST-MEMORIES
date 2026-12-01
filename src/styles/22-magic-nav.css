@@ -250,7 +250,7 @@
   .sidebar .sb-card .sb-item.hot:not(.sb-add):hover { color: var(--ink); font-weight: 700; }
   .sidebar .sb-card .sb-item.hot:not(.sb-add) .icon { color: var(--ink); }
   .sidebar .sb-card .sb-item.hot .sb-badge, .sidebar .sb-card .sb-item.is-active .sb-badge { background: var(--ink); color: var(--text); }
-  .sidebar .sb-card .sb-item:not(.hot) .sb-badge { background: var(--terra); color: #fff; }
+  .sidebar .sb-card .sb-item:not(.hot) .sb-badge { background: var(--terra); color: var(--ink); } /* --ink is white on light, black on dark, so the count is always readable */
 }
 @media (prefers-reduced-motion: reduce) { .sidebar .sb-slide { transition-duration: 0.001ms !important; } }
 

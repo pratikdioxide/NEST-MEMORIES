@@ -225,7 +225,10 @@ button.pc-bubble:hover { background: var(--surface-2); transform: translateY(-2p
 .pc-page .ap-hero .pc-scan { flex: 0 1 auto; margin: 0 0 4px auto; min-width: 0; padding: 7px 8px 7px 14px; gap: 8px 12px; flex-wrap: nowrap; border-radius: 999px; }
 .pc-page .ap-hero .pc-scan-t { flex: 0 1 auto; align-items: center; gap: 8px; }
 .pc-page .ap-hero .pc-scan-t > svg { margin-top: 0; width: 17px; height: 17px; }
-.pc-page .ap-hero .pc-scan-t strong { font-size: 13.5px; white-space: nowrap; }
+.pc-page .ap-hero .pc-scan-t strong { font-size: 13.5px; white-space: nowrap; flex-wrap: nowrap; }
+.pc-page .ap-hero .pc-scan-t strong .pc-info { flex: none; }
+.pc-page .ap-hero .pc-scan .pc-bar { background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-strong); }
+[data-theme='dark'] .pc-page .ap-hero .pc-scan .pc-bar { background: rgba(255, 255, 255, 0.16); box-shadow: none; }
 .pc-page .ap-hero .pc-scan .btn { padding: 7px 14px; font-size: 13px; min-height: 0; white-space: nowrap; }
 .pc-page .ap-hero .pc-scan .pc-bar { flex: 0 1 140px; min-width: 60px; height: 6px; }
 .pc-page .ap-hero .pc-scan .pc-err { margin: 0; font-size: 12px; }

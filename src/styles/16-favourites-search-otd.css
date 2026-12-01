@@ -260,7 +260,12 @@ html:not([data-theme='dark']) .tl-card {
 @media (hover: none) {
   .tile, .ap-cell, .lobby-hit, .tile img, .ap-cell img, .lobby-hit img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
-.tile.is-held, .ap-cell.is-held, .lobby-hit.is-held { opacity: 0; }
+.tile.is-held, .ap-cell.is-held, .lobby-hit.is-held, .pc-bubble.is-held .pc-facewrap, .cf-chip.is-held { opacity: 0; }
+.qm-photo.qm-round { border-radius: 50%; }
+.qm-photo .fc, .qm-photo .qm-av { width: 100%; height: 100%; display: block; }
+.qm-photo .qm-av { border-radius: 50%; overflow: hidden; background: var(--c, var(--surface-3)); }
+.qm-photo .qm-av img { width: 100%; height: 100%; object-fit: cover; }
+.pc-bubble, .cf-chip { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 /* Pinterest-style hold menu: dimmed screen, the photo lifted, round buttons fanned around the finger */
 html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscroll-behavior: none; }
 .qm-layer { position: fixed; inset: 0; z-index: 2147483000; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

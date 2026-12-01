@@ -36,7 +36,9 @@ export function useQuickMenu() {
 
   const btnAt = (pt) => (pt ? document.elementFromPoint(pt.x, pt.y)?.closest?.('[data-qm]') : null);
 
-  const bind = useCallback((photo, { disabled = false } = {}) => ({
+  /* `rectOf(el)` (optional): the box the lifted preview grows from (default: the whole element). Lets a person bubble lift just its round face. */
+  const rectFor = (el, rectOf) => { try { return (rectOf && rectOf(el)) || el.getBoundingClientRect(); } catch (err) { return el.getBoundingClientRect(); } };
+  const bind = useCallback((photo, { disabled = false, rectOf } = {}) => ({
     onTouchStart: (e) => {
       fired.current = false;
       if (disabled || e.touches.length !== 1) return;
@@ -48,7 +50,7 @@ export function useQuickMenu() {
         fired.current = true;
         try { navigator.vibrate?.(14); } catch (err) { /* ignore */ }
         const o = origin.current;
-        setMenu({ photo, rect: el.getBoundingClientRect(), x: o.x, y: o.y, hot: null });
+        setMenu({ photo, rect: rectFor(el, rectOf), x: o.x, y: o.y, hot: null });
       }, HOLD_MS);
     },
     onTouchMove: (e) => {
@@ -76,7 +78,7 @@ export function useQuickMenu() {
       e.preventDefault();
       if (fired.current) return; // a phone hold already opened it
       cancel();
-      setMenu({ photo, rect: e.currentTarget.getBoundingClientRect(), x: e.clientX, y: e.clientY, hot: null });
+      setMenu({ photo, rect: rectFor(e.currentTarget, rectOf), x: e.clientX, y: e.clientY, hot: null });
     },
     onClickCapture: (e) => { if (fired.current) { e.preventDefault(); e.stopPropagation(); fired.current = false; } }, // the lift of the finger must not open the photo
   }), []);
@@ -95,10 +97,11 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, re
   const ref = useRef(null);
   const [spots, setSpots] = useState(null);
   const p = menu.photo;
+  const custom = !!p.custom; // a person / circle bubble: { custom: true, preview, items, round, label }
   const mine = canEdit ? canEdit(p) : (me?.role === 'admin' || ownerOf(p) === me?.id);
-  const fav = favPhotoIds.has(p.id);
+  const fav = !custom && favPhotoIds.has(p.id);
 
-  const items = [
+  const items = custom ? p.items : [
     { key: 'fav', label: fav ? 'Unfavourite' : 'Favourite', icon: 'heart', cls: fav ? 'is-fav' : '', run: () => actions.toggleFavPhoto(p.id) },
     onSelect && mine && { key: 'select', label: 'Select', icon: 'check', run: () => onSelect(p) },
     onEdit && mine && { key: 'edit', label: 'Date / circles', icon: 'calendar', run: () => onEdit(p) },
@@ -169,10 +172,10 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, re
   const hot = items.find((it) => it.key === menu.hot);
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <div ref={ref} className="qm-layer" role="menu" aria-label="Photo actions" onContextMenu={(e) => e.preventDefault()}>
+    <div ref={ref} className="qm-layer" role="menu" aria-label={custom ? (p.label || 'Actions') : 'Photo actions'} onContextMenu={(e) => e.preventDefault()}>
       <div className="qm-dim" />
-      <div className="qm-photo" style={spots ? { left: spots.cx - spots.dw / 2, top: spots.cy - spots.dh / 2, width: spots.dw, height: spots.dh } : { left: r.left, top: r.top, width: r.width, height: r.height }}>
-        <PhotoImg photo={p} badge="none" />
+      <div className={`qm-photo ${custom && p.round ? 'qm-round' : ''}`} style={spots ? { left: spots.cx - spots.dw / 2, top: spots.cy - spots.dh / 2, width: spots.dw, height: spots.dh } : { left: r.left, top: r.top, width: r.width, height: r.height }}>
+        {custom ? p.preview : <PhotoImg photo={p} badge="none" />}
       </div>
       {spots && items.map((it, i) => (
         <button key={it.key} type="button" role="menuitem" data-qm={it.key} aria-label={it.label}
