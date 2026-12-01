@@ -107,7 +107,8 @@ function reducer(state, a) {
       return { ...state, photos: state.photos.map((p) => (ids.has(p.id) ? { ...p, circleIds: [...new Set([...(p.circleIds || []).filter((x) => !rm.has(x)), ...(a.add || [])])] } : p)) };
     }
     case 'setThumb': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, th: 1, thumb: `/api/media/${p.id}?thumb=1` } : p)) };
-    case 'replaceImage': { const ev = Date.now(); return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, tgMsgId: a.tgMsgId, size: a.size, w: a.w, h: a.h, mime: a.mime, name: a.name, ev, th: a.thumbMsgId ? 1 : p.th, src: `/api/media/${p.id}?v=${ev}`, thumb: a.thumbMsgId ? `/api/media/${p.id}?thumb=1&v=${ev}` : p.thumb } : p)) }; }
+    case 'localImage': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) }; // on this screen only, nothing is sent
+    case 'replaceImage': { const ev = Date.now(); return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, pending: false, tgMsgId: a.tgMsgId, size: a.size, w: a.w, h: a.h, mime: a.mime, name: a.name, ev, th: a.thumbMsgId ? 1 : p.th, src: `/api/media/${p.id}?v=${ev}`, thumb: a.thumbMsgId ? `/api/media/${p.id}?thumb=1&v=${ev}` : p.thumb } : p)) }; }
     case 'updatePhoto': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) };
     case 'addCircle': return { ...state, circles: [...state.circles, a.circle] };
     case 'updateCircle': return { ...state, circles: state.circles.map((c) => (c.id === a.id ? { ...c, ...a.patch } : c)) };
@@ -469,6 +470,8 @@ export function StoreProvider({ children }) {
     transferAlbum: (id, userId) => act({ type: 'transferAlbum', id, userId }),
     sharePhotos: (ids, userId, shared = true) => act({ type: 'sharePhotos', ids, userId, shared }),
     updatePhoto: (id, patch) => act({ type: 'updatePhoto', id, patch }),
+    /* Show an edited picture at once (from this device) while it uploads; `patch` is { src, thumb, w, h, pending }. Nothing goes to the server. */
+    localImage: (id, patch) => dispatch({ type: 'localImage', id, patch }),
     /* An edited photo (already stored in Telegram with its preview) takes the place of the old one. */
     replaceImage: (id, f) => act({ type: 'replaceImage', id, tgMsgId: f.tgMsgId, thumbMsgId: f.thumbMsgId || null, size: f.size, w: f.w, h: f.h, mime: f.mime, name: f.name }),
     setThumb: (id, thumbMsgId) => act({ type: 'setThumb', id, thumbMsgId }),

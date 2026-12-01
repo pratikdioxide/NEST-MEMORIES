@@ -65,6 +65,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
       <img ref={holdImg} src={src} alt={alt ?? (photo.caption || 'Photo')} className={className} style={style}
         loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false" onError={() => setFailed(true)} />
       {tag}
+      {photo.pending && <span className="ph-pending" role="status" aria-label="Saving your edit"><i /></span>}
     </>
   );
 }

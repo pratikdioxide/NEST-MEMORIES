@@ -150,7 +150,7 @@ export default function Lightbox() {
                     </button>
                   );
                 })()}
-                {canEdit && photo.kind === 'image' && <button type="button" className="lb-act" onClick={() => setImgEdit({ id: photo.id, src: photo.src, name: photo.name })}><Icon name="crop" size={19} /><span>Edit</span></button>}
+                {canEdit && photo.kind === 'image' && <button type="button" className="lb-act" disabled={photo.pending} onClick={() => setImgEdit({ id: photo.id, src: photo.src, name: photo.name })}><Icon name="crop" size={19} /><span>Edit</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)}><Icon name="calendar" size={19} /><span>Date</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setMoving(true)}><Icon name="folder" size={19} /><span>Move</span></button>}
                 {canEdit && <button type="button" className="lb-act danger" onClick={async () => { if (await confirmDeletePhotos(1)) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={19} /><span>Delete</span></button>}
@@ -170,12 +170,20 @@ export default function Lightbox() {
       </div>
       {editing && <PhotoEditDialog ids={[photo.id]} onClose={() => setEditing(false)} />}
       {imgEdit && <ImageEditor source={imgEdit.src} name={imgEdit.name} onCancel={() => setImgEdit(null)}
-        onSave={async (file) => {
-          // the edited picture goes to Telegram again (with its preview) and takes the old one's place
-          const r = await uploadMedia(file).catch(() => { throw new Error('Could not upload the edited photo. Try again.'); });
-          actions.replaceImage(imgEdit.id, r);
+        onSave={(file, dim) => {
+          // Show the edited picture straight away (from this device) and close the editor; the upload to Telegram (with its preview) carries on behind a light shimmer.
+          const { id } = imgEdit;
+          const old = photoMap.get(id);
+          const local = URL.createObjectURL(file);
+          actions.localImage(id, { src: local, thumb: local, w: dim.w, h: dim.h, pending: true });
           setImgEdit(null);
-          notify({ key: 'img-edit', type: 'success', title: 'Photo updated' });
+          uploadMedia(file)
+            .then((r) => { actions.replaceImage(id, r); notify({ key: 'img-edit', type: 'success', title: 'Photo updated' }); })
+            .catch(() => {
+              actions.localImage(id, { src: old.src, thumb: old.thumb, w: old.w, h: old.h, pending: false });
+              notify({ key: 'img-edit', type: 'error', title: 'Couldn’t save the edit', text: 'The original photo is back. Try again.' });
+            })
+            .finally(() => setTimeout(() => URL.revokeObjectURL(local), 4000));
         }} />}
       {moving && <MoveDialog ids={[photo.id]} onClose={() => setMoving(false)} />}
     </div>
