@@ -302,7 +302,7 @@ async function apply(c, me, admin, op) {
       const th = tid > 0 && isOwnRecent(tid) ? tid : null;
       await c.query(
         `update photos set tg_msg_id = $2, thumb_msg_id = $3, size = $4, w = $5, h = $6, mime = $7, name = $8, edited_v = $9 where id = $1 and kind = 'image' and ${mine()}`,
-        [str(op.id, 80), tg, th, int(op.size), Math.max(1, int(op.w, 1)), Math.max(1, int(op.h, 1)), str(op.mime, 100) || 'image/jpeg', str(op.name, 300), Date.now()]
+        [str(op.id, 80), tg, th, int(op.size), Math.max(1, int(op.w, 1)), Math.max(1, int(op.h, 1)), str(op.mime, 100) || 'image/jpeg', str(op.name, 300), int(op.ev) > 0 ? int(op.ev) : Date.now()]
       );
       break;
     }

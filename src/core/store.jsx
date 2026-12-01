@@ -108,7 +108,7 @@ function reducer(state, a) {
     }
     case 'setThumb': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, th: 1, thumb: `/api/media/${p.id}?thumb=1` } : p)) };
     case 'localImage': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) }; // on this screen only, nothing is sent
-    case 'replaceImage': { const ev = Date.now(); return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, pending: false, tgMsgId: a.tgMsgId, size: a.size, w: a.w, h: a.h, mime: a.mime, name: a.name, ev, th: a.thumbMsgId ? 1 : p.th, src: `/api/media/${p.id}?v=${ev}`, thumb: a.thumbMsgId ? `/api/media/${p.id}?thumb=1&v=${ev}` : p.thumb } : p)) }; }
+    case 'replaceImage': { const ev = a.ev || Date.now(); return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, pending: false, tgMsgId: a.tgMsgId, size: a.size, w: a.w, h: a.h, mime: a.mime, name: a.name, ev, th: a.thumbMsgId ? 1 : p.th, src: `/api/media/${p.id}?v=${ev}`, thumb: a.thumbMsgId ? `/api/media/${p.id}?thumb=1&v=${ev}` : p.thumb } : p)) }; }
     case 'updatePhoto': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) };
     case 'addCircle': return { ...state, circles: [...state.circles, a.circle] };
     case 'updateCircle': return { ...state, circles: state.circles.map((c) => (c.id === a.id ? { ...c, ...a.patch } : c)) };
@@ -184,10 +184,10 @@ export function StoreProvider({ children }) {
   const sendRef = useRef(null);
   sendRef.current = (op) => {
     pending.current += 1;
-    chain.current = chain.current
+    const done = chain.current
       .then(() => fetch('/api/ops', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ops: [op] }) }))
-      .then((r) => { if (!r.ok) throw new Error('save-failed'); })
-      .catch(() => { failedOnce.current = true; })
+      .then((r) => { if (!r.ok) throw new Error('save-failed'); return true; })
+      .catch(() => { failedOnce.current = true; return false; })
       .finally(() => {
         pending.current -= 1;
         if (pending.current === 0 && failedOnce.current) {
@@ -195,6 +195,8 @@ export function StoreProvider({ children }) {
           load(false).then(() => dispatch({ type: 'failed', error: 'A change could not be saved, so your library was reloaded from the server.' }));
         }
       });
+    chain.current = done;
+    return done; // true once the server has applied it, false if it could not be saved
   };
 
   /* Pratik (admin) sees everything. Anyone else only sees what they made (plus any photos inside their own events). */
@@ -473,7 +475,11 @@ export function StoreProvider({ children }) {
     /* Show an edited picture at once (from this device) while it uploads; `patch` is { src, thumb, w, h, pending }. Nothing goes to the server. */
     localImage: (id, patch) => dispatch({ type: 'localImage', id, patch }),
     /* An edited photo (already stored in Telegram with its preview) takes the place of the old one. */
-    replaceImage: (id, f) => act({ type: 'replaceImage', id, tgMsgId: f.tgMsgId, thumbMsgId: f.thumbMsgId || null, size: f.size, w: f.w, h: f.h, mime: f.mime, name: f.name }),
+    /* The new picture only takes over on screen once the server has it, so the browser never asks for it too early (and gets the old one). Resolves true / false. */
+    replaceImage: (id, f) => {
+      const a = { type: 'replaceImage', id, ev: Date.now(), tgMsgId: f.tgMsgId, thumbMsgId: f.thumbMsgId || null, size: f.size, w: f.w, h: f.h, mime: f.mime, name: f.name };
+      return sendRef.current(a).then((ok) => { if (ok) dispatch(a); return ok; });
+    },
     setThumb: (id, thumbMsgId) => act({ type: 'setThumb', id, thumbMsgId }),
     addCircle: (name, albumIds, tint = 0, icon = '', color = '', kind = 'other') => { const id = uid('c-'); act({ type: 'addCircle', circle: { id, name, albumIds, tint, kind, ...(icon ? { icon } : {}), ...(color ? { color } : {}) } }); return id; },
     updateCircle: (id, patch) => act({ type: 'updateCircle', id, patch }),

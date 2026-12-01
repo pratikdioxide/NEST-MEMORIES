@@ -178,7 +178,8 @@ export default function Lightbox() {
           actions.localImage(id, { src: local, thumb: local, w: dim.w, h: dim.h, pending: true });
           setImgEdit(null);
           uploadMedia(file)
-            .then((r) => { actions.replaceImage(id, r); notify({ key: 'img-edit', type: 'success', title: 'Photo updated' }); })
+            .then((r) => actions.replaceImage(id, r)) // the local picture stays on screen until the server has the new one
+            .then((ok) => { if (!ok) throw new Error('save'); notify({ key: 'img-edit', type: 'success', title: 'Photo updated' }); })
             .catch(() => {
               actions.localImage(id, { src: old.src, thumb: old.thumb, w: old.w, h: old.h, pending: false });
               notify({ key: 'img-edit', type: 'error', title: 'Couldn’t save the edit', text: 'The original photo is back. Try again.' });
