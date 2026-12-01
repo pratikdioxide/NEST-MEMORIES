@@ -83,8 +83,9 @@ export function useQuickMenu() {
   return { menu, close, bind };
 }
 
-const BTN = 50; // button size
-const GAP = 10; // minimum space between two neighbouring buttons
+const BTN = 40; // button size
+const GAP = 4; // minimum space between two neighbouring buttons
+const EDGE = 2; // minimum space between a button and the photo
 const PHOTO_MAX = 130; // the lifted photo is shown at most this big (px), so the ring always has room
 
 export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, removeAction }) {
@@ -116,11 +117,18 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, re
     const k = Math.min(1, PHOTO_MAX / Math.max(r.width, r.height, 1));
     const dw = r.width * k, dh = r.height * k;
     const apart = n > 1 ? (BTN + GAP) / (2 * Math.sin(Math.PI / n)) : 0; // radius at which neighbours just don't touch
-    const clear = Math.hypot(dw, dh) / 2 + BTN / 2 + 6; // radius at which the buttons clear the photo's corners
+    // the smallest radius at which every button clears the photo by EDGE px (measured to the photo's real edge, so the ring hugs it)
+    const hw = dw / 2, hh = dh / 2;
+    const fits = (rad) => items.every((_, i) => {
+      const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+      return Math.hypot(Math.max(Math.abs(rad * Math.cos(a)) - hw, 0), Math.max(Math.abs(rad * Math.sin(a)) - hh, 0)) >= BTN / 2 + EDGE;
+    });
+    let clear = Math.max(hw, hh);
+    while (clear < 400 && !fits(clear)) clear += 1;
     const pad = BTN / 2 + 8;
     const top = pad + 34, bottom = pad + 14; // room for the status bar and the gesture bar
     const maxR = Math.max(40, Math.min((vw - 2 * pad) / 2, (vh - top - bottom) / 2));
-    const R = Math.min(Math.max(apart, clear, 76), maxR);
+    const R = Math.min(Math.max(apart, clear), maxR);
     const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
     const cx = clamp(r.left + r.width / 2, pad + R, vw - pad - R);
     const cy = clamp(r.top + r.height / 2, top + R, vh - bottom - R);
@@ -170,7 +178,7 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, re
           className={`qm-btn ${it.cls || ''} ${menu.hot === it.key ? 'is-hot' : ''}`}
           style={{ left: spots.pts[i].x - BTN / 2, top: spots.pts[i].y - BTN / 2, width: BTN, height: BTN, animationDelay: `${i * 22}ms` }}
           onClick={act(it.run)}>
-          <Icon name={it.icon} size={22} strokeWidth={2.2} className={it.key === 'fav' && fav ? 'is-filled' : ''} />
+          <Icon name={it.icon} size={18} strokeWidth={2.2} className={it.key === 'fav' && fav ? 'is-filled' : ''} />
         </button>
       ))}
       {spots && hot && (() => {
