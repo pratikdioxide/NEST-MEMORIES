@@ -98,7 +98,7 @@ export default function LoginHistoryTab({ onActiveCountChange }) {
   const otherActiveCount = useMemo(() => activeDevices.filter((s) => !s.isCurrent).length, [activeDevices]);
 
   const togglePermanent = async (s) => {
-    if (!admin || busyId) return;
+    if (busyId || (!admin && s.userId !== me.id)) return;
     const nextPerm = !s.isPermanent;
     setBusyId(s.id);
     try {
@@ -222,7 +222,7 @@ export default function LoginHistoryTab({ onActiveCountChange }) {
             <h2 className="lh-title">
               <span>Login &amp; History</span>
               <InfoTip label="How login tracking and auto-logout work">
-                Every sign-in is tracked with device, browser, date and time. Sessions sign out automatically after 1 hour unless an admin sets a device to permanent.
+                Every sign-in is tracked with device, browser, date and time. Sessions sign out automatically after 1 hour unless set to permanent.
               </InfoTip>
             </h2>
           </div>
@@ -256,13 +256,14 @@ export default function LoginHistoryTab({ onActiveCountChange }) {
 
         {admin && (
           <div className="lh-filter-row">
-            <div className="seg" role="group" aria-label="Filter devices by account">
+            <div className="seg sh-seg-compact" role="group" aria-label="Filter devices by account">
               <button type="button" className={whoFilter === 'all' ? 'on' : ''} aria-pressed={whoFilter === 'all'} onClick={() => setWhoFilter('all')}>
-                All accounts
+                <span className="sh-seg-lbl">All</span>
               </button>
               {USER_LIST.map((u) => (
                 <button key={u.id} type="button" className={whoFilter === u.id ? 'on' : ''} aria-pressed={whoFilter === u.id} onClick={() => setWhoFilter(u.id)}>
-                  <UserCircle user={u.id} size="xs" />{get(u.id).name}
+                  <UserCircle user={u.id} size="xs" />
+                  <span className="sh-seg-lbl">{get(u.id).name}</span>
                 </button>
               ))}
             </div>
@@ -340,27 +341,21 @@ export default function LoginHistoryTab({ onActiveCountChange }) {
                     </div>
 
                     <div className="lh-controls">
-                      {admin ? (
-                        <div className="lh-perm-wrap">
-                          <span className="lh-perm-lbl" id={`perm-lbl-${s.id}`}>Permanent</span>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={s.isPermanent}
-                            aria-labelledby={`perm-lbl-${s.id}`}
-                            aria-label={`Set ${s.deviceName} permanent`}
-                            className={`lh-switch ${s.isPermanent ? 'on' : ''}`}
-                            disabled={busy}
-                            onClick={() => togglePermanent(s)}
-                          >
-                            <span className="lh-switch-thumb" aria-hidden="true" />
-                          </button>
-                        </div>
-                      ) : (
-                        <span className="lh-readonly-mode">
-                          {s.isPermanent ? 'Permanent' : '1h limit'}
-                        </span>
-                      )}
+                      <div className="lh-perm-wrap">
+                        <span className="lh-perm-lbl" id={`perm-lbl-${s.id}`}>Permanent</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={s.isPermanent}
+                          aria-labelledby={`perm-lbl-${s.id}`}
+                          aria-label={`Set ${s.deviceName} permanent`}
+                          className={`lh-switch ${s.isPermanent ? 'on' : ''}`}
+                          disabled={busy}
+                          onClick={() => togglePermanent(s)}
+                        >
+                          <span className="lh-switch-thumb" aria-hidden="true" />
+                        </button>
+                      </div>
 
                       <button
                         type="button"
@@ -377,10 +372,6 @@ export default function LoginHistoryTab({ onActiveCountChange }) {
                 );
               })}
             </ul>
-          )}
-
-          {!admin && (
-            <p className="hint lh-note">Only an admin can mark a device as permanent so it does not auto-logout after 1 hour.</p>
           )}
         </div>
 

@@ -10,6 +10,7 @@ import {
   formatRemaining,
   formatLoginDateTime,
   scopeSessionsForUser,
+  canManageSession,
 } from '../src/core/sessionRules.mjs';
 
 test('detects iPhone Safari with iOS version and mobile type', () => {
@@ -145,4 +146,11 @@ test('Ashish only sees Ashish sessions and count while Pratik (admin) sees all',
   const pratikView = scopeSessionsForUser(all, 'pratik', true);
   assert.equal(pratikView.totalCount, 4);
   assert.deepEqual(pratikView.sessions.map((s) => s.id), ['s1', 's2', 's3', 's4']);
+});
+
+test('Pratik (admin) can manage all users and self; Ashish can only manage own sessions', () => {
+  assert.equal(canManageSession('pratik', true, 'pratik'), true);
+  assert.equal(canManageSession('pratik', true, 'ashish'), true);
+  assert.equal(canManageSession('ashish', false, 'ashish'), true);
+  assert.equal(canManageSession('ashish', false, 'pratik'), false);
 });

@@ -268,11 +268,28 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  min-width: 0;
 }
-.lh-filter-row .seg {
+.sh-seg-compact {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
   max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
+}
+.sh-seg-compact::-webkit-scrollbar {
+  display: none;
+}
+.sh-seg-compact button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.sh-seg-lbl {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .lh-section {
@@ -892,16 +909,16 @@
 @media (max-width: 720px) {
   .lh-card,
   .sh-panel {
-    padding: 16px 14px;
-    gap: 15px;
+    padding: 14px 12px;
+    gap: 13px;
   }
   .lh-head {
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: 8px;
   }
   .lh-title {
-    font-size: 1.32rem;
+    font-size: 1.28rem;
   }
   .lh-head-actions {
     width: 100%;
@@ -909,54 +926,182 @@
   }
   .lh-kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    gap: 7px;
   }
   .lh-kpis div {
-    padding: 10px 11px;
-    border-radius: 14px;
+    padding: 8px 10px;
+    border-radius: 13px;
   }
   .lh-kpis dt {
-    font-size: 11.5px;
-  }
-  .lh-kpis dd {
-    font-size: 1.05rem;
-  }
-  .lh-kpis dd small {
     font-size: 11px;
   }
+  .lh-kpis dd {
+    font-size: 1rem;
+    margin-top: 2px;
+  }
+  .lh-kpis dd small {
+    font-size: 10.5px;
+  }
 
+  /* Compact single-line account switcher on mobile (Login & History + Profile) */
+  .sh-seg-compact {
+    display: flex;
+    width: 100%;
+    padding: 2px;
+    gap: 2px;
+    overflow: hidden;
+  }
+  .sh-seg-compact button {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: center;
+    padding: 6px 8px;
+    gap: 5px;
+    font-size: 11.5px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .sh-seg-compact button:first-child:not(:has(.ucircle)) {
+    flex: 0 0 auto;
+    padding: 6px 12px;
+  }
+  .sh-seg-compact .ucircle.xs {
+    width: 16px;
+    height: 16px;
+    font-size: 9px;
+    flex: none;
+  }
+  .m-account2-top {
+    gap: 10px;
+  }
+  .m-account2-top .sh-seg-compact {
+    width: 100%;
+  }
+
+  /* Compact, airy device login cards on mobile */
+  .lh-list {
+    gap: 8px;
+  }
   .lh-item {
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 12px;
-    padding: 14px;
+    align-items: start;
+    gap: 8px 10px;
+    padding: 11px 12px;
+    border-radius: 15px;
+  }
+  .lh-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    margin-top: 1px;
+  }
+  .lh-ico svg {
+    width: 17px;
+    height: 17px;
+  }
+  .lh-body {
+    gap: 2px;
+  }
+  .lh-title-row {
+    gap: 3px 7px;
+  }
+  .lh-name {
+    font-size: 13.5px;
+    line-height: 1.25;
+  }
+  .lh-this {
+    font-size: 11.5px;
+  }
+  .lh-this::before {
+    content: none;
+  }
+  .lh-owner {
+    font-size: 11.5px;
+    gap: 4px;
+  }
+  .lh-owner .ucircle.xs {
+    width: 16px;
+    height: 16px;
+    font-size: 9px;
+  }
+  .lh-meta,
+  .lh-time {
+    font-size: 11.5px;
+    gap: 2px 5px;
+    line-height: 1.32;
+  }
+  .lh-status-line {
+    font-size: 11.5px;
+    gap: 5px;
+    margin-top: 2px;
+  }
+  .lh-status-line svg {
+    width: 12px;
+    height: 12px;
   }
   .lh-controls {
     grid-column: 1 / -1;
     justify-content: space-between;
-    padding-top: 10px;
+    padding-top: 8px;
+    margin-top: 2px;
     border-top: 1px solid var(--line);
     width: 100%;
+    gap: 10px;
+  }
+  .lh-perm-wrap {
+    gap: 7px;
+  }
+  .lh-perm-lbl {
+    font-size: 12px;
+  }
+  .lh-switch {
+    width: 40px;
+    height: 22px;
+    padding: 2px;
+  }
+  .lh-switch-thumb {
+    width: 16px;
+    height: 16px;
+  }
+  .lh-switch.on .lh-switch-thumb {
+    transform: translateX(18px);
   }
   .lh-logout-btn {
-    min-height: 44px;
-    padding: 0 16px;
+    min-height: 34px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+  .lh-logout-btn svg {
+    width: 13px;
+    height: 13px;
   }
 
   .lh-hrow {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
-    gap: 6px 12px;
-    padding: 12px 2px;
+    gap: 4px 10px;
+    padding: 10px 2px;
+  }
+  .lh-hico {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+  }
+  .lh-htop {
+    font-size: 13px;
+  }
+  .lh-hsub,
+  .lh-hdate,
+  .lh-hstatus {
+    font-size: 11.5px;
+    white-space: normal;
   }
   .lh-hright {
     grid-column: 2;
     justify-items: start;
     text-align: left;
-    margin-top: 2px;
-  }
-  .lh-hdate,
-  .lh-hstatus {
-    white-space: normal;
+    margin-top: 1px;
   }
 
   .ap-theme-grid {

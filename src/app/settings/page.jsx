@@ -128,10 +128,11 @@ function AccountCard() {
               <p className="card-sub" style={{ marginBottom: 0 }}>{target.role === 'admin' ? 'Admin · you can see everything in the nest.' : 'Member · sees what they add.'}</p>
             </div>
             {admin && (
-              <div className="seg" role="group" aria-label="Whose profile">
+              <div className="seg sh-seg-compact" role="group" aria-label="Whose profile">
                 {USER_LIST.map((u) => (
                   <button key={u.id} type="button" className={targetId === u.id ? 'on' : ''} aria-pressed={targetId === u.id} onClick={() => setTargetId(u.id)}>
-                    <UserCircle user={u.id} size="xs" />{get(u.id).name}{u.id === me.id ? ' (you)' : ''}
+                    <UserCircle user={u.id} size="xs" />
+                    <span className="sh-seg-lbl">{get(u.id).name}{u.id === me.id ? ' (you)' : ''}</span>
                   </button>
                 ))}
               </div>

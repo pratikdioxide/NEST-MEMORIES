@@ -198,21 +198,36 @@ export async function listSessions(me, currentSid) {
 }
 
 export async function setSessionPermanent(me, id, permanent) {
-  if (USERS[me]?.role !== 'admin') return { error: 'Only an admin can change permanent device access.', status: 403 };
+  if (!USERS[me]) return { error: 'Not signed in.', status: 401 };
   if (typeof id !== 'string' || !id.trim()) return { error: 'Invalid session id.', status: 400 };
   await sweepExpiredSessions();
 
+  const admin = USERS[me]?.role === 'admin';
   const want = Boolean(permanent);
   const newExpires = want ? null : new Date(Date.now() + SESSION_TTL_MS).toISOString();
-  const { rows } = await query(
-    `update login_sessions
-     set is_permanent = $2,
-         expires_at = $3
-     where id = $1 and logged_out_at is null
-     returning *`,
-    [id.trim(), want, newExpires],
-  );
-  if (!rows.length) return { error: 'That device session is no longer active.', status: 404 };
+  const { rows } = admin
+    ? await query(
+      `update login_sessions
+       set is_permanent = $2,
+           expires_at = $3
+       where id = $1 and logged_out_at is null
+       returning *`,
+      [id.trim(), want, newExpires],
+    )
+    : await query(
+      `update login_sessions
+       set is_permanent = $2,
+           expires_at = $3
+       where id = $1 and user_id = $4 and logged_out_at is null
+       returning *`,
+      [id.trim(), want, newExpires, me],
+    );
+  if (!rows.length) {
+    return {
+      error: admin ? 'That device session is no longer active.' : 'You can only change permanent access for your own active devices.',
+      status: admin ? 404 : 403,
+    };
+  }
   return { ok: true, session: formatRow(rows[0], null, Date.now()) };
 }
 

@@ -102,3 +102,10 @@ export function scopeSessionsForUser(records, viewerUserId, isAdmin = false) {
   };
 }
 
+/* Permission rule: admin (Pratik) can log out or toggle permanent on all users and self; member (Ashish) can only do so on their own sessions. */
+export function canManageSession(actorUserId, isAdmin, targetUserId) {
+  if (!actorUserId || !targetUserId) return false;
+  return Boolean(isAdmin) || actorUserId === targetUserId;
+}
+
+

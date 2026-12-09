@@ -34,7 +34,7 @@ export async function GET(req) {
   }
 }
 
-/* PATCH /api/sessions -> { id, permanent: boolean } (Admin only: set or unset permanent device stay-signed-in). */
+/* PATCH /api/sessions -> { id, permanent: boolean } (Admin: any device; Member: own active devices only). */
 export async function PATCH(req) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });
   const auth = await verifyServerSession(req.cookies.get(COOKIE)?.value);
