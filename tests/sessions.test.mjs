@@ -9,6 +9,7 @@ import {
   selectIdsToPrune,
   formatRemaining,
   formatLoginDateTime,
+  scopeSessionsForUser,
 } from '../src/core/sessionRules.mjs';
 
 test('detects iPhone Safari with iOS version and mobile type', () => {
@@ -128,4 +129,20 @@ test('remaining time and date/time formatters produce clean output', () => {
   assert.equal(formatRemaining(42000), '42s');
   const dt = formatLoginDateTime('2026-12-08T17:04:12Z', 'en-US');
   assert.ok(dt.date.length > 0 && dt.time.length > 0 && dt.full.includes('·'));
+});
+
+test('Ashish only sees Ashish sessions and count while Pratik (admin) sees all', () => {
+  const all = [
+    { id: 's1', userId: 'pratik' },
+    { id: 's2', userId: 'pratik' },
+    { id: 's3', userId: 'ashish' },
+    { id: 's4', userId: 'pratik' },
+  ];
+  const ashishView = scopeSessionsForUser(all, 'ashish', false);
+  assert.equal(ashishView.totalCount, 1);
+  assert.deepEqual(ashishView.sessions.map((s) => s.id), ['s3']);
+
+  const pratikView = scopeSessionsForUser(all, 'pratik', true);
+  assert.equal(pratikView.totalCount, 4);
+  assert.deepEqual(pratikView.sessions.map((s) => s.id), ['s1', 's2', 's3', 's4']);
 });

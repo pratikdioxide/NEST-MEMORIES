@@ -89,3 +89,16 @@ export function formatLoginDateTime(iso, locale = undefined) {
   const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(d);
   return { date, time, full: `${date} · ${time}` };
 }
+
+/* Filters sessions and computes scoped count: admin sees all accounts; non-admin (e.g. Ashish) strictly sees only their own sessions and count. */
+export function scopeSessionsForUser(records, viewerUserId, isAdmin = false) {
+  const list = Array.isArray(records) ? records : [];
+  const visible = isAdmin
+    ? list
+    : list.filter((r) => (r.userId ?? r.user_id) === viewerUserId);
+  return {
+    sessions: visible,
+    totalCount: visible.length,
+  };
+}
+

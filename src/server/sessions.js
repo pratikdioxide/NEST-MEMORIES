@@ -178,7 +178,9 @@ export async function listSessions(me, currentSid) {
     admin
       ? query('select * from login_sessions order by logged_in_at desc, id desc limit $1', [MAX_LOGIN_RECORDS])
       : query('select * from login_sessions where user_id = $1 order by logged_in_at desc, id desc limit $2', [me, MAX_LOGIN_RECORDS]),
-    query('select count(*)::int as n from login_sessions'),
+    admin
+      ? query('select count(*)::int as n from login_sessions')
+      : query('select count(*)::int as n from login_sessions where user_id = $1', [me]),
   ]);
   const now = Date.now();
   const sessions = listRes.rows.map((r) => formatRow(r, currentSid, now));

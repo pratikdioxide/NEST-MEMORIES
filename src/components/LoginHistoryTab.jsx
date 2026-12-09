@@ -71,7 +71,8 @@ export default function LoginHistoryTab({ onActiveCountChange }) {
   }, []);
 
   const allSessions = useMemo(() => {
-    const list = data?.sessions || [];
+    const raw = data?.sessions || [];
+    const list = admin ? raw : raw.filter((s) => s.userId === me.id);
     return list.map((s) => {
       if (!s.active) return s;
       if (s.isPermanent) return { ...s, liveRemainingMs: Infinity };
@@ -82,7 +83,7 @@ export default function LoginHistoryTab({ onActiveCountChange }) {
       }
       return { ...s, liveRemainingMs: rem };
     });
-  }, [data, now]);
+  }, [data, now, admin, me.id]);
 
   const filtered = useMemo(() => {
     if (!admin || whoFilter === 'all') return allSessions;
@@ -210,7 +211,7 @@ export default function LoginHistoryTab({ onActiveCountChange }) {
     return outTime ? `Logged out · ${outTime}` : 'Logged out';
   };
 
-  const totalInDb = data?.totalInDb ?? 0;
+  const storedCount = admin && whoFilter === 'all' ? (data?.totalInDb ?? filtered.length) : filtered.length;
   const maxRecords = data?.maxRecords ?? 10;
 
   return (
@@ -249,7 +250,7 @@ export default function LoginHistoryTab({ onActiveCountChange }) {
           </div>
           <div>
             <dt>Stored</dt>
-            <dd>{data ? `${totalInDb} / ${maxRecords}` : '—'}</dd>
+            <dd>{data ? `${storedCount} / ${maxRecords}` : '—'}</dd>
           </div>
         </dl>
 
