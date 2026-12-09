@@ -176,17 +176,28 @@ function SettingsContent() {
   const me = useSession();
   const binCount = useBinCount();
   const [tab, setTab] = useState('profile');
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [activeDevicesCount, setActiveDevicesCount] = useState(null);
 
-  // Sync initial tab from URL query (?tab=login | profile | storage | appearance | deleted)
+  // Sync initial tab & browser back/forward from URL query (?tab=login | profile | storage | appearance | deleted)
   useEffect(() => {
-    try {
-      const q = new URLSearchParams(window.location.search).get('tab');
-      if (q && VALID_TABS.has(q)) setTab(q);
-    } catch (e) {}
+    const syncFromUrl = () => {
+      try {
+        const q = new URLSearchParams(window.location.search).get('tab');
+        if (q && VALID_TABS.has(q)) {
+          setTab(q);
+          setMobileOpen(true);
+        } else {
+          setMobileOpen(false);
+        }
+      } catch (e) {}
+    };
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
   }, []);
 
-  // Load initial active device count quietly so the sidebar badge shows right away.
+  // Load initial active device count quietly so the menu badge shows right away.
   useEffect(() => {
     let live = true;
     fetch('/api/sessions', { cache: 'no-store' })
@@ -201,12 +212,29 @@ function SettingsContent() {
   }, []);
 
   const pickTab = useCallback((next) => {
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 900;
+    const enteringDetail = isMobile && !mobileOpen;
     setTab(next);
+    setMobileOpen(true);
     try {
       const url = new URL(window.location.href);
-      if (next === 'profile') url.searchParams.delete('tab');
-      else url.searchParams.set('tab', next);
+      url.searchParams.set('tab', next);
+      if (enteringDetail) {
+        window.history.pushState({ settingsTab: next }, '', url.toString());
+      } else {
+        window.history.replaceState(null, '', url.toString());
+      }
+      if (isMobile) window.scrollTo({ top: 0, behavior: 'auto' });
+    } catch (e) {}
+  }, [mobileOpen]);
+
+  const goBackToMenu = useCallback(() => {
+    setMobileOpen(false);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('tab');
       window.history.replaceState(null, '', url.toString());
+      window.scrollTo({ top: 0, behavior: 'auto' });
     } catch (e) {}
   }, []);
 
@@ -216,9 +244,11 @@ function SettingsContent() {
     return null;
   };
 
+  const currentTabMeta = ALL_TABS.find((t) => t.id === tab) || ALL_TABS[0];
+
   return (
-    <div className="manage sh-page">
-      <header className="ap-head">
+    <div className={`manage sh-page ${mobileOpen ? 'is-mobile-detail' : 'is-mobile-menu'}`}>
+      <header className="ap-head sh-page-head">
         <div>
           <p className="eyebrow">Your nest</p>
           <h1>Settings</h1>
@@ -229,30 +259,16 @@ function SettingsContent() {
         </button>
       </header>
 
-      {/* Mobile horizontal tab strip (Instagram-style, clean single-line touch targets) */}
-      <div className="sh-mobile-tabs" role="tablist" aria-label="Settings sections">
-        {ALL_TABS.map((t) => {
-          const on = tab === t.id;
-          const cnt = countFor(t.id);
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              aria-controls={`sh-panel-${t.id}`}
-              className={`sh-mtab ${on ? 'on' : ''}`}
-              onClick={() => pickTab(t.id)}
-            >
-              <Icon name={t.icon} size={16} strokeWidth={2} />
-              <span>{t.shortLabel}</span>
-              {cnt !== null && <span className="sh-count">{cnt}</span>}
-            </button>
-          );
-        })}
+      {/* Mobile detail top bar with Back button (hidden on desktop > 900px) */}
+      <div className="sh-mobile-back">
+        <button type="button" className="sh-back-btn" onClick={goBackToMenu} aria-label="Back to Settings">
+          <Icon name="left" size={18} strokeWidth={2.3} />
+          <span>Settings</span>
+        </button>
+        <span className="sh-back-current">{currentTabMeta.label}</span>
       </div>
 
-      {/* Desktop two-column Instagram-style Settings Hub */}
+      {/* Desktop two-column Instagram-style Settings Hub / Mobile single-column menu + drill-in view */}
       <div className="sh-shell">
         <nav className="sh-rail" aria-label="Settings menu">
           <div className="sh-rail-user">
@@ -289,6 +305,9 @@ function SettingsContent() {
                         <small>{t.desc}</small>
                       </span>
                       {cnt !== null && <span className="sh-nav-count">{cnt}</span>}
+                      <span className="sh-nav-chev" aria-hidden="true">
+                        <Icon name="right" size={16} strokeWidth={2.2} />
+                      </span>
                     </button>
                   );
                 })}

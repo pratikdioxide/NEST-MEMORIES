@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Icon from './Icon';
+import InfoTip from './InfoTip';
 import UserCircle from './UserCircle';
 import { useSession, useSessionMeta, signOut } from '../core/session';
 import { useProfiles } from '../core/profiles';
@@ -216,11 +217,13 @@ export default function LoginHistoryTab({ onActiveCountChange }) {
     <div className="sh-stack">
       <section className="card-a lh-card">
         <div className="lh-head">
-          <div>
-            <h2>Login &amp; History</h2>
-            <p className="card-sub">
-              Every sign-in is tracked with device, browser, date and time. Sessions sign out automatically after 1 hour unless an admin sets a device to permanent.
-            </p>
+          <div className="lh-title-bar">
+            <h2 className="lh-title">
+              <span>Login &amp; History</span>
+              <InfoTip label="How login tracking and auto-logout work">
+                Every sign-in is tracked with device, browser, date and time. Sessions sign out automatically after 1 hour unless an admin sets a device to permanent.
+              </InfoTip>
+            </h2>
           </div>
           <div className="lh-head-actions">
             {otherActiveCount > 0 && (

@@ -139,6 +139,12 @@
   color: var(--text);
 }
 
+.sh-nav-chev {
+  display: none;
+  flex: none;
+  color: var(--muted);
+}
+
 .sh-content {
   min-width: 0;
   display: grid;
@@ -154,8 +160,8 @@
   min-width: 0;
 }
 
-/* Mobile horizontal tab strip (hidden on desktop) */
-.sh-mobile-tabs {
+/* Mobile Back bar (hidden on desktop) */
+.sh-mobile-back {
   display: none;
 }
 
@@ -166,17 +172,27 @@
 }
 .lh-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px 14px;
+  flex-wrap: wrap;
 }
-.lh-head h2 {
+.lh-title-bar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.lh-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 1.45rem;
-  margin-bottom: 4px;
+  margin: 0;
+  line-height: 1.2;
 }
-.lh-head .card-sub {
-  margin-bottom: 0;
-  max-width: 58ch;
+.lh-title .pc-info {
+  flex: none;
+  margin-top: 2px;
 }
 .lh-head-actions {
   display: flex;
@@ -683,6 +699,7 @@
 
 /* =====================================================================
    Responsive (Tablet & Mobile <= 900px)
+   Single-column Settings list -> drill-in sub-page with Back button
    ===================================================================== */
 @media (max-width: 900px) {
   .sh-page .sh-add-btn {
@@ -694,51 +711,85 @@
   .sh-shell {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
-    margin-top: 10px;
+    margin-top: 12px;
   }
-  .sh-rail {
+
+  /* Single-column Settings menu list on mobile root */
+  .sh-page.is-mobile-menu .sh-content {
     display: none;
   }
-  .sh-mobile-tabs {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 12px -14px 0;
-    padding: 4px 14px 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
+  .sh-page.is-mobile-menu .sh-rail {
+    position: static;
+    top: auto;
+    display: grid;
+    padding: 12px;
+    border-radius: 22px;
   }
-  .sh-mobile-tabs::-webkit-scrollbar {
-    display: none;
+  .sh-page.is-mobile-menu .sh-nav-btn {
+    min-height: 58px;
+    padding: 10px 10px;
+    border-radius: 14px;
+    border-color: transparent;
+    background: transparent;
   }
-  .sh-mtab {
+  .sh-page.is-mobile-menu .sh-nav-btn:active {
+    background: var(--surface-2);
+  }
+  .sh-page.is-mobile-menu .sh-nav-btn.on {
+    background: transparent;
+    border-color: transparent;
+  }
+  .sh-page.is-mobile-menu .sh-nav-btn.on .sh-nav-ico {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .sh-page.is-mobile-menu .sh-nav-chev {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    justify-content: center;
+  }
+
+  /* Drilled-in detail page on mobile with Back button */
+  .sh-page.is-mobile-detail .sh-page-head,
+  .sh-page.is-mobile-detail .sh-rail {
+    display: none;
+  }
+  .sh-page.is-mobile-detail .sh-shell {
+    margin-top: 10px;
+  }
+  .sh-page.is-mobile-detail .sh-mobile-back {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 2px 0 4px;
+  }
+  .sh-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     min-height: 44px;
-    padding: 0 14px;
+    padding: 0 14px 0 10px;
     border: 1px solid var(--line);
-    border-radius: 14px;
+    border-radius: 999px;
     background: var(--surface);
-    color: var(--muted);
-    font-size: 13.5px;
-    font-weight: 600;
-    white-space: nowrap;
-    flex: none;
-    cursor: pointer;
-    transition: background-color 0.16s, color 0.16s, border-color 0.16s;
-  }
-  .sh-mtab.on {
-    background: var(--terra);
-    border-color: var(--terra);
-    color: var(--ink);
-  }
-  .sh-mtab .sh-count {
-    font-size: 12px;
+    color: var(--text);
+    font-size: 14px;
     font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    opacity: 0.8;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: background-color 0.16s, border-color 0.16s;
+  }
+  .sh-back-btn:active {
+    background: var(--surface-2);
+  }
+  .sh-back-current {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
@@ -750,10 +801,11 @@
   }
   .lh-head {
     flex-direction: column;
+    align-items: stretch;
     gap: 10px;
   }
-  .lh-head h2 {
-    font-size: 1.3rem;
+  .lh-title {
+    font-size: 1.32rem;
   }
   .lh-head-actions {
     width: 100%;
