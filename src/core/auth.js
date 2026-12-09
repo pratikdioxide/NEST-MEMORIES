@@ -46,18 +46,20 @@ export function authConfigured(userId) {
   return Boolean(hasConfiguredSecret() && passwordFor(userId));
 }
 
-export async function createSession(userId, sessionId = null) {
+export const SESSION_VERSION = 2;
+
+export async function createSession(userId, sessionId) {
   const key = await hmacKey();
-  if (!key || !USERS[userId]) return null;
+  const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
+  if (!key || !USERS[userId] || !sid) return null;
   const now = Date.now();
-  const body = { u: userId, iat: now, exp: now + MAX_AGE * 1000 };
-  if (sessionId) body.sid = String(sessionId);
+  const body = { v: SESSION_VERSION, u: userId, sid, iat: now, exp: now + MAX_AGE * 1000 };
   const payload = toB64u(enc.encode(JSON.stringify(body)));
   const sig = await crypto.subtle.sign('HMAC', key, enc.encode(payload));
   return `${payload}.${toB64u(sig)}`;
 }
 
-/* Verifies HMAC signature & expiry, returning { userId, sid, iat, exp } or null. */
+/* Verifies HMAC signature, version, sid & expiry. Strictly rejects pre-feature legacy cookies without v=2 + sid. */
 export async function readSessionPayload(token) {
   try {
     if (!token || typeof token !== 'string') return null;
@@ -68,10 +70,11 @@ export async function readSessionPayload(token) {
     const ok = await crypto.subtle.verify('HMAC', key, fromB64u(sig), enc.encode(payload));
     if (!ok) return null;
     const data = JSON.parse(new TextDecoder().decode(fromB64u(payload)));
-    if (!data || !USERS[data.u] || typeof data.exp !== 'number' || data.exp < Date.now()) return null;
+    const sid = typeof data?.sid === 'string' ? data.sid.trim() : '';
+    if (!data || data.v !== SESSION_VERSION || !sid || !USERS[data.u] || typeof data.exp !== 'number' || data.exp < Date.now()) return null;
     return {
       userId: data.u,
-      sid: typeof data.sid === 'string' && data.sid ? data.sid : null,
+      sid,
       iat: typeof data.iat === 'number' ? data.iat : Date.now(),
       exp: data.exp,
     };
@@ -80,14 +83,15 @@ export async function readSessionPayload(token) {
   }
 }
 
-/* Lightweight structural check for Edge middleware ONLY when AUTH_SECRET is unset (Node routes still enforce full HMAC + DB checks). */
+/* Lightweight structural check for Edge middleware ONLY when AUTH_SECRET is unset (Node routes still enforce full HMAC + DB checks). Strictly rejects legacy tokens without v=2 + sid. */
 export function readUnverifiedUserId(token) {
   try {
     if (!token || typeof token !== 'string') return null;
     const [payload, sig] = token.split('.');
     if (!payload || !sig || sig.length < 32) return null;
     const data = JSON.parse(new TextDecoder().decode(fromB64u(payload)));
-    if (!data || !USERS[data.u] || typeof data.exp !== 'number' || data.exp < Date.now()) return null;
+    const sid = typeof data?.sid === 'string' ? data.sid.trim() : '';
+    if (!data || data.v !== SESSION_VERSION || !sid || !USERS[data.u] || typeof data.exp !== 'number' || data.exp < Date.now()) return null;
     return data.u;
   } catch (e) {
     return null;

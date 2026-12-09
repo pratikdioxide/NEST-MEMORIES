@@ -9,7 +9,7 @@ export async function middleware(req) {
   const userId = hasConfiguredSecret() ? await readSession(raw) : readUnverifiedUserId(raw);
   const isPublic = pathname === '/login' || pathname === '/api/login' || pathname === '/api/logout' || pathname === '/api/ping' || pathname === '/api/guest-upload' || pathname.startsWith('/api/media/progress/');
 
-  if (pathname === '/login' && searchParams.get('expired') === '1' && raw) {
+  if (pathname === '/login' && raw && (!userId || searchParams.get('expired') === '1')) {
     const res = NextResponse.next();
     res.cookies.set(COOKIE, '', sessionCookieOptions(req, 0));
     return res;
@@ -17,12 +17,23 @@ export async function middleware(req) {
 
   if (!userId && !isPublic) {
     if (pathname.startsWith('/api/')) {
-      return new NextResponse(JSON.stringify({ error: 'Not signed in.' }), { status: 401, headers: { 'content-type': 'application/json' } });
+      const res = new NextResponse(JSON.stringify({ error: 'Not signed in.', expired: Boolean(raw) }), {
+        status: 401,
+        headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+      });
+      if (raw) res.cookies.set(COOKIE, '', sessionCookieOptions(req, 0));
+      return res;
     }
     const url = req.nextUrl.clone();
     url.pathname = '/login';
-    url.search = pathname === '/' ? '' : `?next=${encodeURIComponent(pathname + search)}`;
-    return NextResponse.redirect(url);
+    const qs = new URLSearchParams();
+    if (raw) qs.set('expired', '1');
+    if (pathname !== '/') qs.set('next', pathname + search);
+    const q = qs.toString();
+    url.search = q ? `?${q}` : '';
+    const res = NextResponse.redirect(url);
+    if (raw) res.cookies.set(COOKIE, '', sessionCookieOptions(req, 0));
+    return res;
   }
 
   return NextResponse.next();

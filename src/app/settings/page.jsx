@@ -268,60 +268,62 @@ function SettingsContent() {
         <span className="sh-back-current">{currentTabMeta.label}</span>
       </div>
 
-      {/* Desktop two-column Instagram-style Settings Hub / Mobile single-column menu + drill-in view */}
+      {/* Desktop two-column Settings Hub (fixed right sidebar on PC) / Mobile single-column menu + drill-in view */}
       <div className="sh-shell">
-        <nav className="sh-rail" aria-label="Settings menu">
-          <div className="sh-rail-user">
-            <UserCircle user={me} size="md" />
-            <div className="sh-rail-uinfo">
-              <strong>{me.name}</strong>
-              <span>{me.role === 'admin' ? 'Admin account' : 'Member account'}</span>
-            </div>
-          </div>
-
-          <div role="tablist" aria-orientation="vertical" aria-label="Settings categories" className="sh-rail-groups">
-            {SETTINGS_GROUPS.map((grp) => (
-              <div key={grp.group} className="sh-group">
-                <p className="sh-group-title">{grp.group}</p>
-                {grp.items.map((t) => {
-                  const on = tab === t.id;
-                  const cnt = countFor(t.id);
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      role="tab"
-                      id={`sh-tab-${t.id}`}
-                      aria-selected={on}
-                      aria-controls={`sh-panel-${t.id}`}
-                      className={`sh-nav-btn ${on ? 'on' : ''}`}
-                      onClick={() => pickTab(t.id)}
-                    >
-                      <span className="sh-nav-ico" aria-hidden="true">
-                        <Icon name={t.icon} size={18} strokeWidth={2} />
-                      </span>
-                      <span className="sh-nav-text">
-                        <strong>{t.label}</strong>
-                        <small>{t.desc}</small>
-                      </span>
-                      {cnt !== null && <span className="sh-nav-count">{cnt}</span>}
-                      <span className="sh-nav-chev" aria-hidden="true">
-                        <Icon name="right" size={16} strokeWidth={2.2} />
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-        </nav>
-
         <div className="sh-content" role="tabpanel" id={`sh-panel-${tab}`} aria-labelledby={`sh-tab-${tab}`}>
           {tab === 'profile' && <AccountCard />}
           {tab === 'login' && <LoginHistoryTab onActiveCountChange={setActiveDevicesCount} />}
           {tab === 'storage' && <StorageStats />}
           {tab === 'appearance' && <AppearanceTab />}
           {tab === 'deleted' && <DeletedTab />}
+        </div>
+
+        <div className="sh-rail-slot">
+          <nav className="sh-rail" aria-label="Settings menu">
+            <div className="sh-rail-user">
+              <UserCircle user={me} size="md" />
+              <div className="sh-rail-uinfo">
+                <strong>{me.name}</strong>
+                <span>{me.role === 'admin' ? 'Admin account' : 'Member account'}</span>
+              </div>
+            </div>
+
+            <div role="tablist" aria-orientation="vertical" aria-label="Settings categories" className="sh-rail-groups">
+              {SETTINGS_GROUPS.map((grp) => (
+                <div key={grp.group} className="sh-group">
+                  <p className="sh-group-title">{grp.group}</p>
+                  {grp.items.map((t) => {
+                    const on = tab === t.id;
+                    const cnt = countFor(t.id);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="tab"
+                        id={`sh-tab-${t.id}`}
+                        aria-selected={on}
+                        aria-controls={`sh-panel-${t.id}`}
+                        className={`sh-nav-btn ${on ? 'on' : ''}`}
+                        onClick={() => pickTab(t.id)}
+                      >
+                        <span className="sh-nav-ico" aria-hidden="true">
+                          <Icon name={t.icon} size={18} strokeWidth={2} />
+                        </span>
+                        <span className="sh-nav-text">
+                          <strong>{t.label}</strong>
+                          <small>{t.desc}</small>
+                        </span>
+                        {cnt !== null && <span className="sh-nav-count">{cnt}</span>}
+                        <span className="sh-nav-chev" aria-hidden="true">
+                          <Icon name="right" size={16} strokeWidth={2.2} />
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </nav>
         </div>
       </div>
     </div>

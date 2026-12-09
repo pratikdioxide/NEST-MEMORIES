@@ -39,6 +39,7 @@ function SessionGuard({ session, setSession }) {
   }, [setSession]);
 
   useEffect(() => {
+    check();
     const onFocus = () => { if (document.visibilityState === 'visible') check(); };
     const interval = setInterval(() => { if (document.visibilityState === 'visible') check(); }, 30000);
     window.addEventListener('focus', onFocus);

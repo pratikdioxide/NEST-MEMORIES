@@ -106,17 +106,12 @@ export async function recordLoginSession({ userId, req, clientHints }) {
   return { sid: id, session: formatRow(created, id, now.getTime()) };
 }
 
-/* Authoritative server-side session verification (Node runtime): validates HMAC cookie AND DB session status (1h expiry, permanent override, logout). */
+/* Authoritative server-side session verification (Node runtime): validates v2 HMAC cookie AND active DB session row (1h expiry, permanent override, logout). Legacy pre-feature cookies are strictly rejected. */
 export async function verifyServerSession(token) {
   const payload = await readSessionPayload(token);
-  if (!payload) return null;
+  if (!payload || !payload.sid) return null;
 
   const now = Date.now();
-  if (!payload.sid) {
-    // Legacy cookie without a DB session id: enforce 1-hour limit from issue time.
-    if (now - payload.iat >= SESSION_TTL_MS) return null;
-    return { userId: payload.userId, sid: null, session: null };
-  }
 
   try {
     const { rows } = await query('select * from login_sessions where id = $1 and user_id = $2', [payload.sid, payload.userId]);

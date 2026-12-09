@@ -5,18 +5,32 @@
 
 .sh-page { width: 100%; }
 
-/* Desktop two-column Settings Hub */
+/* Desktop two-column Settings Hub: content left + fixed right sidebar (matching Timeline right circle sidebar) */
 .sh-shell {
   display: grid;
-  grid-template-columns: 276px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 276px;
   gap: 24px;
   align-items: start;
   margin-top: 22px;
 }
 
+.sh-rail-slot {
+  position: static;
+  width: 276px;
+  min-width: 0;
+}
+
 .sh-rail {
-  position: sticky;
-  top: 20px;
+  position: fixed;
+  top: 204px;
+  box-sizing: border-box;
+  width: 276px;
+  max-height: calc(100vh - 228px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+  z-index: 5;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 24px;
@@ -24,6 +38,17 @@
   box-shadow: var(--shadow-sm);
   display: grid;
   gap: 14px;
+}
+
+@media (min-width: 901px) and (max-width: 1180px) {
+  .sh-shell {
+    grid-template-columns: minmax(0, 1fr) 244px;
+    gap: 18px;
+  }
+  .sh-rail-slot,
+  .sh-rail {
+    width: 244px;
+  }
 }
 
 .sh-rail-user {
@@ -718,9 +743,15 @@
   .sh-page.is-mobile-menu .sh-content {
     display: none;
   }
+  .sh-page.is-mobile-menu .sh-rail-slot {
+    width: 100%;
+  }
   .sh-page.is-mobile-menu .sh-rail {
     position: static;
     top: auto;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
     display: grid;
     padding: 12px;
     border-radius: 22px;
@@ -751,6 +782,7 @@
 
   /* Drilled-in detail page on mobile with Back button */
   .sh-page.is-mobile-detail .sh-page-head,
+  .sh-page.is-mobile-detail .sh-rail-slot,
   .sh-page.is-mobile-detail .sh-rail {
     display: none;
   }

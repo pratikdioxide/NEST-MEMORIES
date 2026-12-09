@@ -17,21 +17,6 @@ export default function SettingsSkeleton() {
       </header>
 
       <div className="sh-shell" aria-hidden="true">
-        <aside className="sh-rail">
-          <div className="sh-rail-user">
-            <span className="ucircle md sk" />
-            <div className="sh-rail-uinfo">
-              <Bar className="sk-st-lbl" />
-              <Bar className="sk-st-sub" />
-            </div>
-          </div>
-          <div className="sh-rail-groups">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <span key={i} className="sk lh-sk-tab" />
-            ))}
-          </div>
-        </aside>
-
         <div className="sh-content">
           <section className="card-a m-profile m-account2">
             <span className="ucircle xl sk" />
@@ -47,6 +32,23 @@ export default function SettingsSkeleton() {
               <div className="m-profile-actions"><span className="sk sk-pill sk-pill-btn" /></div>
             </div>
           </section>
+        </div>
+
+        <div className="sh-rail-slot">
+          <aside className="sh-rail">
+            <div className="sh-rail-user">
+              <span className="ucircle md sk" />
+              <div className="sh-rail-uinfo">
+                <Bar className="sk-st-lbl" />
+                <Bar className="sk-st-sub" />
+              </div>
+            </div>
+            <div className="sh-rail-groups">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <span key={i} className="sk lh-sk-tab" />
+              ))}
+            </div>
+          </aside>
         </div>
       </div>
     </div>
