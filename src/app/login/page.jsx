@@ -242,6 +242,38 @@ function fly(layer, origin, dir, word, onGone) {
   return DP;
 }
 
+async function collectClientDevice() {
+  const out = {
+    model: '',
+    platform: '',
+    platformVersion: '',
+    mobile: null,
+    touchPoints: typeof navigator !== 'undefined' ? (navigator.maxTouchPoints || 0) : 0,
+    screenWidth: typeof window !== 'undefined' ? (window.screen?.width || 0) : 0,
+    screenHeight: typeof window !== 'undefined' ? (window.screen?.height || 0) : 0,
+    timezone: '',
+    brands: [],
+  };
+  try { out.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  try {
+    const uad = navigator?.userAgentData;
+    if (uad) {
+      out.mobile = typeof uad.mobile === 'boolean' ? uad.mobile : null;
+      if (Array.isArray(uad.brands)) out.brands = uad.brands.map((b) => ({ brand: b.brand, version: b.version }));
+      if (typeof uad.getHighEntropyValues === 'function') {
+        const hi = await uad.getHighEntropyValues(['model', 'platform', 'platformVersion', 'fullVersionList']);
+        if (hi.model) out.model = hi.model;
+        if (hi.platform) out.platform = hi.platform;
+        if (hi.platformVersion) out.platformVersion = hi.platformVersion;
+        if (Array.isArray(hi.fullVersionList) && hi.fullVersionList.length) {
+          out.brands = hi.fullVersionList.map((b) => ({ brand: b.brand, version: b.version }));
+        }
+      }
+    }
+  } catch (e) {}
+  return out;
+}
+
 export default function LoginPage() {
   const [user, setUser] = useState(null);       // null until N×3 or T×3
   const [panel, setPanel] = useState(false);    // password field visible
@@ -257,6 +289,8 @@ export default function LoginPage() {
   const [birdGone, setBirdGone] = useState(false); // the bird has flown out of the window: no birds left
   const [joined, setJoined] = useState(true);     // the two halves of the word are together and at rest
   const [closing, setClosing] = useState(false);   // the password box is sliding away
+  const [needsSetup, setNeedsSetup] = useState({ pratik: false, ashish: false });
+  const [expiredNotice, setExpiredNotice] = useState(false);
   const closingRef = useRef(false);
   const birdId = useRef(0);     // id of the newest bird: only that bird leaving closes the login
 
@@ -269,6 +303,17 @@ export default function LoginPage() {
   const timers = useRef([]);
   const later = (fn, ms) => { const id = setTimeout(fn, ms); timers.current.push(id); };
   useEffect(() => () => { timers.current.forEach(clearTimeout); stopAll(); }, []);
+
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('expired') === '1') setExpiredNotice(true);
+    } catch (e) {}
+    fetch('/api/login', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (d?.needsSetup) setNeedsSetup(d.needsSetup); })
+      .catch(() => {});
+  }, []);
 
   const tap = (i) => {
     const letter = WORD[i];
@@ -295,6 +340,7 @@ export default function LoginPage() {
       closingRef.current = false;
       setClosing(false); setPanel(false); setSplit(false); setShow(false);
     }
+    setExpiredNotice(false);
     setUser(who);
     setName(USERS[who].name);
     setError('');
@@ -348,13 +394,17 @@ export default function LoginPage() {
     return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown); };
   });
 
+  const isSetup = Boolean(user && needsSetup[user]);
+
   const submit = async (e) => {
     e.preventDefault();
     if (busy || !password || !user) return;
     setBusy(true);
     setError('');
     try {
-      const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, password }) });
+      const device = await collectClientDevice();
+      const body = isSetup ? { action: 'setup', user, password, device } : { user, password, device };
+      const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error || 'Could not sign in. Try again.'); setShake((s) => s + 1); setBusy(false); return; }
       try { if (flock.size > 0) sessionStorage.setItem('nest-bird-intro', '1'); } catch (e2) { /* private mode */ }
@@ -387,17 +437,23 @@ export default function LoginPage() {
           {name && <span className="lg-name">{name}</span>}
         </div>
 
+        {expiredNotice && !panel && (
+          <p className="lg-expired-note" role="status">Your session ended. Sign in again to continue.</p>
+        )}
+
         {panel && user && (
           <form className={`lg-panel ${closing ? 'out' : ''}`} ref={panelRef} onSubmit={submit} noValidate>
             <input className="sr-only" type="text" name="username" value={user} readOnly autoComplete="username" tabIndex={-1} aria-hidden="true" />
             <div className={`lg-field ${shake ? 'shake' : ''}`} key={shake}>
               <input type={show ? 'text' : 'password'} value={password} onChange={(e) => { setPassword(e.target.value); setError(''); }}
-                placeholder="Password" aria-label={`Password for ${USERS[user].name}`} autoComplete="current-password" autoFocus
+                placeholder={isSetup ? 'Set first-run password' : 'Password'}
+                aria-label={isSetup ? `Set first-run password for ${USERS[user].name}` : `Password for ${USERS[user].name}`}
+                autoComplete={isSetup ? 'new-password' : 'current-password'} autoFocus
                 aria-invalid={Boolean(error)} aria-describedby={error ? 'lg-err' : undefined} />
               <button type="button" className="lg-eye" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show}>
                 <Icon name={show ? 'eyeoff' : 'eye'} size={18} />
               </button>
-              <button type="submit" className="lg-go" disabled={busy || !password} aria-label="Sign in">
+              <button type="submit" className="lg-go" disabled={busy || !password} aria-label={isSetup ? 'Set password and sign in' : 'Sign in'}>
                 {busy ? <span className="lg-spin" /> : <Icon name="arrow" size={19} strokeWidth={2.4} />}
               </button>
             </div>

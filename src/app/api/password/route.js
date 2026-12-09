@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { COOKIE, readSession } from '../../../core/auth';
+import { requireApiUser, unauthorizedResponse } from '../../../server/sessions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,7 +12,7 @@ export async function GET() {
 }
 
 export async function POST(req) {
-  const me = await readSession(req.cookies.get(COOKIE)?.value);
-  if (!me) return reply({ error: 'Not signed in.' }, 401);
+  const me = await requireApiUser(req);
+  if (!me) return unauthorizedResponse(req);
   return reply({ error: 'Changing passwords is turned off.' }, 403);
 }

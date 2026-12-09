@@ -1,15 +1,39 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Icon from '../../components/Icon';
 import SettingsSkeleton from '../../components/skeletons/SettingsSkeleton';
 import UserCircle from '../../components/UserCircle';
 import StorageStats from '../../components/StorageStats';
+import LoginHistoryTab from '../../components/LoginHistoryTab';
+import AppearanceTab from '../../components/AppearanceTab';
+import DeletedTab from '../../components/DeletedTab';
 import { useSession, signOut } from '../../core/session';
 import { isAdmin, USER_LIST } from '../../core/users';
 import { initialOf, resizeImage, useProfiles } from '../../core/profiles';
 import { useUI } from '../../core/ui';
 import { useLibrary } from '../../core/store';
+import { useBinCount } from '../../core/binCount';
+
+const SETTINGS_GROUPS = [
+  {
+    group: 'Account',
+    items: [
+      { id: 'profile', label: 'Profile', shortLabel: 'Profile', icon: 'user', desc: 'Name, photo and account role' },
+      { id: 'login', label: 'Login & History', shortLabel: 'Login & History', icon: 'shield', desc: 'Devices & 1h auto-logout' },
+    ],
+  },
+  {
+    group: 'Your nest',
+    items: [
+      { id: 'storage', label: 'Storage', shortLabel: 'Storage', icon: 'layers', desc: 'Space by person and year' },
+      { id: 'appearance', label: 'Appearance', shortLabel: 'Theme', icon: 'sun', desc: 'Light or dark monochrome look' },
+      { id: 'deleted', label: 'Recently deleted', shortLabel: 'Deleted', icon: 'trash', desc: 'Items kept for 30 days' },
+    ],
+  },
+];
+
+const ALL_TABS = SETTINGS_GROUPS.flatMap((g) => g.items);
+const VALID_TABS = new Set(ALL_TABS.map((t) => t.id));
 
 /* Name and photo. Everyone edits their own; the admin can also edit Ashish. Saved in the database. */
 function AccountCard() {
@@ -132,7 +156,7 @@ function AccountCard() {
           <div className="m-profile-actions">
             <button type="submit" className="btn btn-primary btn-sm" disabled={!valid || !dirty}>Save profile</button>
             {saved && <span className="m-profile-saved"><Icon name="check" size={14} strokeWidth={2.6} /> Saved</span>}
-            <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={signOut}><Icon name="logout" size={16} />Sign out</button>
+            <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={() => signOut(false)}><Icon name="logout" size={16} />Sign out</button>
           </div>
           <p className="hint" style={{ marginTop: 10 }}>Saved to your nest, so it shows on every device.</p>
         </div>
@@ -149,28 +173,137 @@ export default function SettingsPage() {
 
 function SettingsContent() {
   const { openUpload } = useUI();
+  const me = useSession();
+  const binCount = useBinCount();
+  const [tab, setTab] = useState('profile');
+  const [activeDevicesCount, setActiveDevicesCount] = useState(null);
+
+  // Sync initial tab from URL query (?tab=login | profile | storage | appearance | deleted)
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get('tab');
+      if (q && VALID_TABS.has(q)) setTab(q);
+    } catch (e) {}
+  }, []);
+
+  // Load initial active device count quietly so the sidebar badge shows right away.
+  useEffect(() => {
+    let live = true;
+    fetch('/api/sessions', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (live && d?.sessions) {
+          setActiveDevicesCount(d.sessions.filter((s) => s.active).length);
+        }
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  const pickTab = useCallback((next) => {
+    setTab(next);
+    try {
+      const url = new URL(window.location.href);
+      if (next === 'profile') url.searchParams.delete('tab');
+      else url.searchParams.set('tab', next);
+      window.history.replaceState(null, '', url.toString());
+    } catch (e) {}
+  }, []);
+
+  const countFor = (id) => {
+    if (id === 'login' && activeDevicesCount !== null) return activeDevicesCount;
+    if (id === 'deleted' && binCount > 0) return binCount;
+    return null;
+  };
 
   return (
-    <div className="manage">
+    <div className="manage sh-page">
       <header className="ap-head">
         <div>
           <p className="eyebrow">Your nest</p>
           <h1>Settings</h1>
-          <p>Your profile and how much space your nest uses.</p>
+          <p>Manage your profile, logged-in devices, storage and preferences.</p>
         </div>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => openUpload({})}><Icon name="plus" size={16} strokeWidth={2.3} />Add photos</button>
+        <button type="button" className="btn btn-primary btn-sm sh-add-btn" onClick={() => openUpload({})}>
+          <Icon name="plus" size={16} strokeWidth={2.3} />Add photos
+        </button>
       </header>
 
-      <div className="manage-grid">
-        <AccountCard />
+      {/* Mobile horizontal tab strip (Instagram-style, clean single-line touch targets) */}
+      <div className="sh-mobile-tabs" role="tablist" aria-label="Settings sections">
+        {ALL_TABS.map((t) => {
+          const on = tab === t.id;
+          const cnt = countFor(t.id);
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              aria-controls={`sh-panel-${t.id}`}
+              className={`sh-mtab ${on ? 'on' : ''}`}
+              onClick={() => pickTab(t.id)}
+            >
+              <Icon name={t.icon} size={16} strokeWidth={2} />
+              <span>{t.shortLabel}</span>
+              {cnt !== null && <span className="sh-count">{cnt}</span>}
+            </button>
+          );
+        })}
+      </div>
 
-        <Link href="/settings/deleted" className="card-a rd-link">
-          <span className="rd-link-ico"><Icon name="trash" size={20} /></span>
-          <span className="rd-link-t"><strong>Recently deleted</strong><small>Deleted photos, events and circles are kept for 30 days, so you can bring them back.</small></span>
-          <Icon name="right" size={18} strokeWidth={2.3} />
-        </Link>
+      {/* Desktop two-column Instagram-style Settings Hub */}
+      <div className="sh-shell">
+        <nav className="sh-rail" aria-label="Settings menu">
+          <div className="sh-rail-user">
+            <UserCircle user={me} size="md" />
+            <div className="sh-rail-uinfo">
+              <strong>{me.name}</strong>
+              <span>{me.role === 'admin' ? 'Admin account' : 'Member account'}</span>
+            </div>
+          </div>
 
-        <StorageStats />
+          <div role="tablist" aria-orientation="vertical" aria-label="Settings categories" className="sh-rail-groups">
+            {SETTINGS_GROUPS.map((grp) => (
+              <div key={grp.group} className="sh-group">
+                <p className="sh-group-title">{grp.group}</p>
+                {grp.items.map((t) => {
+                  const on = tab === t.id;
+                  const cnt = countFor(t.id);
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      id={`sh-tab-${t.id}`}
+                      aria-selected={on}
+                      aria-controls={`sh-panel-${t.id}`}
+                      className={`sh-nav-btn ${on ? 'on' : ''}`}
+                      onClick={() => pickTab(t.id)}
+                    >
+                      <span className="sh-nav-ico" aria-hidden="true">
+                        <Icon name={t.icon} size={18} strokeWidth={2} />
+                      </span>
+                      <span className="sh-nav-text">
+                        <strong>{t.label}</strong>
+                        <small>{t.desc}</small>
+                      </span>
+                      {cnt !== null && <span className="sh-nav-count">{cnt}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </nav>
+
+        <div className="sh-content" role="tabpanel" id={`sh-panel-${tab}`} aria-labelledby={`sh-tab-${tab}`}>
+          {tab === 'profile' && <AccountCard />}
+          {tab === 'login' && <LoginHistoryTab onActiveCountChange={setActiveDevicesCount} />}
+          {tab === 'storage' && <StorageStats />}
+          {tab === 'appearance' && <AppearanceTab />}
+          {tab === 'deleted' && <DeletedTab />}
+        </div>
       </div>
     </div>
   );

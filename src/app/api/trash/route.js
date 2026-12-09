@@ -1,16 +1,16 @@
 import { NextResponse } from 'next/server';
-import { COOKIE, readSession } from '../../../core/auth';
 import { dbConfigured } from '../../../server/db';
 import { bumpVersion } from '../../../server/library';
 import { countTrash, emptyTrash, loadTrash, purgeItems, purgeSoon } from '../../../server/trash';
+import { requireApiUser, unauthorizedResponse } from '../../../server/sessions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /* The bin. GET lists what is in it. POST { action: 'purge', items } / { action: 'empty' } wipes items for good (database only; Telegram is never touched). Restoring goes through /api/ops. */
 export async function GET(req) {
-  const me = await readSession(req.cookies.get(COOKIE)?.value);
-  if (!me) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
+  const me = await requireApiUser(req);
+  if (!me) return unauthorizedResponse(req);
   if (!dbConfigured()) return NextResponse.json({ error: 'The database is not set up yet (DATABASE_URL).' }, { status: 503 });
   try {
     if (req.nextUrl.searchParams.get('count')) return NextResponse.json({ count: await countTrash(me) }, { headers: { 'Cache-Control': 'no-store' } });
@@ -23,8 +23,8 @@ export async function GET(req) {
 }
 
 export async function POST(req) {
-  const me = await readSession(req.cookies.get(COOKIE)?.value);
-  if (!me) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
+  const me = await requireApiUser(req);
+  if (!me) return unauthorizedResponse(req);
   if (!dbConfigured()) return NextResponse.json({ error: 'The database is not set up yet (DATABASE_URL).' }, { status: 503 });
   let body;
   try { body = await req.json(); } catch (e) { return NextResponse.json({ error: 'Bad request.' }, { status: 400 }); }

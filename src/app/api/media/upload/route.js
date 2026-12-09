@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
-import { COOKIE, readSession } from '../../../../core/auth';
+import { requireApiUser } from '../../../../server/sessions';
 import { USERS } from '../../../../core/users';
 import { clearProgress, setProgress, telegramConfigured, uploadFromDisk } from '../../../../server/telegram';
 
@@ -34,7 +34,7 @@ function guestOk(req, as) {
   return cur.n <= 600; // parts per 10 minutes per address (a part is up to 24 MB)
 }
 export async function PUT(req) {
-  let me = await readSession(req.cookies.get(COOKIE)?.value);
+  let me = await requireApiUser(req);
   if (!me) {
     const as = new URL(req.url).searchParams.get('as') || '';
     if (!guestOk(req, as)) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });

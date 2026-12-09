@@ -1,6 +1,7 @@
-/* Password checks (Node only: they read Neon). A password changed in Settings wins over the one in the environment. */
+/* Password checks (Node only). Env vars (PRATIK_PASSWORD / ASHISH_PASSWORD) always win; when unset in preview, falls back to hashed DB passwords with a one-time setup claim. */
 import { createHash, timingSafeEqual } from 'crypto';
 import { passwordFor } from '../core/auth';
+import { USERS } from '../core/users';
 import { dbConfigured, query } from './db';
 
 const enc = new TextEncoder();
@@ -35,12 +36,45 @@ export async function storePassword(userId, password) {
   await query('insert into passwords (user_id, hash) values ($1, $2) on conflict (user_id) do update set hash = excluded.hash', [userId, hash]);
 }
 
+async function getStoredHash(userId) {
+  if (!dbConfigured()) return null;
+  try {
+    const { rows } = await query('select hash from passwords where user_id = $1', [userId]);
+    return rows[0]?.hash || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+export async function needsPasswordSetup(userId) {
+  if (!USERS[userId]) return false;
+  if (passwordFor(userId)) return false;
+  const hash = await getStoredHash(userId);
+  return !hash;
+}
+
+/* One-time atomic first-run claim when env password is unset and no DB hash exists yet. Locks itself once claimed. */
+export async function claimFirstRunPassword(userId, password) {
+  if (!USERS[userId] || typeof password !== 'string' || password.length < 4) return { ok: false, error: 'Choose a password of at least 4 characters.' };
+  if (passwordFor(userId)) return { ok: false, error: 'Password is already configured on the server.' };
+  const hash = await hashPassword(password);
+  const { rows } = await query(
+    'insert into passwords (user_id, hash) values ($1, $2) on conflict (user_id) do nothing returning user_id',
+    [userId, hash],
+  );
+  if (!rows.length) return { ok: false, error: 'A password is already set for this account.' };
+  return { ok: true };
+}
+
 const sha = (v) => createHash('sha256').update(String(v)).digest();
 
 export async function checkPassword(userId, attempt) {
-  if (typeof attempt !== 'string') return false;
-  // Only the Render environment variable is checked (PRATIK_PASSWORD / ASHISH_PASSWORD). The database is never used for passwords.
+  if (typeof attempt !== 'string' || !attempt) return false;
   const real = passwordFor(userId);
-  if (!real) return false;
-  return timingSafeEqual(sha(real), sha(attempt));
+  if (real) {
+    return timingSafeEqual(sha(real), sha(attempt));
+  }
+  const stored = await getStoredHash(userId);
+  if (!stored) return false;
+  return verifyHash(stored, attempt);
 }

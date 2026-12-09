@@ -1,9 +1,38 @@
-/* Neon (Postgres). One pool per server process; the tables are created on first use. */
+/* Neon (Postgres) in production; seamless embedded PGlite fallback when DATABASE_URL is not configured locally. */
 import { Pool } from 'pg';
+import path from 'path';
 
 const g = globalThis;
 
-export const dbConfigured = () => Boolean(process.env.DATABASE_URL);
+const PLACEHOLDER_DB = /ep-xxxx|your[_-]|placeholder|example\.com|<[^>]+>/i;
+
+export const hasRemoteDb = () => {
+  const url = (process.env.DATABASE_URL || '').trim();
+  return Boolean(url && !PLACEHOLDER_DB.test(url));
+};
+export const dbConfigured = () => true;
+
+async function getPglite() {
+  if (!g.__nestPglitePromise) {
+    g.__nestPglitePromise = (async () => {
+      const { PGlite } = await import('@electric-sql/pglite');
+      try {
+        const dir = path.join(process.cwd(), '.nest-local-pg');
+        const db = new PGlite(dir);
+        await db.waitReady;
+        return db;
+      } catch (e) {
+        const db = new PGlite();
+        await db.waitReady;
+        return db;
+      }
+    })().catch((e) => {
+      g.__nestPglitePromise = null;
+      throw e;
+    });
+  }
+  return g.__nestPglitePromise;
+}
 
 export function pool() {
   if (!g.__nestPool) {
@@ -140,32 +169,61 @@ create table if not exists face_scans (
   at timestamptz not null default now(),
   primary key (owner, photo_id)
 );
+/* Device login sessions & history: strictly capped to the latest 10 rows in DB; auto-expires after 1h unless marked permanent by admin. */
+create table if not exists login_sessions (
+  id text primary key,
+  user_id text not null,
+  device_name text not null default '',
+  device_type text not null default 'desktop',
+  browser text not null default '',
+  os text not null default '',
+  device_model text not null default '',
+  ip_address text not null default '',
+  user_agent text not null default '',
+  logged_in_at timestamptz not null default now(),
+  last_active_at timestamptz not null default now(),
+  expires_at timestamptz,
+  is_permanent boolean not null default false,
+  logged_out_at timestamptz,
+  logout_reason text not null default ''
+);
+create index if not exists login_sessions_user_idx on login_sessions (user_id, logged_in_at desc);
+create index if not exists login_sessions_time_idx on login_sessions (logged_in_at desc);
 `;
 
 export function ready() {
   if (!g.__nestSchema) {
-    g.__nestSchema = pool().query(SCHEMA).catch((e) => { g.__nestSchema = null; throw e; });
+    g.__nestSchema = (hasRemoteDb()
+      ? pool().query(SCHEMA)
+      : getPglite().then((db) => db.exec(SCHEMA))
+    ).catch((e) => { g.__nestSchema = null; throw e; });
   }
   return g.__nestSchema;
 }
 
 export async function query(text, params) {
   await ready();
-  return pool().query(text, params);
+  if (hasRemoteDb()) return pool().query(text, params);
+  const db = await getPglite();
+  return db.query(text, params);
 }
 
 export async function tx(fn) {
   await ready();
-  const c = await pool().connect();
-  try {
-    await c.query('begin');
-    const out = await fn(c);
-    await c.query('commit');
-    return out;
-  } catch (e) {
-    try { await c.query('rollback'); } catch (_) {}
-    throw e;
-  } finally {
-    c.release();
+  if (hasRemoteDb()) {
+    const c = await pool().connect();
+    try {
+      await c.query('begin');
+      const out = await fn(c);
+      await c.query('commit');
+      return out;
+    } catch (e) {
+      try { await c.query('rollback'); } catch (_) {}
+      throw e;
+    } finally {
+      c.release();
+    }
   }
+  const db = await getPglite();
+  return db.transaction(async (t) => fn(t));
 }

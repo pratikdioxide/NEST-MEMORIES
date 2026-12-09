@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
-import { COOKIE, readSession } from '../../../core/auth';
 import { dbConfigured } from '../../../server/db';
 import { applyFaceOps, loadFaces } from '../../../server/faces';
+import { requireApiUser, unauthorizedResponse } from '../../../server/sessions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 async function who(req) {
-  const me = await readSession(req.cookies.get(COOKIE)?.value);
-  if (!me) return { res: NextResponse.json({ error: 'Not signed in.' }, { status: 401 }) };
+  const me = await requireApiUser(req);
+  if (!me) return { res: unauthorizedResponse(req) };
   if (!dbConfigured()) return { res: NextResponse.json({ error: 'The database is not set up yet (DATABASE_URL).' }, { status: 503 }) };
   return { me };
 }

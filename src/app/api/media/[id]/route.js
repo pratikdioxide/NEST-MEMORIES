@@ -1,6 +1,6 @@
-import { COOKIE, readSession } from '../../../../core/auth';
 import { photoAccess } from '../../../../server/library';
 import { getDocInfo, streamRange } from '../../../../server/telegram';
+import { requireApiUser, unauthorizedResponse } from '../../../../server/sessions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,8 +11,8 @@ const MIME_BY_EXT = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mo
 /* Streams a photo or video out of Telegram with HTTP Range support, so <video> can seek and start playing right away.
    ?thumb=1 serves the small preview image instead. */
 export async function GET(req, { params }) {
-  const me = await readSession(req.cookies.get(COOKIE)?.value);
-  if (!me) return json({ error: 'Not signed in.' }, 401);
+  const me = await requireApiUser(req);
+  if (!me) return unauthorizedResponse(req);
 
   if (req.signal?.aborted) return new Response(null, { status: 499 });
   const row = await photoAccess(me, params.id).catch(() => null);

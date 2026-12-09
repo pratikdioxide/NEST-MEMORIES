@@ -24,11 +24,13 @@ import '../styles/25-people-circles.css';
 import '../styles/26-confirm-dialog.css';
 import '../styles/27-recently-deleted.css';
 import '../styles/28-image-editor.css';
+import '../styles/29-settings-hub.css';
 import '../components/skeletons/skeleton.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';
-import { COOKIE, readSession } from '../core/auth';
+import { COOKIE } from '../core/auth';
 import { THEME_COOKIE, cleanTheme } from '../core/themeCookie';
+import { verifyServerSession } from '../server/sessions';
 
 export const metadata = {
   title: { default: 'Nest', template: '%s · Nest' },
@@ -38,11 +40,16 @@ export const metadata = {
 export const viewport = { themeColor: '#F6F6F6', width: 'device-width', initialScale: 1 };
 
 export default async function RootLayout({ children }) {
-  const userId = await readSession(cookies().get(COOKIE)?.value);
+  const rawCookie = cookies().get(COOKIE)?.value;
+  const auth = await verifyServerSession(rawCookie);
   const theme = cleanTheme(cookies().get(THEME_COOKIE)?.value);
   return (
     <html lang="en" data-theme={theme} suppressHydrationWarning>
-      <body><Shell userId={userId}>{children}</Shell></body>
+      <body>
+        <Shell userId={auth?.userId || null} initialSession={auth?.session || null} hadCookie={Boolean(rawCookie)}>
+          {children}
+        </Shell>
+      </body>
     </html>
   );
 }

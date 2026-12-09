@@ -1,15 +1,15 @@
 import { NextResponse } from 'next/server';
-import { COOKIE, readSession } from '../../../core/auth';
 import { USERS } from '../../../core/users';
 import { dbConfigured } from '../../../server/db';
 import { loadProfiles, saveProfile } from '../../../server/library';
+import { requireApiUser, unauthorizedResponse } from '../../../server/sessions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req) {
-  const me = await readSession(req.cookies.get(COOKIE)?.value);
-  if (!me) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
+  const me = await requireApiUser(req);
+  if (!me) return unauthorizedResponse(req);
   if (!dbConfigured()) return NextResponse.json({});
   try { return NextResponse.json(await loadProfiles(), { headers: { 'Cache-Control': 'no-store' } }); }
   catch (e) { return NextResponse.json({}); }
@@ -17,8 +17,8 @@ export async function GET(req) {
 
 /* Body: { userId, name, email, image }. Everyone edits their own; the admin can edit both. */
 export async function PUT(req) {
-  const me = await readSession(req.cookies.get(COOKIE)?.value);
-  if (!me) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
+  const me = await requireApiUser(req);
+  if (!me) return unauthorizedResponse(req);
   let body;
   try { body = await req.json(); } catch (e) { return NextResponse.json({ error: 'Bad request.' }, { status: 400 }); }
   const target = body?.userId || me;

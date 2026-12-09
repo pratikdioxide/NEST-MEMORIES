@@ -47,6 +47,12 @@ const P = {
   info: (<><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5" /><circle cx="12" cy="7.8" r="0.6" fill="currentColor" /></>),
   circles: (<><circle cx="9" cy="8.5" r="3.3" /><path d="M3 19.5a6 6 0 0 1 12 0" /><circle cx="17.2" cy="9.2" r="2.5" /><path d="M16.6 14a4.6 4.6 0 0 1 4.9 4.4" /></>),
   logout: <path d="M10 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5M16 16.5l4.5-4.5L16 7.5M20.5 12H9" />,
+  shield: (<><path d="M12 3.5 5 6.5v5.3c0 4.5 3 8.1 7 9.2 4-1.1 7-4.7 7-9.2V6.5z" /><path d="m9.2 12.2 2 2 3.8-4" /></>),
+  phone: (<><rect x="7" y="3" width="10" height="18" rx="2.5" /><path d="M11 17.5h2" /></>),
+  tablet: (<><rect x="4.5" y="3" width="15" height="18" rx="2.5" /><path d="M11 17.5h2" /></>),
+  laptop: (<><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M2.5 19h19" /></>),
+  clock: (<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 1.8" /></>),
+  infinity: <path d="M18.1 8.5a3.5 3.5 0 0 1 0 7c-2.6 0-4.4-2.5-6.1-3.5-1.7-1-3.5-3.5-6.1-3.5a3.5 3.5 0 0 0 0 7c2.6 0 4.4-2.5 6.1-3.5 1.7-1 3.5-3.5 6.1-3.5z" />,
 };
 
 export default function Icon({ name, size = 22, className = '', strokeWidth = 2 }) {

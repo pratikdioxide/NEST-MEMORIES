@@ -1,10 +1,10 @@
 'use client';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { ThemeProvider } from '../core/theme';
 import { StoreProvider } from '../core/store';
 import { FacesProvider } from '../core/faces';
-import { SessionProvider } from '../core/session';
+import { SessionProvider, signOut } from '../core/session';
 import { ProfilesProvider, useProfiles } from '../core/profiles';
 import { UIProvider, useUI } from '../core/ui';
 import { USERS } from '../core/users';
@@ -16,10 +16,62 @@ import ToastHost from './ToastHost';
 import ConfirmHost from './ConfirmHost';
 import ThumbBackfill from './ThumbBackfill';
 
+/* Keeps the current device session synced with the server and automatically logs out right at the 1-hour mark unless set to permanent by an admin. */
+function SessionGuard({ session, setSession }) {
+  const loggingOut = useRef(false);
+  const check = useCallback(async () => {
+    if (loggingOut.current) return;
+    try {
+      const r = await fetch('/api/sessions?status=1', { cache: 'no-store' });
+      if (r.status === 401) {
+        loggingOut.current = true;
+        try { sessionStorage.removeItem('nest-bird'); } catch (e) {}
+        signOut(true);
+        return;
+      }
+      if (r.ok) {
+        const d = await r.json().catch(() => null);
+        if (d && 'session' in d) setSession(d.session);
+      }
+    } catch (e) {
+      // Transient offline state: retry on next tick or focus.
+    }
+  }, [setSession]);
+
+  useEffect(() => {
+    const onFocus = () => { if (document.visibilityState === 'visible') check(); };
+    const interval = setInterval(() => { if (document.visibilityState === 'visible') check(); }, 30000);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [check]);
+
+  // Exact timer for the 1-hour expiry boundary (re-checks server in case admin promoted the device to permanent).
+  useEffect(() => {
+    if (!session || session.isPermanent || !session.expiresAt) return undefined;
+    const ms = new Date(session.expiresAt).getTime() - Date.now();
+    const delay = Math.max(500, Math.min(ms + 500, 2147483000));
+    const t = setTimeout(check, delay);
+    return () => clearTimeout(t);
+  }, [session?.isPermanent, session?.expiresAt, check]);
+
+  return null;
+}
+
 /* The signed-in user, with any name / email / icon they have changed. */
-function LiveSession({ userId, children }) {
+function LiveSession({ userId, initialSession, children }) {
   const { get } = useProfiles();
-  return <SessionProvider user={get(userId)}>{children}</SessionProvider>;
+  const [session, setSession] = useState(initialSession);
+  return (
+    <SessionProvider user={get(userId)} session={session} setSession={setSession}>
+      <SessionGuard session={session} setSession={setSession} />
+      {children}
+    </SessionProvider>
+  );
 }
 
 /* No browser right-click menu anywhere on the site (typing fields keep theirs so paste still works). */
@@ -47,13 +99,19 @@ function Overlays() {
   );
 }
 
-export default function Shell({ userId, children }) {
+export default function Shell({ userId, initialSession = null, hadCookie = false, children }) {
   const path = usePathname();
   const user = USERS[userId] || null;
   const onLogin = path === '/login';
 
-  // Safety net: the middleware already redirects, this only covers a cookie that expires mid-session.
-  useEffect(() => { if (!user && !onLogin) window.location.replace('/login'); }, [user, onLogin]);
+  // Safety net: clears any expired/revoked cookie and redirects straight to /login.
+  useEffect(() => {
+    if (!user && !onLogin) {
+      fetch('/api/logout', { method: 'POST' })
+        .catch(() => {})
+        .finally(() => { window.location.replace(hadCookie ? '/login?expired=1' : '/login'); });
+    }
+  }, [user, onLogin, hadCookie]);
 
   if (!user || onLogin) {
     return (
@@ -67,7 +125,7 @@ export default function Shell({ userId, children }) {
   return (
     <ThemeProvider>
       <ProfilesProvider>
-        <LiveSession userId={userId}>
+        <LiveSession userId={userId} initialSession={initialSession}>
           <StoreProvider>
             <FacesProvider>
               <UIProvider>

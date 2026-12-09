@@ -1,8 +1,8 @@
-import { COOKIE, readSession } from '../../../core/auth';
 import { dbConfigured } from '../../../server/db';
 import { photosForZip } from '../../../server/library';
 import { getDocInfo, streamRange } from '../../../server/telegram';
 import { cleanName, zipStream } from '../../../server/zip';
+import { requireApiUser, unauthorizedResponse } from '../../../server/sessions';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,8 +13,8 @@ const json = (body, status) => new Response(JSON.stringify(body), { status, head
 /* Streams a whole event, circle or selection as one zip. The browser posts a small form (a hidden one, so the download starts natively and
    nothing is held in memory): { name, items: [{ id, folder }] }. Only photos the signed-in person may see are included. */
 export async function POST(req) {
-  const me = await readSession(req.cookies.get(COOKIE)?.value);
-  if (!me) return json({ error: 'Not signed in.' }, 401);
+  const me = await requireApiUser(req);
+  if (!me) return unauthorizedResponse(req);
   if (!dbConfigured()) return json({ error: 'The database is not set up yet.' }, 503);
 
   let payload;

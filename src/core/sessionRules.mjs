@@ -1,0 +1,91 @@
+/* Pure session lifecycle rules: 1-hour automatic logout, admin permanent override, and max-10 DB retention. */
+
+export const SESSION_TTL_MS = 60 * 60 * 1000; // 1 hour
+export const MAX_LOGIN_RECORDS = 10;          // never keep more than 10 login records in the database
+export const COOKIE_MAX_AGE = 60 * 60 * 24 * 365; // 1 year transport cookie; DB enforces 1h vs permanent
+
+export function computeExpiresAt(loggedInAtMs, isPermanent = false) {
+  if (isPermanent) return null;
+  const base = Number(loggedInAtMs);
+  return Number.isFinite(base) ? base + SESSION_TTL_MS : Date.now() + SESSION_TTL_MS;
+}
+
+const toMs = (v) => {
+  if (v == null) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const t = new Date(v).getTime();
+  return Number.isFinite(t) ? t : null;
+};
+
+/* Determines whether a login session record is currently active, permanent, expired (after 1h), or logged out. */
+export function evaluateSession(record, nowMs = Date.now()) {
+  if (!record) return { active: false, status: 'missing', reason: 'missing', remainingMs: 0 };
+  const loggedOutMs = toMs(record.loggedOutAt ?? record.logged_out_at);
+  if (loggedOutMs != null) {
+    const reason = record.logoutReason || record.logout_reason || 'user';
+    return {
+      active: false,
+      status: reason === 'expired' ? 'expired' : 'logged_out',
+      reason,
+      remainingMs: 0,
+    };
+  }
+  const permanent = Boolean(record.isPermanent ?? record.is_permanent);
+  if (permanent) {
+    return { active: true, status: 'permanent', reason: '', remainingMs: Infinity };
+  }
+  const loggedInMs = toMs(record.loggedInAt ?? record.logged_in_at) ?? nowMs;
+  const expiresMs = toMs(record.expiresAt ?? record.expires_at) ?? (loggedInMs + SESSION_TTL_MS);
+  if (nowMs >= expiresMs) {
+    return { active: false, status: 'expired', reason: 'expired', remainingMs: 0 };
+  }
+  return {
+    active: true,
+    status: 'active',
+    reason: '',
+    remainingMs: Math.max(0, expiresMs - nowMs),
+  };
+}
+
+/* Chooses which record IDs to prune so the DB NEVER stores more than `limit` (10) rows.
+   Evicts oldest non-permanent / logged-out records first so permanent active sessions stay protected. */
+export function selectIdsToPrune(records, limit = MAX_LOGIN_RECORDS) {
+  const list = Array.isArray(records) ? records : [];
+  if (list.length <= limit) return [];
+  const excess = list.length - limit;
+  const ranked = [...list].sort((a, b) => {
+    const aPermActive = Boolean((a.isPermanent ?? a.is_permanent) && !(a.loggedOutAt ?? a.logged_out_at));
+    const bPermActive = Boolean((b.isPermanent ?? b.is_permanent) && !(b.loggedOutAt ?? b.logged_out_at));
+    if (aPermActive !== bPermActive) return aPermActive ? 1 : -1; // evict non-permanent / logged-out first
+    const aTime = toMs(a.loggedInAt ?? a.logged_in_at) ?? 0;
+    const bTime = toMs(b.loggedInAt ?? b.logged_in_at) ?? 0;
+    if (aTime !== bTime) return aTime - bTime; // oldest first
+    return String(a.id).localeCompare(String(b.id));
+  });
+  return ranked.slice(0, excess).map((r) => r.id);
+}
+
+/* Formats remaining auto-logout time cleanly (e.g. "58m 12s", "4m 05s", "32s"). */
+export function formatRemaining(ms) {
+  if (!Number.isFinite(ms)) return 'Permanent';
+  if (ms <= 0) return 'Expired';
+  const totalSec = Math.ceil(ms / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  if (mins >= 60) {
+    const hrs = Math.floor(mins / 60);
+    const remM = mins % 60;
+    return remM > 0 ? `${hrs}h ${remM}m` : `${hrs}h`;
+  }
+  if (mins > 0) return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  return `${secs}s`;
+}
+
+/* Formats an ISO timestamp into readable local date + time strings. */
+export function formatLoginDateTime(iso, locale = undefined) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { date: '', time: '', full: '' };
+  const date = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric' }).format(d);
+  const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(d);
+  return { date, time, full: `${date} · ${time}` };
+}

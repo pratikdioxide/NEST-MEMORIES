@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
-import { COOKIE } from '../../../core/auth';
+import { COOKIE, sessionCookieOptions } from '../../../core/auth';
+import { logoutTokenSession } from '../../../server/sessions';
 
+export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST() {
+export async function POST(req) {
+  await logoutTokenSession(req.cookies.get(COOKIE)?.value);
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(COOKIE, '', { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 0 });
+  res.cookies.set(COOKIE, '', sessionCookieOptions(req, 0));
   return res;
 }

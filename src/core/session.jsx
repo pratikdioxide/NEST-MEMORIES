@@ -2,12 +2,20 @@
 import { createContext, useContext } from 'react';
 
 const Ctx = createContext(null);
+const MetaCtx = createContext({ session: null, setSession() {} });
+
 /* The signed-in user ({ id, name, initial, role }) or null. */
 export const useSession = () => useContext(Ctx);
-export const SessionProvider = ({ user, children }) => <Ctx.Provider value={user}>{children}</Ctx.Provider>;
+export const useSessionMeta = () => useContext(MetaCtx);
 
-/* Clears the cookie, then does a full page load so nothing from the last user stays in memory. */
-export async function signOut() {
+export const SessionProvider = ({ user, session = null, setSession = () => {}, children }) => (
+  <Ctx.Provider value={user}>
+    <MetaCtx.Provider value={{ session, setSession }}>{children}</MetaCtx.Provider>
+  </Ctx.Provider>
+);
+
+/* Clears the cookie and marks the current device session logged out in DB, then reloads /login. */
+export async function signOut(expired = false) {
   try { await fetch('/api/logout', { method: 'POST' }); } catch (e) {}
-  window.location.assign('/login');
+  window.location.assign(expired ? '/login?expired=1' : '/login');
 }
