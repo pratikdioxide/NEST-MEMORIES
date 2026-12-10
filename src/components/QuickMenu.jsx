@@ -8,6 +8,7 @@ import { confirmDeletePhotos } from '../core/confirm';
 import { useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { ownerOf } from '../core/users';
+import { moveIdsToVault } from '../core/vaultClient';
 
 const HOLD_MS = 380; // how long a finger must stay down
 const SLOP = 10; // moving further than this (px) is a scroll, not a hold
@@ -92,7 +93,7 @@ const EDGE = 2; // minimum space between a button and the photo
 const PHOTO_MAX = 130; // the lifted photo is shown at most this big (px), so the ring always has room
 
 export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, removeAction }) {
-  const { favPhotoIds, actions } = useLibrary();
+  const { favPhotoIds, actions, refresh } = useLibrary();
   const me = useSession();
   const ref = useRef(null);
   const [spots, setSpots] = useState(null);
@@ -106,6 +107,7 @@ export function QuickMenu({ menu, onClose, onSelect, onEdit, onMove, canEdit, re
     onSelect && mine && { key: 'select', label: 'Select', icon: 'check', run: () => onSelect(p) },
     onEdit && mine && { key: 'edit', label: 'Date / circles', icon: 'calendar', run: () => onEdit(p) },
     onMove && mine && { key: 'move', label: 'Move', icon: 'folder', run: () => onMove(p) },
+    mine && { key: 'vault', label: 'Private Vault', icon: 'lock', run: () => moveIdsToVault([p.id], { refresh }) },
     removeAction && removeAction.can(p) && { key: 'rm', label: removeAction.label, icon: 'close', run: () => removeAction.run(p) },
     { key: 'dl', label: 'Download', icon: 'download', run: () => downloadPhotos([p]) },
     mine && { key: 'del', label: 'Delete', icon: 'trash', cls: 'qm-danger', run: async () => { if (await confirmDeletePhotos(1)) actions.deletePhotos([p.id]); } },

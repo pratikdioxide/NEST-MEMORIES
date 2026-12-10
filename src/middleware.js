@@ -39,4 +39,8 @@ export async function middleware(req) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ['/((?!_next/|favicon.svg|nest-icon.svg|bg-pattern.svg|fonts/|api/media/upload).*)'] };
+export const config = {
+  matcher: [
+    '/((?!_next/|favicon.svg|nest-icon.svg|bg-pattern.svg|fonts/|manifest\\.webmanifest|sw\\.js|pwa-192x192\\.png|pwa-512x512\\.png|pwa-maskable-512x512\\.png|apple-touch-icon\\.png|api/media/upload).*)',
+  ],
+};

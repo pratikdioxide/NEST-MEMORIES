@@ -12,7 +12,7 @@ import PersonSkeleton from './skeletons/PersonSkeleton';
 import SelBar from './SelBar';
 import PhotoEditDialog from './PhotoEditDialog';
 import MoveDialog from './MoveDialog';
-import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from './PhotoActions';
+import { CopyButton, DownloadButton, FavSelButton, ShareButtons, VaultSelButton, ZipButton } from './PhotoActions';
 import { NestIllustration } from './Illustrations';
 import { FaceCrop, PersonAvatar } from './FaceCrop';
 import { useLibrary } from '../core/store';
@@ -268,6 +268,7 @@ export default function PersonPage({ pid, circleId }) {
             <FavSelButton photos={chosen} />
           </>}
           more={<>
+            <VaultSelButton photos={chosenMine} onDone={stop} />
             <DownloadButton photos={chosen} />
             <ShareButtons photos={chosen} onDone={stop} />
             <ZipButton photos={chosen} name={named ? circle.name : 'Nest memories'} />

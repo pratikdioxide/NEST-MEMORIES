@@ -53,6 +53,11 @@ const P = {
   laptop: (<><rect x="4" y="5" width="16" height="11" rx="2" /><path d="M2.5 19h19" /></>),
   clock: (<><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 1.8" /></>),
   infinity: <path d="M18.1 8.5a3.5 3.5 0 0 1 0 7c-2.6 0-4.4-2.5-6.1-3.5-1.7-1-3.5-3.5-6.1-3.5a3.5 3.5 0 0 0 0 7c2.6 0 4.4-2.5 6.1-3.5 1.7-1 3.5-3.5 6.1-3.5z" />,
+  unlock: (<><rect x="5" y="10.5" width="14" height="9.5" rx="3" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 6.7-1.4" /></>),
+  wifiOff: (<><path d="M3 3l18 18" /><path d="M8.5 16.5a5 5 0 0 1 7 0" /><path d="M5 13a10 10 0 0 1 5.2-2.6M14.3 10.6A10 10 0 0 1 19 13" /><circle cx="12" cy="19.5" r="0.9" fill="currentColor" /></>),
+  install: (<><rect x="5.5" y="3" width="13" height="18" rx="2.5" /><path d="M12 8v6.5M9.2 12l2.8 2.8 2.8-2.8" /><path d="M10 18h4" /></>),
+  key: (<><circle cx="8.5" cy="12" r="3.5" /><path d="M12 12h8.5M17.5 12v3M20 12v2.2" /></>),
+  alert: (<><path d="M12 3.8 20.4 18.5a1.5 1.5 0 0 1-1.3 2.2H4.9a1.5 1.5 0 0 1-1.3-2.2z" /><path d="M12 9.5v4.5" /><circle cx="12" cy="17" r="0.7" fill="currentColor" /></>),
 };
 
 export default function Icon({ name, size = 22, className = '', strokeWidth = 2 }) {

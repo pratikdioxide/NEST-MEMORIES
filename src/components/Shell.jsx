@@ -15,9 +15,12 @@ import GlobalDrop from './GlobalDrop';
 import ToastHost from './ToastHost';
 import ConfirmHost from './ConfirmHost';
 import ThumbBackfill from './ThumbBackfill';
+import NewDeviceBanner from './NewDeviceBanner';
+import OfflineIndicator from './OfflineIndicator';
+import { useServiceWorker } from '../core/usePWA';
 
-/* Keeps the current device session synced with the server and automatically logs out right at the 1-hour mark unless set to permanent by an admin. */
-function SessionGuard({ session, setSession }) {
+/* Keeps the current device session + new-device alerts synced with the server and automatically logs out right at the 1-hour mark unless set to permanent. */
+function SessionGuard({ session, setSession, setDeviceAlerts }) {
   const loggingOut = useRef(false);
   const check = useCallback(async () => {
     if (loggingOut.current) return;
@@ -32,11 +35,12 @@ function SessionGuard({ session, setSession }) {
       if (r.ok) {
         const d = await r.json().catch(() => null);
         if (d && 'session' in d) setSession(d.session);
+        if (d && Array.isArray(d.alerts)) setDeviceAlerts(d.alerts);
       }
     } catch (e) {
       // Transient offline state: retry on next tick or focus.
     }
-  }, [setSession]);
+  }, [setSession, setDeviceAlerts]);
 
   useEffect(() => {
     check();
@@ -51,7 +55,7 @@ function SessionGuard({ session, setSession }) {
     };
   }, [check]);
 
-  // Exact timer for the 1-hour expiry boundary (re-checks server in case admin promoted the device to permanent).
+  // Exact timer for the 1-hour expiry boundary (re-checks server in case the device was promoted to permanent).
   useEffect(() => {
     if (!session || session.isPermanent || !session.expiresAt) return undefined;
     const ms = new Date(session.expiresAt).getTime() - Date.now();
@@ -67,9 +71,10 @@ function SessionGuard({ session, setSession }) {
 function LiveSession({ userId, initialSession, children }) {
   const { get } = useProfiles();
   const [session, setSession] = useState(initialSession);
+  const [deviceAlerts, setDeviceAlerts] = useState([]);
   return (
-    <SessionProvider user={get(userId)} session={session} setSession={setSession}>
-      <SessionGuard session={session} setSession={setSession} />
+    <SessionProvider user={get(userId)} session={session} setSession={setSession} deviceAlerts={deviceAlerts} setDeviceAlerts={setDeviceAlerts}>
+      <SessionGuard session={session} setSession={setSession} setDeviceAlerts={setDeviceAlerts} />
       {children}
     </SessionProvider>
   );
@@ -101,6 +106,7 @@ function Overlays() {
 }
 
 export default function Shell({ userId, initialSession = null, hadCookie = false, children }) {
+  useServiceWorker();
   const path = usePathname();
   const user = USERS[userId] || null;
   const onLogin = path === '/login';
@@ -118,6 +124,7 @@ export default function Shell({ userId, initialSession = null, hadCookie = false
     return (
       <>
         <div className="bg-pattern" aria-hidden="true" />
+        <OfflineIndicator />
         <main className="page page-auth">{onLogin ? children : null}</main>
       </>
     );
@@ -132,7 +139,11 @@ export default function Shell({ userId, initialSession = null, hadCookie = false
               <UIProvider>
                 <div className="bg-pattern" aria-hidden="true" />
                 <Nav />
-                <main className="page">{children}</main>
+                <main className="page">
+                  <OfflineIndicator />
+                  <NewDeviceBanner />
+                  {children}
+                </main>
                 <Overlays />
               </UIProvider>
             </FacesProvider>

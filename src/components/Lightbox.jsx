@@ -19,10 +19,11 @@ import { fmtDate } from '../core/utils';
 import { confirmDeletePhotos } from '../core/confirm';
 import { uploadMedia } from '../core/media';
 import { notify } from '../core/toast';
+import { moveIdsToVault } from '../core/vaultClient';
 
 export default function Lightbox() {
   const { viewer, closeViewer, setViewerIndex } = useUI();
-  const { photoMap, albumMap, commentCount, photoCircles, circles, favPhotoIds, actions } = useLibrary();
+  const { photoMap, albumMap, commentCount, photoCircles, circles, favPhotoIds, actions, refresh } = useLibrary();
   const me = useSession();
   const [tab, setTab] = useState('photo');
   const [closing, setClosing] = useState(false);
@@ -155,6 +156,7 @@ export default function Lightbox() {
                 {canEdit && photo.kind === 'image' && <button type="button" className="lb-act" disabled={photo.pending} onClick={() => setImgEdit({ id: photo.id, src: photo.src, name: photo.name })}><Icon name="crop" size={19} /><span>Edit</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)}><Icon name="calendar" size={19} /><span>Date</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setMoving(true)}><Icon name="folder" size={19} /><span>Move</span></button>}
+                {canEdit && <button type="button" className="lb-act" onClick={() => moveIdsToVault([photo.id], { refresh })} title="Hide in Private Vault"><Icon name="lock" size={19} /><span>Vault</span></button>}
                 {canEdit && <button type="button" className="lb-act danger" onClick={async () => { if (await confirmDeletePhotos(1)) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={19} /><span>Delete</span></button>}
               </div>
               <div className="lb-comments">

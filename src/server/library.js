@@ -31,13 +31,13 @@ export async function loadLibrary(me) {
   const [a, p, c, ci, fv, ac] = await Promise.all([
     admin ? query('select * from albums where deleted_at is null') : query('select * from albums where owner = $1 and deleted_at is null', [me]),
     admin
-      ? query('select * from photos where deleted_at is null')
-      : query('select * from photos where deleted_at is null and (owner = $1 or album_id in (select id from albums where owner = $1 and deleted_at is null) or shared_with @> jsonb_build_array($1::text))', [me]),
+      ? query('select * from photos where deleted_at is null and vault_owner is null')
+      : query('select * from photos where deleted_at is null and vault_owner is null and (owner = $1 or album_id in (select id from albums where owner = $1 and deleted_at is null) or shared_with @> jsonb_build_array($1::text))', [me]),
     admin
       ? query('select * from comments')
       : query(`select * from comments where
           (target_type = 'album' and target_id in (select id from albums where owner = $1 and deleted_at is null)) or
-          (target_type = 'photo' and target_id in (select id from photos where deleted_at is null and (owner = $1 or album_id in (select id from albums where owner = $1 and deleted_at is null) or shared_with @> jsonb_build_array($1::text))))`, [me]),
+          (target_type = 'photo' and target_id in (select id from photos where deleted_at is null and vault_owner is null and (owner = $1 or album_id in (select id from albums where owner = $1 and deleted_at is null) or shared_with @> jsonb_build_array($1::text))))`, [me]),
     query('select * from circles where owner = $1 and deleted_at is null', [me]),
     query('select kind, target_id from favourites where owner = $1', [me]), // hearts and stars are personal: each person has their own
     /* the admin can also look at the other person's own circles (read-only: edits still only touch the signed-in user's rows) */
@@ -56,38 +56,53 @@ export async function bumpVersion() {
   await query("insert into tg_sync (key, value) values ('libver', '1') on conflict (key) do update set value = ((tg_sync.value)::bigint + 1)::text");
 }
 
-/* Can this user see the photo? (used by the media route). Answers are remembered for a few minutes, and forgotten on any change. */
+/* Can this user see the photo? (used by the media route). Answers are remembered for a few minutes, and forgotten on any change.
+   Vaulted photos NEVER use the shared positive cache and strictly require viewer === vault_owner AND vaultUnlocked === true. */
 const ACCESS = (g.__nestAccess = g.__nestAccess || new Map());
 const ACCESS_TTL = 5 * 60 * 1000;
-export async function photoAccess(me, id) {
+export function clearAccessCache() {
+  ACCESS.clear();
+}
+export async function photoAccess(me, id, opts = {}) {
+  const vaultUnlocked = Boolean(opts?.vaultUnlocked);
   const key = `${me}:${id}`;
   const hit = ACCESS.get(key);
   if (hit && Date.now() - hit.t < ACCESS_TTL) return hit.v;
-  const out = await photoAccessUncached(me, id);
-  if (out) {
+  const res = await photoAccessUncached(me, id, vaultUnlocked);
+  if (res.cacheable && res.value) {
     if (ACCESS.size >= 20000) ACCESS.delete(ACCESS.keys().next().value);
-    ACCESS.set(key, { v: out, t: Date.now() });
+    ACCESS.set(key, { v: res.value, t: Date.now() });
   }
-  return out;
+  return res.value;
 }
-async function photoAccessUncached(me, id) {
+async function photoAccessUncached(me, id, vaultUnlocked = false) {
   const { rows } = await query('select p.*, a.owner as album_owner from photos p left join albums a on a.id = p.album_id where p.id = $1', [id]);
   const r = rows[0];
-  if (!r) return null;
+  if (!r) return { value: null, cacheable: false };
+  // Strict Private Vault isolation: never cache vaulted access (lock/unlock must apply immediately).
+  if (r.vault_owner) {
+    if (r.vault_owner !== me || !vaultUnlocked) return { value: 'denied', cacheable: false };
+    return { value: r, cacheable: false };
+  }
   const admin = USERS[me]?.role === 'admin';
   const shared = Array.isArray(r.shared_with) && r.shared_with.includes(me); // the admin shared this one with me
-  if (!admin && r.owner !== me && r.album_owner !== me && !shared) return 'denied';
-  return r;
+  if (!admin && r.owner !== me && r.album_owner !== me && !shared) return { value: 'denied', cacheable: true };
+  return { value: r, cacheable: true };
 }
 
 /* The photos of a zip download that this user may see, keyed by id (one query for the whole batch). */
-export async function photosForZip(me, ids) {
+export async function photosForZip(me, ids, opts = {}) {
   const list = [...new Set((ids || []).map((x) => str(x, 80)))].slice(0, 5000);
   if (!list.length) return new Map();
   const admin = USERS[me]?.role === 'admin';
+  const vaultUnlocked = Boolean(opts?.vaultUnlocked);
   const { rows } = await query('select p.*, a.owner as album_owner from photos p left join albums a on a.id = p.album_id where p.id = any($1)', [list]);
   const out = new Map();
   for (const r of rows) {
+    if (r.vault_owner) {
+      if (r.vault_owner === me && vaultUnlocked) out.set(r.id, r);
+      continue;
+    }
     const shared = Array.isArray(r.shared_with) && r.shared_with.includes(me);
     if (admin || r.owner === me || r.album_owner === me || shared) out.set(r.id, r);
   }
@@ -175,9 +190,9 @@ async function apply(c, me, admin, op) {
       }
       if (op.keepPhotos) { // the album goes to the bin; its photos stay in the library (lobby). Their ids are remembered so a restore puts them back.
         await c.query('update albums set deleted_at = now(), deleted_keep = $2::jsonb where id = $1', [id, JSON.stringify(live.rows.map((r) => r.id))]);
-        await c.query('update photos set album_id = null where album_id = $1 and deleted_at is null', [id]);
-      } else { // the album and every photo in it go to the bin together (deleted_via ties them to the album)
-        await c.query(`update photos set deleted_at = now(), deleted_via = $1, deleted_by = '${me}' where album_id = $1 and deleted_at is null`, [id]);
+        await c.query('update photos set album_id = null where album_id = $1 and deleted_at is null and vault_owner is null', [id]);
+      } else { // the album and every non-vaulted photo in it go to the bin together (deleted_via ties them to the album)
+        await c.query(`update photos set deleted_at = now(), deleted_via = $1, deleted_by = '${me}' where album_id = $1 and deleted_at is null and vault_owner is null`, [id]);
         await c.query(`update albums set deleted_at = now(), deleted_keep = '[]'::jsonb where id = $1`, [id]);
       }
       break;
@@ -204,7 +219,7 @@ async function apply(c, me, admin, op) {
     case 'setPhotosDate': { // one day for a whole group; every photo keeps its own time of day so the order inside the day stays
       const ids = (op.ids || []).map((x) => str(x, 80)).slice(0, 500);
       if (!ids.length || !isDate(op.date)) break;
-      await c.query(`update photos set taken_at = $2::text || substr(taken_at, 11) where id = any($1) and ${mine()}`, [ids, str(op.date, 10)]);
+      await c.query(`update photos set taken_at = $2::text || substr(taken_at, 11) where id = any($1) and vault_owner is null and ${mine()}`, [ids, str(op.date, 10)]);
       break;
     }
     case 'circlePhotos': { // add / remove circles on a group of photos; circles of the other person on the same photo are left alone
@@ -212,7 +227,7 @@ async function apply(c, me, admin, op) {
       const add = (op.add || []).map((x) => str(x, 80)).slice(0, 200);
       const remove = new Set((op.remove || []).map((x) => str(x, 80)).slice(0, 200));
       if (!ids.length || (!add.length && !remove.size)) break;
-      const { rows } = await c.query(`select id, circle_ids from photos where id = any($1) and ${mine()}`, [ids]);
+      const { rows } = await c.query(`select id, circle_ids from photos where id = any($1) and vault_owner is null and ${mine()}`, [ids]);
       for (const r of rows) {
         const cur = Array.isArray(r.circle_ids) ? r.circle_ids : [];
         const next = [...new Set([...cur.filter((x) => !remove.has(x)), ...add])].slice(0, 200);
@@ -224,8 +239,8 @@ async function apply(c, me, admin, op) {
       const ids = (op.ids || []).map((x) => str(x, 80)).slice(0, 500);
       const target = op.albumId ? str(op.albumId, 80) : null;
       if (!ids.length || !(await canFile(c, me, admin, target))) break;
-      const from = await c.query(`select distinct album_id from photos where id = any($1) and album_id is not null and ${mine()}`, [ids]);
-      await c.query(`update photos set album_id = $2 where id = any($1) and ${mine()}`, [ids, target]);
+      const from = await c.query(`select distinct album_id from photos where id = any($1) and album_id is not null and vault_owner is null and ${mine()}`, [ids]);
+      await c.query(`update photos set album_id = $2 where id = any($1) and vault_owner is null and ${mine()}`, [ids, target]);
       await repairCovers(c, [...from.rows.map((r) => r.album_id), target]); // the event they left picks a new cover if it lost its own; the one they joined gets one if it had none
       if (admin) await handOverIfTheirs(c, target);
       break;
@@ -233,7 +248,7 @@ async function apply(c, me, admin, op) {
     case 'deletePhotos': { // to the bin (comments, hearts and circles stay, so a restore brings the photo back exactly as it was)
       const ids = (op.ids || []).map((x) => str(x, 80)).slice(0, 500);
       if (!ids.length) break;
-      const del = await c.query(`update photos set deleted_at = now(), deleted_by = '${me}', deleted_via = null where id = any($1) and deleted_at is null and ${mine()} returning album_id`, [ids]);
+      const del = await c.query(`update photos set deleted_at = now(), deleted_by = '${me}', deleted_via = null where id = any($1) and deleted_at is null and vault_owner is null and ${mine()} returning album_id`, [ids]);
       await repairCovers(c, del.rows.map((r) => r.album_id)); // a deleted cover is replaced by another photo of the event
       break;
     }
@@ -268,11 +283,11 @@ async function apply(c, me, admin, op) {
         await c.query(
           `update photos set owner = shared_from, shared_from = null,
              album_id = case when album_id in (select id from albums where owner = $2) then null else album_id end
-           where id = any($1) and owner = $2 and shared_from is not null`,
+           where id = any($1) and owner = $2 and shared_from is not null and vault_owner is null`,
           [ids, to]
         );
       } else {
-        await c.query(`update photos set shared_from = owner, owner = $2, shared_with = '[]'::jsonb where id = any($1) and owner <> $2`, [ids, to]);
+        await c.query(`update photos set shared_from = owner, owner = $2, shared_with = '[]'::jsonb where id = any($1) and owner <> $2 and vault_owner is null`, [ids, to]);
       }
       break;
     }
@@ -285,14 +300,14 @@ async function apply(c, me, admin, op) {
       if (!rows[0] || rows[0].owner === to) break;
       await c.query('update albums set created_by = coalesce(created_by, owner), owner = $2 where id = $1', [id, to]); // remember who made it
       await c.query(
-        'update photos set shared_from = case when $3::boolean then owner else null end, owner = $2 where album_id = $1 and owner <> $2',
+        'update photos set shared_from = case when $3::boolean then owner else null end, owner = $2 where album_id = $1 and owner <> $2 and vault_owner is null',
         [id, to, USERS[to].role !== 'admin']
       );
       break;
     }
     case 'setThumb': { // a preview image for a video that had none
       const tid = int(op.thumbMsgId);
-      if (tid > 0) await c.query(`update photos set thumb_msg_id = $2 where id = $1 and kind = 'video' and thumb_msg_id is null and ${mine()}`, [str(op.id, 80), tid]);
+      if (tid > 0) await c.query(`update photos set thumb_msg_id = $2 where id = $1 and kind = 'video' and thumb_msg_id is null and vault_owner is null and ${mine()}`, [str(op.id, 80), tid]);
       break;
     }
     case 'replaceImage': { // a photo edited in the app (rotate / crop / zoom): the new file (and its preview) replaces the old one
@@ -301,7 +316,7 @@ async function apply(c, me, admin, op) {
       const tid = int(op.thumbMsgId);
       const th = tid > 0 && isOwnRecent(tid) ? tid : null;
       await c.query(
-        `update photos set tg_msg_id = $2, thumb_msg_id = $3, size = $4, w = $5, h = $6, mime = $7, name = $8, edited_v = $9 where id = $1 and kind = 'image' and ${mine()}`,
+        `update photos set tg_msg_id = $2, thumb_msg_id = $3, size = $4, w = $5, h = $6, mime = $7, name = $8, edited_v = $9 where id = $1 and kind = 'image' and vault_owner is null and ${mine()}`,
         [str(op.id, 80), tg, th, int(op.size), Math.max(1, int(op.w, 1)), Math.max(1, int(op.h, 1)), str(op.mime, 100) || 'image/jpeg', str(op.name, 300), int(op.ev) > 0 ? int(op.ev) : Date.now()]
       );
       break;
@@ -313,7 +328,7 @@ async function apply(c, me, admin, op) {
         else if (admin && target) op.after = target;
       }
       const { sets, vals } = setClause(op.patch, PHOTO_COLS, 2);
-      if (sets.length) await c.query(`update photos set ${sets.join(', ')} where id = $1 and ${mine()}`, [str(op.id, 80), ...vals]);
+      if (sets.length) await c.query(`update photos set ${sets.join(', ')} where id = $1 and vault_owner is null and ${mine()}`, [str(op.id, 80), ...vals]);
       if (op.after) await handOverIfTheirs(c, op.after);
       break;
     }

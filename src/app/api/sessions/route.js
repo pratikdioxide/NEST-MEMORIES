@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { COOKIE, isSameOrigin, sessionCookieOptions } from '../../../core/auth';
 import {
+  dismissDeviceAlert,
+  listNewDeviceAlerts,
   listSessions,
   revokeOtherSessions,
   revokeSession,
@@ -12,22 +14,26 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/* GET /api/sessions -> returns active & historical login sessions (latest 10 in DB) + current session expiry info. */
+/* GET /api/sessions -> returns active & historical login sessions (latest 10 in DB) + current session expiry info + new-device alerts. */
 export async function GET(req) {
   const auth = await verifyServerSession(req.cookies.get(COOKIE)?.value);
   if (!auth) return unauthorizedResponse(req, 'Your session has ended. Please sign in again.');
 
   const statusOnly = req.nextUrl.searchParams.get('status') === '1';
   if (statusOnly) {
+    const alerts = await listNewDeviceAlerts(auth.userId, auth.sid);
     return NextResponse.json(
-      { ok: true, userId: auth.userId, sid: auth.sid, session: auth.session, serverNow: Date.now() },
+      { ok: true, userId: auth.userId, sid: auth.sid, session: auth.session, alerts, serverNow: Date.now() },
       { headers: { 'Cache-Control': 'no-store' } },
     );
   }
 
   try {
-    const data = await listSessions(auth.userId, auth.sid);
-    return NextResponse.json(data, { headers: { 'Cache-Control': 'no-store' } });
+    const [data, alerts] = await Promise.all([
+      listSessions(auth.userId, auth.sid),
+      listNewDeviceAlerts(auth.userId, auth.sid),
+    ]);
+    return NextResponse.json({ ...data, alerts }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {
     console.error('sessions load failed:', e.message);
     return NextResponse.json({ error: 'Could not load login history.' }, { status: 502 });
@@ -56,7 +62,7 @@ export async function PATCH(req) {
   }
 }
 
-/* POST /api/sessions -> { action: 'logout', id } | { action: 'logout-others', targetUser? } */
+/* POST /api/sessions -> { action: 'logout', id } | { action: 'logout-others', targetUser? } | { action: 'dismiss-alert', id } */
 export async function POST(req) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: 'Forbidden.' }, { status: 403 });
   const auth = await verifyServerSession(req.cookies.get(COOKIE)?.value);
@@ -75,6 +81,11 @@ export async function POST(req) {
     }
     if (body?.action === 'logout-others') {
       const out = await revokeOtherSessions(auth.userId, auth.sid, body.targetUser || null);
+      return NextResponse.json(out, { headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (body?.action === 'dismiss-alert') {
+      const out = await dismissDeviceAlert(auth.userId, body.id);
+      if (out.error) return NextResponse.json({ error: out.error }, { status: out.status || 400 });
       return NextResponse.json(out, { headers: { 'Cache-Control': 'no-store' } });
     }
     return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });

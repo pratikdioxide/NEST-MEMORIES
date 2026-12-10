@@ -1,6 +1,7 @@
 'use client';
 import Icon from './Icon';
 import { useTheme } from '../core/theme';
+import PWAInstallButton from './PWAInstallButton';
 
 export default function AppearanceTab() {
   const { theme, setTheme } = useTheme();
@@ -56,6 +57,11 @@ export default function AppearanceTab() {
             <small>Pure black canvas &amp; bright type</small>
           </span>
         </button>
+      </div>
+
+      <div className="pwa-section">
+        <h3 className="pwa-section-title">App installation</h3>
+        <PWAInstallButton variant="card" />
       </div>
     </section>
   );

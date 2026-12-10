@@ -9,6 +9,7 @@ import { useSession, signOut } from '../core/session';
 import { useProfiles } from '../core/profiles';
 import { useTheme } from '../core/theme';
 import { useBinCount, binLabel } from '../core/binCount';
+import PWAInstallButton from './PWAInstallButton';
 
 /* Mobile top-right menu: Lobby, Settings, theme and sign out live here. */
 export default function UserMenu() {
@@ -31,7 +32,7 @@ export default function UserMenu() {
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
   }, [open]);
 
-  const here = path.startsWith('/lobby') || path.startsWith('/settings') || path.startsWith('/favourites');
+  const here = path.startsWith('/lobby') || path.startsWith('/settings') || path.startsWith('/favourites') || path.startsWith('/vault');
 
   return (
     <div className="umenu" ref={ref}>
@@ -52,12 +53,16 @@ export default function UserMenu() {
           <Link href="/favourites" role="menuitem" className={`umenu-item ${path.startsWith('/favourites') ? 'on' : ''}`}>
             <Icon name="heart" size={19} /><span>Favourites</span>
           </Link>
+          <Link href="/vault" role="menuitem" className={`umenu-item ${path.startsWith('/vault') ? 'on' : ''}`}>
+            <Icon name="lock" size={19} /><span>Private Vault</span>
+          </Link>
           <Link href="/settings/deleted" role="menuitem" className={`umenu-item ${path.startsWith('/settings/deleted') ? 'on' : ''}`}>
             <Icon name="trash" size={19} /><span>Recently deleted</span>{binCount > 0 && <b className="umenu-bin" aria-label={`${binCount} in the bin`}>{binLabel(binCount)}</b>}
           </Link>
           <Link href="/settings" role="menuitem" className={`umenu-item ${path.startsWith('/settings') && !path.startsWith('/settings/deleted') ? 'on' : ''}`}>
             <Icon name="settings" size={19} /><span>Settings</span>
           </Link>
+          <PWAInstallButton variant="menu" onDone={() => setOpen(false)} />
           <button type="button" role="menuitem" className="umenu-item" onClick={toggle}>
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19} /><span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
           </button>

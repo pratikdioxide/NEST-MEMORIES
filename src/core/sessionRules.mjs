@@ -108,4 +108,41 @@ export function canManageSession(actorUserId, isAdmin, targetUserId) {
   return Boolean(isAdmin) || actorUserId === targetUserId;
 }
 
+const normFamily = (s) => String(s || '').trim().toLowerCase().replace(/\s+\d[\d._-]*.*$/, '').replace(/\s+/g, ' ');
+
+/* Builds a stable device fingerprint (ignoring minor browser/OS patch version bumps) to detect genuinely new unrecognized devices. */
+export function buildDeviceFingerprint(dev = {}) {
+  const type = String(dev.deviceType || dev.device_type || 'desktop').trim().toLowerCase();
+  const os = normFamily(dev.os || '');
+  const browser = normFamily(dev.browser || '');
+  const model = String(dev.deviceModel || dev.device_model || '').trim().toLowerCase();
+  return [type, os, browser, model].join('|');
+}
+
+/* Returns true only when the user already has prior login history AND this device fingerprint has never been seen for that user. */
+export function isUnrecognizedDevice(fingerprint, priorFingerprints = []) {
+  const fp = String(fingerprint || '').trim();
+  const priors = (Array.isArray(priorFingerprints) ? priorFingerprints : [])
+    .map((p) => String(p || '').trim())
+    .filter(Boolean);
+  if (!fp || priors.length === 0) return false;
+  return !priors.includes(fp);
+}
+
+/* Validates a numeric Vault PIN (4 to 8 digits). */
+export function validateVaultPin(pin) {
+  if (typeof pin !== 'string') return { ok: false, error: 'Enter a 4 to 8 digit PIN.' };
+  const clean = pin.trim();
+  if (!/^\d{4,8}$/.test(clean)) return { ok: false, error: 'PIN must be 4 to 8 digits.' };
+  return { ok: true, pin: clean };
+}
+
+/* Authoritative access rule for vaulted photos: only the vault_owner with an unlocked vault session may view/fetch a vaulted item. */
+export function canAccessVaultPhoto(photo, viewerUserId, vaultUnlocked = false) {
+  if (!photo) return false;
+  const vaultOwner = photo.vault_owner ?? photo.vaultOwner ?? null;
+  if (!vaultOwner) return true; // not vaulted -> normal library access applies
+  return Boolean(viewerUserId && vaultUnlocked && vaultOwner === viewerUserId);
+}
+
 

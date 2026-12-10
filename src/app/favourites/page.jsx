@@ -9,7 +9,7 @@ import Windowed, { chunk } from '../../components/Windowed';
 import { FavHeart } from '../../components/FavButtons';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
 import MoveDialog from '../../components/MoveDialog';
-import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from '../../components/PhotoActions';
+import { CopyButton, DownloadButton, FavSelButton, ShareButtons, VaultSelButton, ZipButton } from '../../components/PhotoActions';
 import SelBar from '../../components/SelBar';
 import { NestIllustration } from '../../components/Illustrations';
 import { OwnerBadge } from '../../components/UserCircle';
@@ -172,6 +172,7 @@ function FavouritesContent() {
             <DownloadButton photos={chosen} />
           </>}
           more={<>
+            <VaultSelButton photos={chosenMine} onDone={stop} />
             <ShareButtons photos={chosen} onDone={stop} />
             <ZipButton photos={chosen} name="Favourites" />
             {chosen.length === 1 && <CopyButton photo={chosen[0]} />}

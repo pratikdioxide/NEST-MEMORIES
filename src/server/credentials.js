@@ -19,7 +19,7 @@ export async function hashPassword(password) {
   return `pbkdf2$${ITER}$${toB64u(salt)}$${toB64u(await derive(password, salt, ITER))}`;
 }
 
-async function verifyHash(stored, attempt) {
+export async function verifyPasswordHash(stored, attempt) {
   try {
     const [kind, iter, salt, hash] = String(stored).split('$');
     if (kind !== 'pbkdf2' || typeof attempt !== 'string') return false;
@@ -28,6 +28,7 @@ async function verifyHash(stored, attempt) {
     return want.length === got.length && timingSafeEqual(Buffer.from(want), Buffer.from(got));
   } catch (e) { return false; }
 }
+const verifyHash = verifyPasswordHash;
 
 export const passwordStoreReady = () => dbConfigured();
 

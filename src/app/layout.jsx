@@ -25,6 +25,7 @@ import '../styles/26-confirm-dialog.css';
 import '../styles/27-recently-deleted.css';
 import '../styles/28-image-editor.css';
 import '../styles/29-settings-hub.css';
+import '../styles/30-pwa-vault-alerts.css';
 import '../components/skeletons/skeleton.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';
@@ -35,9 +36,32 @@ import { verifyServerSession } from '../server/sessions';
 export const metadata = {
   title: { default: 'Nest', template: '%s · Nest' },
   description: 'A private photo nest: events, a timeline, and a lobby for everything in between.',
-  icons: { icon: '/favicon.svg' },
+  manifest: '/manifest.webmanifest',
+  icons: {
+    icon: [
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: [
+      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+    ],
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Nest',
+  },
+  formatDetection: { telephone: false },
 };
-export const viewport = { themeColor: '#F6F6F6', width: 'device-width', initialScale: 1 };
+export const viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#F6F6F6' },
+    { media: '(prefers-color-scheme: dark)', color: '#0A0A0A' },
+  ],
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
 
 export default async function RootLayout({ children }) {
   const rawCookie = cookies().get(COOKIE)?.value;

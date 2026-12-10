@@ -6,7 +6,7 @@ import PhotoImg from '../../components/PhotoImg';
 import MoveDialog from '../../components/MoveDialog';
 import Windowed, { chunk } from '../../components/Windowed';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
-import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from '../../components/PhotoActions';
+import { CopyButton, DownloadButton, FavSelButton, ShareButtons, VaultSelButton, ZipButton } from '../../components/PhotoActions';
 import SelBar from '../../components/SelBar';
 import { FavHeart } from '../../components/FavButtons';
 import { useQuickMenu, QuickMenu } from '../../components/QuickMenu';
@@ -233,6 +233,7 @@ function LobbyContent() {
             <DownloadButton photos={lobby.filter((p) => sel.has(p.id))} />
           </>}
           more={<>
+            <VaultSelButton photos={lobby.filter((p) => sel.has(p.id))} onDone={stop} />
             <ShareButtons photos={lobby.filter((p) => sel.has(p.id))} onDone={stop} />
             <ZipButton photos={lobby.filter((p) => sel.has(p.id))} name="Lobby" />
             {sel.size === 1 && <CopyButton photo={lobby.find((p) => sel.has(p.id))} />}

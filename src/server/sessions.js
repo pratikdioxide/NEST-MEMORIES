@@ -11,7 +11,9 @@ import { detectDevice } from '../core/deviceDetect.mjs';
 import {
   MAX_LOGIN_RECORDS,
   SESSION_TTL_MS,
+  buildDeviceFingerprint,
   evaluateSession,
+  isUnrecognizedDevice,
   selectIdsToPrune,
 } from '../core/sessionRules.mjs';
 import { dbConfigured, query, tx } from './db';
@@ -33,6 +35,9 @@ function formatRow(row, currentSid = null, nowMs = Date.now()) {
     os: row.os || '',
     deviceModel: row.device_model || '',
     ipAddress: row.ip_address || '',
+    deviceFingerprint: row.device_fingerprint || '',
+    isNewDevice: Boolean(row.is_new_device),
+    alertDismissedAt: toIso(row.alert_dismissed_at),
     loggedInAt: toIso(row.logged_in_at),
     lastActiveAt: toIso(row.last_active_at),
     expiresAt: row.is_permanent ? null : toIso(row.expires_at),
@@ -64,18 +69,26 @@ export async function sweepExpiredSessions() {
   }
 }
 
-/* Records a new login session in DB and prunes strictly to at most 10 records total. */
+/* Records a new login session in DB, checks if the device fingerprint is unrecognized for this user, and prunes strictly to at most 10 records total. */
 export async function recordLoginSession({ userId, req, clientHints }) {
   const id = 's-' + randomBytes(12).toString('base64url');
   const dev = detectDevice({ headers: req?.headers, clientHints });
+  const fingerprint = buildDeviceFingerprint(dev);
   const now = new Date();
   const expires = new Date(now.getTime() + SESSION_TTL_MS);
 
   const created = await tx(async (c) => {
+    const prior = await c.query(
+      'select device_fingerprint, device_type, os, browser, device_model from login_sessions where user_id = $1',
+      [userId],
+    );
+    const priorFps = prior.rows.map((r) => r.device_fingerprint || buildDeviceFingerprint(r));
+    const isNew = isUnrecognizedDevice(fingerprint, priorFps);
+
     const ins = await c.query(
       `insert into login_sessions
-        (id, user_id, device_name, device_type, browser, os, device_model, ip_address, user_agent, logged_in_at, last_active_at, expires_at, is_permanent)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11, false)
+        (id, user_id, device_name, device_type, browser, os, device_model, ip_address, user_agent, device_fingerprint, is_new_device, logged_in_at, last_active_at, expires_at, is_permanent)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, false)
        returning *`,
       [
         id,
@@ -87,6 +100,8 @@ export async function recordLoginSession({ userId, req, clientHints }) {
         dev.deviceModel,
         dev.ipAddress,
         dev.userAgent,
+        fingerprint,
+        isNew,
         now.toISOString(),
         expires.toISOString(),
       ],
@@ -279,4 +294,56 @@ export async function logoutTokenSession(token) {
   } catch (e) {
     // Ignore DB errors during logout so cookie clearing always succeeds.
   }
+}
+
+/* Lists undismissed brand-new unrecognized device sign-ins from the last 24 hours.
+   Scoped strictly: admin (Pratik) sees all accounts; member (Ashish) sees only their own account. */
+export async function listNewDeviceAlerts(me, currentSid) {
+  if (!USERS[me]) return [];
+  const admin = USERS[me]?.role === 'admin';
+  try {
+    const res = admin
+      ? await query(
+        `select * from login_sessions
+         where is_new_device = true
+           and alert_dismissed_at is null
+           and logged_in_at >= now() - interval '24 hours'
+         order by logged_in_at desc
+         limit 5`,
+      )
+      : await query(
+        `select * from login_sessions
+         where user_id = $1
+           and is_new_device = true
+           and alert_dismissed_at is null
+           and logged_in_at >= now() - interval '24 hours'
+         order by logged_in_at desc
+         limit 5`,
+        [me],
+      );
+    const now = Date.now();
+    return res.rows.map((r) => formatRow(r, currentSid, now));
+  } catch (e) {
+    return [];
+  }
+}
+
+/* Persists alert dismissal in DB. Strictly enforces admin or ownership scoping. */
+export async function dismissDeviceAlert(me, id) {
+  if (!USERS[me]) return { error: 'Not signed in.', status: 401 };
+  if (typeof id !== 'string' || !id.trim()) return { error: 'Invalid session id.', status: 400 };
+  const admin = USERS[me]?.role === 'admin';
+  const { rows } = admin
+    ? await query(
+      `update login_sessions set alert_dismissed_at = now()
+       where id = $1 and alert_dismissed_at is null returning id`,
+      [id.trim()],
+    )
+    : await query(
+      `update login_sessions set alert_dismissed_at = now()
+       where id = $1 and user_id = $2 and alert_dismissed_at is null returning id`,
+      [id.trim(), me],
+    );
+  if (!rows.length) return { error: 'Alert not found or already dismissed.', status: 404 };
+  return { ok: true, id: rows[0].id };
 }

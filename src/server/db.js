@@ -189,6 +189,18 @@ create table if not exists login_sessions (
 );
 create index if not exists login_sessions_user_idx on login_sessions (user_id, logged_in_at desc);
 create index if not exists login_sessions_time_idx on login_sessions (logged_in_at desc);
+alter table login_sessions add column if not exists device_fingerprint text not null default '';
+alter table login_sessions add column if not exists is_new_device boolean not null default false;
+alter table login_sessions add column if not exists alert_dismissed_at timestamptz;
+/* Private Vault: per-user PIN-locked hidden folder. Vaulted photos are completely excluded from the main library and blocked from media routes unless unlocked by vault_owner. */
+alter table photos add column if not exists vault_owner text;
+create index if not exists photos_vault_owner_idx on photos (vault_owner) where vault_owner is not null;
+create table if not exists vault_pins (
+  user_id text primary key,
+  pin_hash text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
 `;
 
 export function ready() {

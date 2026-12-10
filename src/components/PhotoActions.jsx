@@ -7,6 +7,26 @@ import { useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { ownerOf } from '../core/users';
 import { confirmDialog } from '../core/confirm';
+import { moveIdsToVault } from '../core/vaultClient';
+
+/* Move selected photos/videos into the user's PIN-locked Private Vault. */
+export function VaultSelButton({ photos, onDone }) {
+  const me = useSession();
+  const { refresh } = useLibrary();
+  const eligible = photos.filter((p) => me?.role === 'admin' || ownerOf(p) === me?.id);
+  if (!me) return null;
+  return (
+    <button
+      type="button"
+      className="btn btn-ghost btn-sm"
+      disabled={!eligible.length}
+      onClick={() => moveIdsToVault(eligible.map((p) => p.id), { refresh, onDone })}
+      title="Hide selected items in your PIN-locked Private Vault"
+    >
+      <Icon name="lock" size={15} />Vault
+    </button>
+  );
+}
 
 /* Admin only: hand the selected photos to Ashish. They become his own (he can move, edit and delete them) and still show for you everywhere; Unshare takes back what you handed over. */
 export function ShareButtons({ photos, to = 'ashish', onDone }) {

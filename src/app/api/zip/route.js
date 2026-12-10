@@ -1,8 +1,10 @@
+import { COOKIE } from '../../../core/auth';
 import { dbConfigured } from '../../../server/db';
 import { photosForZip } from '../../../server/library';
 import { getDocInfo, streamRange } from '../../../server/telegram';
 import { cleanName, zipStream } from '../../../server/zip';
-import { requireApiUser, unauthorizedResponse } from '../../../server/sessions';
+import { unauthorizedResponse, verifyServerSession } from '../../../server/sessions';
+import { VAULT_COOKIE, verifyVaultToken } from '../../../server/vault';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,8 +15,9 @@ const json = (body, status) => new Response(JSON.stringify(body), { status, head
 /* Streams a whole event, circle or selection as one zip. The browser posts a small form (a hidden one, so the download starts natively and
    nothing is held in memory): { name, items: [{ id, folder }] }. Only photos the signed-in person may see are included. */
 export async function POST(req) {
-  const me = await requireApiUser(req);
-  if (!me) return unauthorizedResponse(req);
+  const auth = await verifyServerSession(req.cookies.get(COOKIE)?.value);
+  if (!auth) return unauthorizedResponse(req);
+  const me = auth.userId;
   if (!dbConfigured()) return json({ error: 'The database is not set up yet.' }, 503);
 
   let payload;
@@ -25,8 +28,9 @@ export async function POST(req) {
 
   const asked = (Array.isArray(payload.items) ? payload.items : []).filter((x) => x && typeof x.id === 'string').slice(0, 5000);
   if (!asked.length) return json({ error: 'Nothing to download.' }, 400);
+  const vaultUnlocked = Boolean(verifyVaultToken(req.cookies.get(VAULT_COOKIE)?.value, auth.userId, auth.sid));
   let rows;
-  try { rows = await photosForZip(me, asked.map((x) => x.id)); } catch (e) { console.error('zip lookup failed:', e.message); return json({ error: 'Could not load that.' }, 502); }
+  try { rows = await photosForZip(me, asked.map((x) => x.id), { vaultUnlocked }); } catch (e) { console.error('zip lookup failed:', e.message); return json({ error: 'Could not load that.' }, 502); }
 
   const items = [];
   for (const it of asked) {

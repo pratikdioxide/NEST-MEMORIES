@@ -10,7 +10,7 @@ import CircleManager from '../../components/CircleManager';
 import Windowed, { chunk } from '../../components/Windowed';
 import PhotoEditDialog from '../../components/PhotoEditDialog';
 import MoveDialog from '../../components/MoveDialog';
-import { CopyButton, DownloadButton, FavSelButton, ShareButtons, ZipButton } from '../../components/PhotoActions';
+import { CopyButton, DownloadButton, FavSelButton, ShareButtons, VaultSelButton, ZipButton } from '../../components/PhotoActions';
 import SelBar from '../../components/SelBar';
 import CollapsingSearch from '../../components/CollapsingSearch';
 import { FavHeart } from '../../components/FavButtons';
@@ -267,6 +267,7 @@ function PhotosContent() {
             <DownloadButton photos={filtered.filter((p) => sel.has(p.id))} />
           </>}
           more={<>
+            <VaultSelButton photos={filtered.filter((p) => sel.has(p.id))} onDone={stop} />
             <ShareButtons photos={filtered.filter((p) => sel.has(p.id))} onDone={stop} />
             <ZipButton photos={filtered.filter((p) => sel.has(p.id))} />
             {sel.size === 1 && <CopyButton photo={filtered.find((p) => sel.has(p.id))} />}

@@ -2,15 +2,15 @@
 import { createContext, useContext } from 'react';
 
 const Ctx = createContext(null);
-const MetaCtx = createContext({ session: null, setSession() {} });
+const MetaCtx = createContext({ session: null, setSession() {}, deviceAlerts: [], setDeviceAlerts() {} });
 
 /* The signed-in user ({ id, name, initial, role }) or null. */
 export const useSession = () => useContext(Ctx);
 export const useSessionMeta = () => useContext(MetaCtx);
 
-export const SessionProvider = ({ user, session = null, setSession = () => {}, children }) => (
+export const SessionProvider = ({ user, session = null, setSession = () => {}, deviceAlerts = [], setDeviceAlerts = () => {}, children }) => (
   <Ctx.Provider value={user}>
-    <MetaCtx.Provider value={{ session, setSession }}>{children}</MetaCtx.Provider>
+    <MetaCtx.Provider value={{ session, setSession, deviceAlerts, setDeviceAlerts }}>{children}</MetaCtx.Provider>
   </Ctx.Provider>
 );
 
