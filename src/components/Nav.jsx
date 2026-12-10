@@ -141,9 +141,6 @@ export default function Nav() {
           <Link href="/favourites" className={`sb-item ${isActive('/favourites') ? 'is-active' : ''}`} aria-current={isActive('/favourites') ? 'page' : undefined}>
             <Icon name="heart" size={21} /><span>Favourites</span>
           </Link>
-          <Link href="/vault" className={`sb-item ${isActive('/vault') ? 'is-active' : ''}`} aria-current={isActive('/vault') ? 'page' : undefined}>
-            <Icon name="lock" size={20} /><span>Private Vault</span>
-          </Link>
           <PWAInstallButton variant="nav" />
           <div className="sb-row">
             <Link href="/settings" className={`sb-item ${settingsActive ? 'is-active' : ''}`} aria-current={settingsActive ? 'page' : undefined}>

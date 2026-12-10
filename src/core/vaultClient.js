@@ -45,7 +45,7 @@ export async function moveIdsToVault(ids, { refresh, onDone } = {}) {
         title: 'Set up your Vault PIN first',
         text: 'Create a 4–8 digit PIN to hide your selected items.',
       });
-      window.location.assign('/vault');
+      window.location.assign('/settings?tab=vault');
       return { ok: false, needsPin: true };
     }
 
@@ -62,7 +62,7 @@ export async function moveIdsToVault(ids, { refresh, onDone } = {}) {
       type: 'success',
       title: data.count === 1 ? 'Moved to Private Vault' : `${data.count} items moved to Private Vault`,
       text: 'Hidden from your main library.',
-      action: { label: 'Open Vault', run: () => window.location.assign('/vault') },
+      action: { label: 'Open Vault', run: () => window.location.assign('/settings?tab=vault') },
     });
     return { ok: true, count: data.count };
   } catch {

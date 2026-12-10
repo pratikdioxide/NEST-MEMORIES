@@ -53,9 +53,6 @@ export default function UserMenu() {
           <Link href="/favourites" role="menuitem" className={`umenu-item ${path.startsWith('/favourites') ? 'on' : ''}`}>
             <Icon name="heart" size={19} /><span>Favourites</span>
           </Link>
-          <Link href="/vault" role="menuitem" className={`umenu-item ${path.startsWith('/vault') ? 'on' : ''}`}>
-            <Icon name="lock" size={19} /><span>Private Vault</span>
-          </Link>
           <Link href="/settings/deleted" role="menuitem" className={`umenu-item ${path.startsWith('/settings/deleted') ? 'on' : ''}`}>
             <Icon name="trash" size={19} /><span>Recently deleted</span>{binCount > 0 && <b className="umenu-bin" aria-label={`${binCount} in the bin`}>{binLabel(binCount)}</b>}
           </Link>

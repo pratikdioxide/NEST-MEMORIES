@@ -7,6 +7,7 @@ import StorageStats from '../../components/StorageStats';
 import LoginHistoryTab from '../../components/LoginHistoryTab';
 import AppearanceTab from '../../components/AppearanceTab';
 import DeletedTab from '../../components/DeletedTab';
+import VaultTab from '../../components/VaultTab';
 import { useSession, signOut } from '../../core/session';
 import { isAdmin, USER_LIST } from '../../core/users';
 import { initialOf, resizeImage, useProfiles } from '../../core/profiles';
@@ -20,6 +21,7 @@ const SETTINGS_GROUPS = [
     items: [
       { id: 'profile', label: 'Profile', shortLabel: 'Profile', icon: 'user', desc: 'Name, photo and account role' },
       { id: 'login', label: 'Login & History', shortLabel: 'Login & History', icon: 'shield', desc: 'Devices & 1h auto-logout' },
+      { id: 'vault', label: 'Private Vault', shortLabel: 'Private Vault', icon: 'lock', desc: 'PIN-locked hidden photos' },
     ],
   },
   {
@@ -174,13 +176,13 @@ export default function SettingsPage() {
 
 function SettingsContent() {
   const { openUpload } = useUI();
-  const me = useSession();
   const binCount = useBinCount();
   const [tab, setTab] = useState('profile');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeDevicesCount, setActiveDevicesCount] = useState(null);
+  const [vaultCount, setVaultCount] = useState(0);
 
-  // Sync initial tab & browser back/forward from URL query (?tab=login | profile | storage | appearance | deleted)
+  // Sync initial tab & browser back/forward from URL query (?tab=login | profile | vault | storage | appearance | deleted)
   useEffect(() => {
     const syncFromUrl = () => {
       try {
@@ -198,7 +200,7 @@ function SettingsContent() {
     return () => window.removeEventListener('popstate', syncFromUrl);
   }, []);
 
-  // Load initial active device count quietly so the menu badge shows right away.
+  // Load initial active device & vault counts quietly so menu badges show right away.
   useEffect(() => {
     let live = true;
     fetch('/api/sessions', { cache: 'no-store' })
@@ -206,6 +208,14 @@ function SettingsContent() {
       .then((d) => {
         if (live && d?.sessions) {
           setActiveDevicesCount(d.sessions.filter((s) => s.active).length);
+        }
+      })
+      .catch(() => {});
+    fetch('/api/vault', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (live && d && typeof d.count === 'number') {
+          setVaultCount(d.count);
         }
       })
       .catch(() => {});
@@ -241,6 +251,7 @@ function SettingsContent() {
 
   const countFor = (id) => {
     if (id === 'login' && activeDevicesCount !== null) return activeDevicesCount;
+    if (id === 'vault' && vaultCount > 0) return vaultCount;
     if (id === 'deleted' && binCount > 0) return binCount;
     return null;
   };
@@ -274,6 +285,7 @@ function SettingsContent() {
         <div className="sh-content" role="tabpanel" id={`sh-panel-${tab}`} aria-labelledby={`sh-tab-${tab}`}>
           {tab === 'profile' && <AccountCard />}
           {tab === 'login' && <LoginHistoryTab onActiveCountChange={setActiveDevicesCount} />}
+          {tab === 'vault' && <VaultTab embedded onCountChange={setVaultCount} />}
           {tab === 'storage' && <StorageStats />}
           {tab === 'appearance' && <AppearanceTab />}
           {tab === 'deleted' && <DeletedTab />}
@@ -281,14 +293,6 @@ function SettingsContent() {
 
         <div className="sh-rail-slot">
           <nav className="sh-rail" aria-label="Settings menu">
-            <div className="sh-rail-user">
-              <UserCircle user={me} size="md" />
-              <div className="sh-rail-uinfo">
-                <strong>{me.name}</strong>
-                <span>{me.role === 'admin' ? 'Admin account' : 'Member account'}</span>
-              </div>
-            </div>
-
             <div role="tablist" aria-orientation="vertical" aria-label="Settings categories" className="sh-rail-groups">
               {SETTINGS_GROUPS.map((grp) => (
                 <div key={grp.group} className="sh-group">

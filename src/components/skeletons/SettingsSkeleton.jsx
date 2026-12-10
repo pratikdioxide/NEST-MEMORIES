@@ -39,17 +39,10 @@ export default function SettingsSkeleton() {
 
         <div className="sh-rail-slot">
           <aside className="sh-rail">
-            <div className="sh-rail-user">
-              <span className="ucircle md sk" />
-              <div className="sh-rail-uinfo sk-rail-uinfo">
-                <Bar className="sk-rail-name" />
-                <Bar className="sk-rail-role" />
-              </div>
-            </div>
             <div className="sh-rail-groups">
               <div className="sh-group">
                 <Bar className="sk-rail-grp" />
-                {[0, 1].map((i) => (
+                {[0, 1, 2].map((i) => (
                   <div key={i} className="sk-rail-row">
                     <span className="sk sk-rail-ico" />
                     <div className="sk-rail-txt">

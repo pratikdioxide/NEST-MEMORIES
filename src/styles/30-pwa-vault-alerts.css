@@ -266,18 +266,44 @@
   justify-content: flex-end;
 }
 
-/* --- Private Vault Page --- */
+/* --- Private Vault Page & Settings Tab --- */
 .pv-page {
   width: 100%;
   max-width: 1140px;
   margin: 0 auto;
   padding-bottom: 40px;
 }
+.pv-page.pv-embedded {
+  max-width: none;
+  margin: 0;
+  padding-bottom: 0;
+}
 .pv-gate {
   max-width: 400px;
   margin: 28px auto 0;
   padding: 30px 26px 26px;
   text-align: center;
+}
+.pv-embedded .pv-gate {
+  max-width: none;
+  margin: 0;
+  padding: 32px 24px 28px;
+}
+.pv-emb-head {
+  margin-bottom: 16px;
+}
+.pv-emb-head .pv-head {
+  margin-bottom: 0;
+}
+.pv-emb-head h2 {
+  margin: 2px 0 4px;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.pv-embedded .pv-empty {
+  max-width: none;
+  margin: 0;
 }
 .pv-gate-ico {
   width: 54px;
@@ -289,7 +315,8 @@
   display: grid;
   place-items: center;
 }
-.pv-gate h1 {
+.pv-gate h1,
+.pv-gate h2 {
   margin: 0 0 6px;
   font-size: 24px;
   letter-spacing: -0.02em;
