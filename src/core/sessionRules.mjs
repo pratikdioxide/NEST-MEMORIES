@@ -129,6 +129,26 @@ export function isUnrecognizedDevice(fingerprint, priorFingerprints = []) {
   return !priors.includes(fp);
 }
 
+/* Decides whether a new-device sign-in alert should pop up on `viewerSession`:
+   - NEVER on the newly signed-in session itself (`alertRow.id === viewerSession.id`)
+   - NEVER on the same device (`deviceFingerprint` match)
+   - ONLY on previously logged-in devices (`alertLoggedInMs > viewerLoggedInMs`), never older alerts on a newly logged-in device. */
+export function shouldShowDeviceAlert(alertRow, viewerSession) {
+  if (!alertRow || !viewerSession) return false;
+  const alertId = String(alertRow.id || '').trim();
+  const viewerId = String(viewerSession.id || '').trim();
+  if (!alertId || !viewerId || alertId === viewerId) return false;
+
+  const alertFp = String(alertRow.deviceFingerprint ?? alertRow.device_fingerprint ?? '').trim();
+  const viewerFp = String(viewerSession.deviceFingerprint ?? viewerSession.device_fingerprint ?? '').trim();
+  if (alertFp && viewerFp && alertFp === viewerFp) return false;
+
+  const alertMs = toMs(alertRow.loggedInAt ?? alertRow.logged_in_at);
+  const viewerMs = toMs(viewerSession.loggedInAt ?? viewerSession.logged_in_at);
+  if (alertMs == null || viewerMs == null) return false;
+  return alertMs > viewerMs;
+}
+
 /* Validates a numeric Vault PIN (4 to 8 digits). */
 export function validateVaultPin(pin) {
   if (typeof pin !== 'string') return { ok: false, error: 'Enter a 4 to 8 digit PIN.' };

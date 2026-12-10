@@ -45,7 +45,7 @@ function SessionGuard({ session, setSession, setDeviceAlerts }) {
   useEffect(() => {
     check();
     const onFocus = () => { if (document.visibilityState === 'visible') check(); };
-    const interval = setInterval(() => { if (document.visibilityState === 'visible') check(); }, 30000);
+    const interval = setInterval(() => { if (document.visibilityState === 'visible') check(); }, 10000);
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onFocus);
     return () => {
@@ -99,6 +99,7 @@ function Overlays() {
       <NoContextMenu />
       <GlobalDrop />
       <ToastHost />
+      <NewDeviceBanner />
       <ConfirmHost />
       <ThumbBackfill />
     </>
@@ -141,7 +142,6 @@ export default function Shell({ userId, initialSession = null, hadCookie = false
                 <Nav />
                 <main className="page">
                   <OfflineIndicator />
-                  <NewDeviceBanner />
                   {children}
                 </main>
                 <Overlays />

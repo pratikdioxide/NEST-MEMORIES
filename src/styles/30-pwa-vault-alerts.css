@@ -27,17 +27,63 @@
   max-width: calc(100vw - 28px);
 }
 
-/* --- New Unrecognized Device Sign-In Alert Banner --- */
+/* --- New Unrecognized Device Sign-In Notification Popup (Top-Right) --- */
+.nd-toast-wrap {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  z-index: 410;
+  width: min(384px, calc(100vw - 24px));
+  pointer-events: none;
+}
 .nd-banner {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  margin-bottom: 18px;
-  border-radius: 14px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px 15px;
+  border-radius: 16px;
   background: var(--surface);
   border: 1.5px solid var(--accent);
-  box-shadow: var(--shadow);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.18), 0 4px 12px rgba(0, 0, 0, 0.08);
+  will-change: transform, opacity;
+}
+[data-theme='dark'] .nd-banner {
+  box-shadow: 0 20px 46px rgba(0, 0, 0, 0.65), 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+.nd-banner.is-entering {
+  animation: nd-slide-in 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.nd-banner.is-leaving {
+  animation: nd-slide-out 0.28s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+@keyframes nd-slide-in {
+  from {
+    opacity: 0;
+    transform: translate3d(32px, -8px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+@keyframes nd-slide-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(40px, -4px, 0) scale(0.96);
+  }
+}
+.nd-banner-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
 }
 .nd-banner-ico {
   flex: 0 0 auto;
@@ -48,6 +94,7 @@
   color: var(--ink);
   display: grid;
   place-items: center;
+  margin-top: 1px;
 }
 .nd-banner-body {
   flex: 1 1 auto;
@@ -75,23 +122,23 @@
   color: var(--text);
 }
 .nd-banner-meta {
-  margin: 2px 0 0;
-  font-size: 12.5px;
-  line-height: 1.4;
+  margin: 3px 0 0;
+  font-size: 12.2px;
+  line-height: 1.42;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  word-break: break-word;
 }
 .nd-banner-dev {
   color: var(--text);
   font-weight: 600;
 }
 .nd-banner-actions {
-  flex: 0 0 auto;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
 }
 .nd-banner-danger {
   color: #c62828;
@@ -100,8 +147,9 @@
   color: #f87171;
 }
 .nd-banner-close {
-  width: 30px;
-  height: 30px;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
@@ -109,10 +157,35 @@
   display: grid;
   place-items: center;
   cursor: pointer;
+  margin: -2px -4px 0 0;
 }
 .nd-banner-close:hover {
   background: var(--surface-2);
   color: var(--text);
+}
+.nd-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--surface-2);
+}
+.nd-progress-bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  animation: nd-countdown linear forwards;
+}
+.nd-banner.is-paused .nd-progress-bar,
+.nd-banner.is-leaving .nd-progress-bar {
+  animation-play-state: paused;
+}
+@keyframes nd-countdown {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
 }
 
 .btn-xs {
@@ -123,23 +196,23 @@
 }
 
 @media (max-width: 720px) {
+  .nd-toast-wrap {
+    top: calc(var(--topbar-h, 60px) + 10px);
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: 400px;
+    margin-left: auto;
+  }
   .nd-banner {
-    flex-wrap: wrap;
-    align-items: flex-start;
-    padding: 11px 12px;
-    gap: 10px;
+    padding: 11px 12px 14px;
+    gap: 9px;
   }
-  .nd-banner-body {
-    flex: 1 1 calc(100% - 50px);
-  }
-  .nd-banner-meta {
-    white-space: normal;
-  }
-  .nd-banner-actions {
-    width: 100%;
-    justify-content: flex-end;
-    padding-top: 8px;
-    border-top: 1px solid var(--line);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nd-banner.is-entering,
+  .nd-banner.is-leaving {
+    animation-duration: 0.01ms;
   }
 }
 

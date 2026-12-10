@@ -21,7 +21,7 @@ export async function GET(req) {
 
   const statusOnly = req.nextUrl.searchParams.get('status') === '1';
   if (statusOnly) {
-    const alerts = await listNewDeviceAlerts(auth.userId, auth.sid);
+    const alerts = await listNewDeviceAlerts(auth.userId, auth.sid, auth.session);
     return NextResponse.json(
       { ok: true, userId: auth.userId, sid: auth.sid, session: auth.session, alerts, serverNow: Date.now() },
       { headers: { 'Cache-Control': 'no-store' } },
@@ -31,7 +31,7 @@ export async function GET(req) {
   try {
     const [data, alerts] = await Promise.all([
       listSessions(auth.userId, auth.sid),
-      listNewDeviceAlerts(auth.userId, auth.sid),
+      listNewDeviceAlerts(auth.userId, auth.sid, auth.session),
     ]);
     return NextResponse.json({ ...data, alerts }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {

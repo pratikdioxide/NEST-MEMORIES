@@ -12,7 +12,6 @@ import { useTheme } from '../core/theme';
 import { useUI } from '../core/ui';
 import { useBinCount, binLabel } from '../core/binCount';
 import NestBird, { releaseBird, callBirdHome } from './NestBird';
-import PWAInstallButton from './PWAInstallButton';
 
 function LogoBadge() {
   // The bird only: the SVG is used as a mask so it takes the accent colour (no tile behind it).
@@ -141,7 +140,6 @@ export default function Nav() {
           <Link href="/favourites" className={`sb-item ${isActive('/favourites') ? 'is-active' : ''}`} aria-current={isActive('/favourites') ? 'page' : undefined}>
             <Icon name="heart" size={21} /><span>Favourites</span>
           </Link>
-          <PWAInstallButton variant="nav" />
           <div className="sb-row">
             <Link href="/settings" className={`sb-item ${settingsActive ? 'is-active' : ''}`} aria-current={settingsActive ? 'page' : undefined}>
               <Icon name="settings" size={21} /><span>Settings</span>

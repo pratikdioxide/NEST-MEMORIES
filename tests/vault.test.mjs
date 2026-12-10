@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildDeviceFingerprint,
   isUnrecognizedDevice,
+  shouldShowDeviceAlert,
   validateVaultPin,
   canAccessVaultPhoto,
 } from '../src/core/sessionRules.mjs';
@@ -25,6 +26,32 @@ test('isUnrecognizedDevice returns false on first login and true only for brand-
   assert.equal(isUnrecognizedDevice(macChrome, [macChrome]), false);
   // Brand-new device family -> unrecognized alert!
   assert.equal(isUnrecognizedDevice(iphoneSafari, [macChrome]), true);
+});
+
+test('shouldShowDeviceAlert notifies other previously logged-in devices and never the new or same device', () => {
+  const fpMac = 'desktop|macos|chrome|mac';
+  const fpPhone = 'mobile|ios|safari|iphone';
+  const fpWin = 'desktop|windows|edge|';
+
+  const sessMac = { id: 's-mac', deviceFingerprint: fpMac, loggedInAt: '2026-12-10T10:00:00.000Z' };
+  const sessPhone = { id: 's-phone', deviceFingerprint: fpPhone, loggedInAt: '2026-12-10T10:05:00.000Z' };
+  const sessWin = { id: 's-win', deviceFingerprint: fpWin, loggedInAt: '2026-12-10T10:10:00.000Z' };
+  const sessPhoneSame = { id: 's-phone-2', deviceFingerprint: fpPhone, loggedInAt: '2026-12-10T10:02:00.000Z' };
+
+  // Newly signed-in iPhone MUST NOT see alert for itself
+  assert.equal(shouldShowDeviceAlert(sessPhone, sessPhone), false);
+  // Same device fingerprint MUST NOT see alert for itself
+  assert.equal(shouldShowDeviceAlert(sessPhone, sessPhoneSame), false);
+  // Previously logged-in Mac MUST see alert when iPhone signs in
+  assert.equal(shouldShowDeviceAlert(sessPhone, sessMac), true);
+
+  // When Windows signs in later:
+  // - Previously logged-in Mac AND iPhone BOTH see the alert for Windows
+  assert.equal(shouldShowDeviceAlert(sessWin, sessMac), true);
+  assert.equal(shouldShowDeviceAlert(sessWin, sessPhone), true);
+  // - Newly signed-in Windows sees NEITHER its own alert NOR the older iPhone alert
+  assert.equal(shouldShowDeviceAlert(sessWin, sessWin), false);
+  assert.equal(shouldShowDeviceAlert(sessPhone, sessWin), false);
 });
 
 test('validateVaultPin accepts 4-8 numeric digits and rejects invalid inputs', () => {

@@ -15,6 +15,7 @@ import {
   evaluateSession,
   isUnrecognizedDevice,
   selectIdsToPrune,
+  shouldShowDeviceAlert,
 } from '../core/sessionRules.mjs';
 import { dbConfigured, query, tx } from './db';
 
@@ -297,32 +298,46 @@ export async function logoutTokenSession(token) {
 }
 
 /* Lists undismissed brand-new unrecognized device sign-ins from the last 24 hours.
-   Scoped strictly: admin (Pratik) sees all accounts; member (Ashish) sees only their own account. */
-export async function listNewDeviceAlerts(me, currentSid) {
-  if (!USERS[me]) return [];
+   Scoped strictly: admin (Pratik) sees all accounts; member (Ashish) sees only their own account.
+   Only returns alerts to OTHER previously logged-in devices — never to the newly logged-in device or same device. */
+export async function listNewDeviceAlerts(me, currentSid, currentSession = null) {
+  if (!USERS[me] || !currentSid) return [];
   const admin = USERS[me]?.role === 'admin';
   try {
+    let viewer = currentSession;
+    if (!viewer) {
+      const cur = await query('select * from login_sessions where id = $1 and user_id = $2', [currentSid, me]);
+      viewer = cur.rows[0] ? formatRow(cur.rows[0], currentSid, Date.now()) : null;
+    }
+    if (!viewer) return [];
+
     const res = admin
       ? await query(
         `select * from login_sessions
          where is_new_device = true
            and alert_dismissed_at is null
+           and id <> $1
            and logged_in_at >= now() - interval '24 hours'
          order by logged_in_at desc
-         limit 5`,
+         limit 10`,
+        [currentSid],
       )
       : await query(
         `select * from login_sessions
          where user_id = $1
            and is_new_device = true
            and alert_dismissed_at is null
+           and id <> $2
            and logged_in_at >= now() - interval '24 hours'
          order by logged_in_at desc
-         limit 5`,
-        [me],
+         limit 10`,
+        [me, currentSid],
       );
     const now = Date.now();
-    return res.rows.map((r) => formatRow(r, currentSid, now));
+    return res.rows
+      .map((r) => formatRow(r, currentSid, now))
+      .filter((row) => shouldShowDeviceAlert(row, viewer))
+      .slice(0, 5);
   } catch (e) {
     return [];
   }
