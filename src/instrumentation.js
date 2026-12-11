@@ -12,5 +12,7 @@ export async function register() {
     startTrashPurge();
     const { startSpriteWorker } = await import('./server/spriteWorker'); // continues "Generate all video previews" after a restart
     startSpriteWorker();
+    const { startThumbWorker } = await import('./server/thumbWorker'); // continues "Make all video thumbnails" after a restart
+    startThumbWorker();
   }
 }

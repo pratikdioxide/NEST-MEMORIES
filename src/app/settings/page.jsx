@@ -5,6 +5,7 @@ import SettingsSkeleton from '../../components/skeletons/SettingsSkeleton';
 import UserCircle from '../../components/UserCircle';
 import StorageStats from '../../components/StorageStats';
 import VideoPreviewsCard from '../../components/VideoPreviewsCard';
+import VideoThumbsCard from '../../components/VideoThumbsCard';
 import LoginHistoryTab from '../../components/LoginHistoryTab';
 import AppearanceTab from '../../components/AppearanceTab';
 import DeletedTab from '../../components/DeletedTab';
@@ -287,7 +288,7 @@ function SettingsContent() {
           {tab === 'profile' && <AccountCard />}
           {tab === 'login' && <LoginHistoryTab onActiveCountChange={setActiveDevicesCount} />}
           {tab === 'vault' && <VaultTab embedded onCountChange={setVaultCount} />}
-          {tab === 'storage' && (<><StorageStats /><VideoPreviewsCard /></>)}
+          {tab === 'storage' && (<><StorageStats /><VideoThumbsCard /><VideoPreviewsCard /></>)}
           {tab === 'appearance' && <AppearanceTab />}
           {tab === 'deleted' && <DeletedTab />}
         </div>

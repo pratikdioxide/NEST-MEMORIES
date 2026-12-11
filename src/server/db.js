@@ -94,6 +94,9 @@ alter table photos add column if not exists deleted_by text;
 alter table photos add column if not exists sprite_meta jsonb;
 alter table photos add column if not exists sprite_tries int not null default 0; -- server sprite job: attempts so far (3 = given up)
 alter table photos add column if not exists sprite_error text; -- server sprite job: why the last attempt failed
+alter table photos add column if not exists thumb_ver int not null default 0; -- server thumbnail job: 2 = the sharp 960 px thumbnail is made
+alter table photos add column if not exists thumb_tries int not null default 0; -- server thumbnail job: attempts so far (3 = given up)
+alter table photos add column if not exists thumb_error text; -- server thumbnail job: why the last attempt failed
 alter table albums add column if not exists deleted_at timestamptz;
 alter table albums add column if not exists deleted_keep jsonb not null default '[]'::jsonb;
 create table if not exists tg_ignored (msg_id bigint primary key);

@@ -16,7 +16,7 @@ function Bar({ value, total }) {
 }
 
 /* One list of videos: thumbnail (tap to play), name, date, where it lives (event) and the reason */
-function Issues({ title, items, icon, onRetry, busy, onBrowser, browserId, browserPct }) {
+export function Issues({ title, items, icon, onRetry, busy, onBrowser, browserId, browserPct }) {
   const { photos, albums } = useLibrary();
   const { openViewer } = useUI();
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
