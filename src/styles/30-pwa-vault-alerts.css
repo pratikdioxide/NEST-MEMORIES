@@ -779,6 +779,8 @@
   background: transparent;
   border: 1px solid var(--line-strong);
   color: var(--text);
+  padding: 5px 8px;
+  justify-content: center;
 }
 .tl-pill.tl-split .icon {
   color: var(--text);

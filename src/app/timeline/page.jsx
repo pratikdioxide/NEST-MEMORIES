@@ -149,7 +149,6 @@ function Post({ album, side, index, authorFor, only, narrow, onSeparate }) {
             aria-label={`Separate ${album.title} into another card`}
           >
             <Icon name="split" size={14} strokeWidth={2.1} />
-            <span>Separate</span>
           </button>
         )}
         <Link href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
