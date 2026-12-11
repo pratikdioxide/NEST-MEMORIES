@@ -6,6 +6,7 @@ import PhotoImg from './PhotoImg';
 import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
 import { useSession } from '../core/session';
+import { loadOrBuildSprites } from '../core/spriteGenerator';
 import { isAdmin } from '../core/users';
 import { fmtBytes, fmtDate, fmtDur, plural } from '../core/utils';
 
@@ -15,7 +16,7 @@ function Bar({ value, total }) {
 }
 
 /* One list of videos: thumbnail (tap to play), name, date, where it lives (event) and the reason */
-function Issues({ title, items, icon, onRetry, busy }) {
+function Issues({ title, items, icon, onRetry, busy, onBrowser, browserId, browserPct }) {
   const { photos, albums } = useLibrary();
   const { openViewer } = useUI();
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
@@ -40,6 +41,7 @@ function Issues({ title, items, icon, onRetry, busy }) {
                 {pos && <p className="vp-pos">{pos}</p>}
                 <p className="vp-why">{x.reason}</p>
                 {onRetry && <button type="button" className="vp-retry" disabled={busy} onClick={() => onRetry(x.id)}>Try again</button>}
+                {onBrowser && <button type="button" className="vp-retry" disabled={busy || !!browserId} onClick={() => onBrowser(x)}>{browserId === x.id ? `Making in this browser… ${browserPct}%` : 'Make in this PC browser'}</button>}
               </div>
             </li>
           );
@@ -72,6 +74,24 @@ export default function VideoPreviewsCard() {
     }
   };
   const act = async (action) => { setBusy(true); await load(action); setBusy(false); };
+  // Videos over the server limit (500 MB): the PC browser makes the preview and saves it to the server. Keep this tab open.
+  const [bId, setBId] = useState('');
+  const [bPct, setBPct] = useState(0);
+  const makeInBrowser = async (x) => {
+    setBId(x.id); setBPct(0); setErr('');
+    try {
+      const idx = await loadOrBuildSprites({
+        photoId: x.id,
+        src: `/api/media/${encodeURIComponent(x.id)}`,
+        onUpdate: (u) => setBPct(Math.round((u.progress || 0) * 100)),
+      });
+      if (!idx) setErr(`Could not make the preview for ${x.name} in this browser.`);
+    } catch (e) {
+      setErr(`Could not make the preview for ${x.name} in this browser.`);
+    }
+    setBId('');
+    await load();
+  };
   const retryOne = async (id) => {
     setBusy(true);
     try {
@@ -130,7 +150,7 @@ export default function VideoPreviewsCard() {
             </div>
 
             <Issues title="Failed" icon="alert" items={st.failedList} onRetry={retryOne} busy={busy} />
-            <Issues title="Skipped" icon="skipFwd" items={st.skippedList} />
+            <Issues title="Skipped" icon="skipFwd" items={st.skippedList} onBrowser={makeInBrowser} browserId={bId} browserPct={bPct} busy={busy} />
             {vault?.count > 0 && (
               <div className="vp-issues">
                 <h4 className="vp-h"><Icon name="lock" size={14} strokeWidth={2.3} />Skipped: Private Vault<small>{plural(vault.count, 'video')} · {fmtBytes(vault.bytes)}</small></h4>

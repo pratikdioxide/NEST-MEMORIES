@@ -54,7 +54,7 @@ export async function spriteStatus() {
   const maxMb = Math.round(MAX_BYTES / 1048576);
   return {
     failedList: fl.rows.map((x) => ({ id: x.id, name: x.name || 'Video', size: Number(x.size) || 0, reason: x.sprite_error || 'Failed 3 times, but the reason was not saved back then. Press “Try again” on this video and the exact reason will show here.' })),
-    skippedList: sk.rows.map((x) => ({ id: x.id, name: x.name || 'Video', size: Number(x.size) || 0, reason: `Bigger than the ${maxMb} MB limit, so the server skips it (it would fill the temporary disk).` })),
+    skippedList: sk.rows.map((x) => ({ id: x.id, name: x.name || 'Video', size: Number(x.size) || 0, reason: `Bigger than the ${maxMb} MB limit, so the server skips it (it would fill the temporary disk). Open Settings on your PC browser and tap Make in this PC browser (keep the tab open).` })),
     vault: { count: vt.rows[0].n, bytes: Number(vt.rows[0].bytes) || 0, reason: 'Private Vault videos are never processed by the server.' },
     state, total: r.total, done: r.done, failed: r.failed, tooBig: r.big, pending,
     maxMb: Math.round(MAX_BYTES / 1048576),
