@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { dbConfigured } from '../../../server/db';
 import { requireApiUser, unauthorizedResponse } from '../../../server/sessions';
-import { retryFailed, setJobState, spriteStatus } from '../../../server/spriteWorker';
+import { retryFailed, retryOne, setJobState, spriteStatus } from '../../../server/spriteWorker';
 import { USERS } from '../../../core/users';
 
 export const runtime = 'nodejs';
@@ -39,6 +39,7 @@ export async function POST(req) {
     else if (a === 'pause') await setJobState('pause');
     else if (a === 'stop') await setJobState('stop');
     else if (a === 'retry') { await retryFailed(); await setJobState('run'); }
+    else if (a === 'retryOne' && typeof body.id === 'string') { await retryOne(body.id); await setJobState('run'); }
     else return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });
     return NextResponse.json(await spriteStatus(), { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {

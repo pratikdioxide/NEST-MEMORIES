@@ -1,30 +1,49 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon';
 import InfoTip from './InfoTip';
+import PhotoImg from './PhotoImg';
+import { useLibrary } from '../core/store';
+import { useUI } from '../core/ui';
 import { useSession } from '../core/session';
 import { isAdmin } from '../core/users';
-import { fmtBytes, plural } from '../core/utils';
+import { fmtBytes, fmtDate, fmtDur, plural } from '../core/utils';
 
 function Bar({ value, total }) {
   const pct = total > 0 ? Math.max(value > 0 ? 2 : 0, Math.round((value / total) * 100)) : 0;
   return <span className="ss-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>;
 }
 
-/* One list of videos with their size and the reason (failed / skipped) */
-function Issues({ title, items, icon }) {
+/* One list of videos: thumbnail (tap to play), name, date, where it lives (event) and the reason */
+function Issues({ title, items, icon, onRetry, busy }) {
+  const { photos, albums } = useLibrary();
+  const { openViewer } = useUI();
+  const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
+  const albumOf = useMemo(() => new Map(albums.map((a) => [a.id, a])), [albums]);
   if (!items?.length) return null;
   const sum = items.reduce((a, x) => a + (x.size || 0), 0);
   return (
     <div className="vp-issues">
       <h4 className="vp-h"><Icon name={icon} size={14} strokeWidth={2.3} />{title}<small>{plural(items.length, 'video')} · {fmtBytes(sum)}</small></h4>
       <ul className="vp-list">
-        {items.map((x) => (
-          <li key={x.id}>
-            <div className="vp-top"><span className="vp-name" title={x.name}>{x.name}</span><b className="vp-size">{fmtBytes(x.size)}</b></div>
-            <p className="vp-why">{x.reason}</p>
-          </li>
-        ))}
+        {items.map((x) => {
+          const p = byId.get(x.id);
+          const al = p?.albumId ? albumOf.get(p.albumId) : null;
+          const pos = p ? `${al ? `Event: ${al.title}` : 'Not in an event'}${p.takenAt ? ` · ${fmtDate(p.takenAt)}` : ''}${p.duration ? ` · ${fmtDur(p.duration)}` : ''}` : '';
+          return (
+            <li key={x.id}>
+              <button type="button" className="vp-thumb" disabled={!p} onClick={() => p && openViewer([p.id], 0, al ? { albumId: al.id } : {})} aria-label={`Play ${x.name}`}>
+                {p ? <PhotoImg photo={p} badge="sm" /> : <Icon name="video" size={20} />}
+              </button>
+              <div className="vp-info">
+                <div className="vp-top"><span className="vp-name" title={x.name}>{x.name}</span><b className="vp-size">{fmtBytes(x.size)}</b></div>
+                {pos && <p className="vp-pos">{pos}</p>}
+                <p className="vp-why">{x.reason}</p>
+                {onRetry && <button type="button" className="vp-retry" disabled={busy} onClick={() => onRetry(x.id)}>Try again</button>}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -53,6 +72,14 @@ export default function VideoPreviewsCard() {
     }
   };
   const act = async (action) => { setBusy(true); await load(action); setBusy(false); };
+  const retryOne = async (id) => {
+    setBusy(true);
+    try {
+      await fetch('/api/sprites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'retryOne', id }) });
+    } catch (_) { /* the next poll shows the state */ }
+    await load();
+    setBusy(false);
+  };
 
   // poll: fast while the job runs, slow otherwise, and only while the tab is visible
   const stateRef = useRef('stop');
@@ -102,7 +129,7 @@ export default function VideoPreviewsCard() {
               {st.failed > 0 && !run && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('retry')}>Try the failed ones again</button>}
             </div>
 
-            <Issues title="Failed" icon="alert" items={st.failedList} />
+            <Issues title="Failed" icon="alert" items={st.failedList} onRetry={retryOne} busy={busy} />
             <Issues title="Skipped" icon="skipFwd" items={st.skippedList} />
             {vault?.count > 0 && (
               <div className="vp-issues">
