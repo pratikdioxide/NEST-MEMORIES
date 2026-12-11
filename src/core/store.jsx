@@ -229,7 +229,7 @@ export function StoreProvider({ children }) {
       const k = c.targetType + ':' + c.targetId;
       commentCount.set(k, (commentCount.get(k) || 0) + 1);
     }
-    const sorted = [...visible.albums].sort((a, b) => b.date.localeCompare(a.date));
+    const sorted = [...visible.albums].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
     const events = sorted.filter((a) => a.type === 'event');
     const yearSet = new Set(visible.albums.map((a) => yearOf(a.date)));
     const years = [...yearSet].sort((a, b) => b - a).map((year) => {
@@ -270,18 +270,30 @@ export function StoreProvider({ children }) {
     const act = (a) => { dispatch(a); sendRef.current(a); };
     const me = () => userRef.current?.id;
 
-    /* The random-day album for a date (made if it does not exist yet). */
-    const ensureDay = (date, count, title = '') => {
+    /* The random-day album for a date (made if it does not exist yet).
+       Pass `{ separate: true }` to always create a brand-new separate Random card on the same date,
+       or `{ targetAlbumId }` to join a specific Random card on that date. */
+    const ensureDay = (date, count, title = '', opts = {}) => {
       const s = ref.current;
-      const existing = s.albums.find((x) => x.type === 'day' && x.date === date && ownerOf(x) === ownerOf({ owner: me() }));
-      if (existing) {
-        if (title && title !== existing.title) act({ type: 'updateAlbum', id: existing.id, patch: { title } }); // a name typed now renames the day
-        return existing.id;
+      const myOwner = ownerOf({ owner: me() });
+      const sameDay = s.albums.filter((x) => x.type === 'day' && x.date === date && (isAdmin(userRef.current) || ownerOf(x) === myOwner));
+      const mySameDay = sameDay.filter((x) => ownerOf(x) === myOwner);
+      if (!opts.separate) {
+        const picked = opts.targetAlbumId
+          ? sameDay.find((x) => x.id === opts.targetAlbumId)
+          : mySameDay[0];
+        if (picked) {
+          if (title && title !== picked.title) act({ type: 'updateAlbum', id: picked.id, patch: { title } });
+          return picked.id;
+        }
       }
-      let id = 'd-' + date;
-      if (s.albums.some((x) => x.id === id)) id = uid('d-');
+      let id = opts.separate || s.albums.some((x) => x.id === 'd-' + date) ? uid('d-') : 'd-' + date;
+      while (s.albums.some((x) => x.id === id)) id = uid('d-');
       const wd = WEEKDAYS[new Date(date + 'T00:00:00Z').getUTCDay()];
-      act({ type: 'addAlbum', album: { id, type: 'day', title: title || (count === 1 ? `${wd} single` : `${wd} snaps`), date, endDate: null, description: '', cover: null, tint: s.albums.length % 5, owner: me() } });
+      const baseTitle = count === 1 ? `${wd} single` : `${wd} snaps`;
+      const autoTitle = sameDay.length > 0 ? `${baseTitle} ${sameDay.length + 1}` : baseTitle;
+      const tint = Number.isInteger(opts.tint) ? opts.tint : (s.albums.length % 5);
+      act({ type: 'addAlbum', album: { id, type: 'day', title: title || autoTitle, date, endDate: null, description: '', cover: null, tint, owner: me() } });
       return id;
     };
     const newEvent = (title, date, description = '', endDate = null) => {
@@ -372,7 +384,10 @@ export function StoreProvider({ children }) {
         range = [start, end];
         if (circleIds.length) setAlbumCircles(albumId, circleIds); // a new event carries its circles itself
       } else if (dest.kind === 'day') {
-        albumId = ensureDay(dest.date, ids.length, dest.title || '');
+        albumId = ensureDay(dest.date, ids.length, dest.title || '', {
+          separate: Boolean(dest.separate),
+          targetAlbumId: dest.albumId || null,
+        });
         const off = s.photos.filter((p) => ids.includes(p.id) && String(p.takenAt).slice(0, 10) !== dest.date).map((p) => p.id);
         if (off.length) act({ type: 'setPhotosDate', ids: off, date: dest.date }); // the photo shows on the day it was filed under
       }
@@ -420,7 +435,12 @@ export function StoreProvider({ children }) {
       if (dest.kind === 'day') {
         const counts = new Map();
         for (const f of files) { const d = String(f.takenAt || fallback).slice(0, 10); counts.set(d, (counts.get(d) || 0) + 1); }
-        for (const [d, n] of counts) dayOf.set(d, ensureDay(d, n, dest.title || ''));
+        for (const [d, n] of counts) {
+          dayOf.set(d, ensureDay(d, n, dest.title || '', {
+            separate: Boolean(dest.separate),
+            targetAlbumId: dest.albumId || null,
+          }));
+        }
       }
       const photos = files.map((f) => {
         const id = uid('p');
@@ -445,6 +465,24 @@ export function StoreProvider({ children }) {
       return { albumId: firstIn.size === 1 ? [...firstIn.keys()][0] : null, albumIds: [...firstIn.keys()] };
     },
     filePhotos,
+    separateDay(sourceAlbumId, photoIds, { title = '' } = {}) {
+      const s = ref.current;
+      const src = s.albums.find((x) => x.id === sourceAlbumId);
+      const clean = [...new Set((photoIds || []).filter((pid) => s.photos.some((p) => p.id === pid && p.albumId === sourceAlbumId)))];
+      if (!src || !clean.length) return { albumId: null };
+      const allInSrc = s.photos.filter((p) => p.albumId === sourceAlbumId);
+      if (clean.length >= allInSrc.length) return { albumId: null }; // must leave at least 1 photo in the original card
+      const newId = ensureDay(src.date, clean.length, title.trim(), {
+        separate: true,
+        tint: ((Number(src.tint) || 0) + 1) % 5,
+      });
+      act({ type: 'movePhotos', ids: clean, albumId: newId });
+      ensureCover(newId, clean[0]);
+      // Keep the separated card in the same user circles as the source card so it never vanishes from a filtered view.
+      const srcCircles = s.circles.filter((c) => !c.builtin && (c.albumIds || []).includes(sourceAlbumId)).map((c) => c.id);
+      if (srcCircles.length) setAlbumCircles(newId, srcCircles);
+      return { albumId: newId };
+    },
     changePhotoDate,
     setPhotoCircles,
     setAlbumCircles,

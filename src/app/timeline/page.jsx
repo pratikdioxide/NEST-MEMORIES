@@ -14,6 +14,7 @@ import ManageCircles from '../../components/ManageCircles';
 import Dropdown from '../../components/Dropdown';
 import UserCircle from '../../components/UserCircle';
 import { FavStar } from '../../components/FavButtons';
+import SeparateDayModal from '../../components/SeparateDayModal';
 import { downloadZip } from '../../core/zip';
 import { useLibrary, ASHISH_ID } from '../../core/store';
 import { useUI } from '../../core/ui';
@@ -25,16 +26,18 @@ import { ownerOf } from '../../core/users';
 import { MONTHS, fmtRange, plural } from '../../core/utils';
 
 /* One "post" on the train line: an event or a random day. */
-function Post({ album, side, index, authorFor, only, narrow }) {
+function Post({ album, side, index, authorFor, only, narrow, onSeparate }) {
   const author = authorFor(album);
   const { byAlbum, commentCount, favAlbumIds, actions } = useLibrary();
   const { openViewer } = useUI();
+  const session = useSession();
   const full = byAlbum.get(album.id) || [];
   const list = only ? full.filter((p) => only.has(p.id)) : full; // in a circle, a post shows just the photos that are in it
   const cover = list.find((p) => p.id === album.cover) || list[0];
   const lead = cover ? [cover, ...list.filter((p) => p.id !== cover.id)] : list;
   const ids = list.map((p) => p.id);
   const isEvent = album.type === 'event';
+  const canSeparate = !isEvent && full.length > 1 && (session?.role === 'admin' || ownerOf(album) === session?.id);
   const when = fmtRange(album.date, album.endDate); // "24 Nov 2026" / "24–26 Nov 2026"
   const kindTag = <span className={`tl-kind ${isEvent ? 'ev' : 'dy'} ${narrow ? '' : 'chip'}`}><span className="tl-kico"><Icon name={isEvent ? 'sparkle' : 'calendar'} size={narrow ? 12 : 11} strokeWidth={2.4} /></span>{isEvent ? 'Event' : 'Random'}</span>;
   const comments = commentCount.get('album:' + album.id) || 0;
@@ -137,6 +140,18 @@ function Post({ album, side, index, authorFor, only, narrow }) {
           title={comments ? plural(comments, 'comment') : 'Add a comment'} aria-label={comments ? plural(comments, 'comment') : 'Add a comment'}><Icon name="chat" size={15} />{comments}<i className="tl-caret" aria-hidden="true" /></button>
         {images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={15} />{images}</span>}
         {videos > 0 && <span className="tl-pill tl-count tl-vid" title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="video" size={16} />{videos}</span>}
+        {canSeparate && (
+          <button
+            type="button"
+            className="tl-pill tl-split"
+            onClick={() => onSeparate?.(album, full)}
+            title="Separate photos into another card for this day"
+            aria-label={`Separate ${album.title} into another card`}
+          >
+            <Icon name="split" size={14} strokeWidth={2.1} />
+            <span>Separate</span>
+          </button>
+        )}
         <Link href={`/albums/${album.id}`} className="tl-open">Open<Icon name="external" size={14} strokeWidth={2.2} /></Link>
       </footer>
 
@@ -158,7 +173,7 @@ function Post({ album, side, index, authorFor, only, narrow }) {
 
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-function MonthGroup({ month, items, offset = 0, narrow, authorFor, onlyFor }) {
+function MonthGroup({ month, items, offset = 0, narrow, authorFor, onlyFor, onSeparate }) {
   const { byAlbum } = useLibrary();
   const memories = items.reduce((n, a) => n + (byAlbum.get(a.id) || []).length, 0);
   // Alternate sides across the WHOLE timeline (`offset` = posts before this month), so a month with one post doesn't always land on the left.
@@ -180,21 +195,21 @@ function MonthGroup({ month, items, offset = 0, narrow, authorFor, onlyFor }) {
         {!narrow && (
           <div className="tl-col l">
             {!firstLeft && left.length > 0 && right.length > 0 && <div className="tl-spacer" aria-hidden="true" />}
-            {left.map((a) => <Post key={a.id} album={a} side="l" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} narrow={narrow} />)}
+            {left.map((a) => <Post key={a.id} album={a} side="l" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} narrow={narrow} onSeparate={onSeparate} />)}
           </div>
         )}
         <div className="tl-col r">
           {!narrow && firstLeft && left.length > 0 && right.length > 0 && <div className="tl-spacer" aria-hidden="true" />}
-          {right.map((a) => <Post key={a.id} album={a} side="r" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} narrow={narrow} />)}
+          {right.map((a) => <Post key={a.id} album={a} side="r" index={items.indexOf(a)} authorFor={authorFor} only={onlyFor(a)} narrow={narrow} onSeparate={onSeparate} />)}
         </div>
       </div>
     </div>
   );
 }
 
-function YearSection({ data, base = 0, narrow, authorFor, onlyFor }) {
+function YearSection({ data, base = 0, narrow, authorFor, onlyFor, onSeparate }) {
   const { byAlbum } = useLibrary();
-  const items = useMemo(() => [...data.events, ...data.dayAlbums].sort((a, b) => b.date.localeCompare(a.date)), [data]);
+  const items = useMemo(() => [...data.events, ...data.dayAlbums].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)), [data]);
   const months = useMemo(() => {
     const map = new Map();
     for (const a of items) {
@@ -250,7 +265,7 @@ function YearSection({ data, base = 0, narrow, authorFor, onlyFor }) {
         <small>{plural(memories, 'memory', 'memories')}</small>
       </div>
       {months.map(({ month, list }, mi) => (
-        <MonthGroup key={month.key} month={month} items={list} offset={base + months.slice(0, mi).reduce((n, m) => n + m.list.length, 0)} narrow={narrow} authorFor={authorFor} onlyFor={onlyFor} />
+        <MonthGroup key={month.key} month={month} items={list} offset={base + months.slice(0, mi).reduce((n, m) => n + m.list.length, 0)} narrow={narrow} authorFor={authorFor} onlyFor={onlyFor} onSeparate={onSeparate} />
       ))}
     </section>
   );
@@ -272,6 +287,7 @@ function TimelineContent() {
   const [dialog, setDialog] = useState(null); // events step: null | { circle? | draft?, back: 'manage' | 'look' | 'create', from }
   const [manage, setManage] = useState(false);
   const [look, setLook] = useState(null); // name / image / colour step: null | { circle } to edit, or { create: true, draft } for a new circle; `from: 'manage'` adds a Back to Edit circles
+  const [separating, setSeparating] = useState(null); // { album, photos } when splitting a Random card into two cards
   const startNew = (kind = 'other', from = null) => setLook({ create: true, draft: { name: '', icon: '', tint: 0, color: '', kind, albumIds: [] }, from });
   const [circOpen, setCircOpen] = useState(false); // mobile: circles dropdown
   const circRef = useRef(null);
@@ -530,7 +546,14 @@ function TimelineContent() {
 
       <nav className="year-rail" aria-label="Years">{links}</nav>
       {years.length === 0 && <p className="year-empty">{circle ? 'Nothing in this circle yet — edit it to add events or days.' : 'Nothing archived yet.'}</p>}
-      {years.map((y, yi) => <YearSection key={y.year} data={y} base={years.slice(0, yi).reduce((n, v) => n + v.events.length + v.dayAlbums.length, 0)} narrow={narrow} authorFor={authorFor} onlyFor={onlyFor} />)}
+      {years.map((y, yi) => <YearSection key={y.year} data={y} base={years.slice(0, yi).reduce((n, v) => n + v.events.length + v.dayAlbums.length, 0)} narrow={narrow} authorFor={authorFor} onlyFor={onlyFor} onSeparate={(al, phs) => setSeparating({ album: al, photos: phs })} />)}
+      {separating && (
+        <SeparateDayModal
+          album={separating.album}
+          photos={separating.photos}
+          onClose={() => setSeparating(null)}
+        />
+      )}
       </div>
       </div>
     </div>

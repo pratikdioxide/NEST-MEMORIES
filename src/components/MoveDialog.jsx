@@ -17,6 +17,8 @@ export default function MoveDialog({ ids, onClose, onDone }) {
   const [circleSel, setCircleSel] = useState(() => new Set());
   const [title, setTitle] = useState('');
   const [dayName, setDayName] = useState(''); // optional name for the random day
+  const [dayMode, setDayMode] = useState(null); // null (auto) | 'join' | 'separate'
+  const [targetDayId, setTargetDayId] = useState('');
   const [caption, setCaption] = useState(() => (ids.length === 1 ? photoMap.get(ids[0])?.caption || '' : ''));
   const [closing, setClosing] = useState(false);
   const closeRef = useRef(null);
@@ -41,13 +43,28 @@ export default function MoveDialog({ ids, onClose, onDone }) {
 
   const moving = ids.some((id) => photoMap.get(id)?.albumId); // already in an event or day: this is a move
   const thumbs = ids.slice(0, 5).map((id) => photoMap.get(id)).filter(Boolean);
-  const existingDay = albums.find((a) => a.type === 'day' && a.date === when);
+  const existingDays = albums.filter((a) => a.type === 'day' && a.date === when);
+  const allAlreadyInSameDay = existingDays.length === 1 && ids.every((id) => photoMap.get(id)?.albumId === existingDays[0].id);
+  const effectiveDayMode = existingDays.length === 0 ? 'separate' : (dayMode || (allAlreadyInSameDay ? 'separate' : 'join'));
+  const selectedDay = existingDays.find((a) => a.id === targetDayId) || existingDays[0] || null;
   const canSubmit = ids.length > 0 && (mode === 'lobby' || mode === 'event' ? !!albumId : mode === 'day' ? !!when : title.trim() && when);
 
   const submit = (e) => {
     e.preventDefault();
     if (!canSubmit) return;
-    const dest = mode === 'lobby' ? { kind: 'lobby' } : mode === 'event' ? { kind: 'event', albumId } : mode === 'day' ? { kind: 'day', date: when, title: dayName.trim() } : { kind: 'new', title: title.trim(), date: when };
+    const dest = mode === 'lobby'
+      ? { kind: 'lobby' }
+      : mode === 'event'
+        ? { kind: 'event', albumId }
+        : mode === 'day'
+          ? {
+            kind: 'day',
+            date: when,
+            title: dayName.trim(),
+            separate: effectiveDayMode === 'separate',
+            albumId: effectiveDayMode === 'join' && selectedDay ? selectedDay.id : null,
+          }
+          : { kind: 'new', title: title.trim(), date: when };
     const res = actions.filePhotos(ids, dest, { circleIds: [...circleSel], ...(ids.length === 1 && mode !== 'lobby' ? { caption: caption.trim() } : {}) });
     onDone?.(res);
     requestClose();
@@ -100,9 +117,33 @@ export default function MoveDialog({ ids, onClose, onDone }) {
               })()}
               {mode === 'day' && (
                 <>
-                  <label className="lbl">Which day?<input className="field" type="date" value={when} onChange={(e) => setDate(e.target.value)} /></label>
-                  <label className="lbl">Day name (optional)<input className="field" value={dayName} maxLength={200} onChange={(e) => setDayName(e.target.value)} placeholder={existingDay ? existingDay.title : 'e.g. Sunday at the lake'} /></label>
-                  <p className="hint">{existingDay ? `Joins “${existingDay.title}” on ${fmtDate(when)}.` : `Starts a random day on ${fmtDate(when)}.`}{movesDates ? ` Photos taken on another day will show on ${fmtDate(when)} instead.` : ''}</p>
+                  <label className="lbl">Which day?<input className="field" type="date" value={when} onChange={(e) => { setDate(e.target.value); setDayMode(null); setTargetDayId(''); }} /></label>
+                  {existingDays.length > 0 && (
+                    <div className="mv-day-mode" role="radiogroup" aria-label="Random card placement">
+                      <button type="button" role="radio" aria-checked={effectiveDayMode === 'separate'} className={effectiveDayMode === 'separate' ? 'on' : ''} onClick={() => setDayMode('separate')}>
+                        <Icon name="split" size={14} />Separate card
+                      </button>
+                      <button type="button" role="radio" aria-checked={effectiveDayMode === 'join'} className={effectiveDayMode === 'join' ? 'on' : ''} onClick={() => setDayMode('join')}>
+                        <Icon name="calendar" size={14} />Join existing
+                      </button>
+                    </div>
+                  )}
+                  {effectiveDayMode === 'join' && existingDays.length > 1 && (
+                    <label className="lbl">Which card on {fmtDate(when)}?
+                      <select className="field" value={selectedDay?.id || ''} onChange={(e) => setTargetDayId(e.target.value)}>
+                        {existingDays.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <label className="lbl">{effectiveDayMode === 'separate' ? 'New card name (optional)' : 'Day name (optional)'}
+                    <input className="field" value={dayName} maxLength={200} onChange={(e) => setDayName(e.target.value)} placeholder={effectiveDayMode === 'join' && selectedDay ? selectedDay.title : 'e.g. Sunday at the lake'} />
+                  </label>
+                  <p className="hint">
+                    {effectiveDayMode === 'separate'
+                      ? (existingDays.length > 0 ? `Creates a brand-new separate Random card on ${fmtDate(when)}.` : `Starts a random day on ${fmtDate(when)}.`)
+                      : `Joins “${selectedDay.title}” on ${fmtDate(when)}.`}
+                    {movesDates ? ` Photos taken on another day will show on ${fmtDate(when)} instead.` : ''}
+                  </p>
                 </>
               )}
               {mode === 'lobby' && <p className="hint">They leave their event or day and wait in the lobby until you file them somewhere else.</p>}

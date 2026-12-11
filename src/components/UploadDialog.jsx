@@ -21,6 +21,7 @@ export default function UploadDialog() {
   const [albumId, setAlbumId] = useState(upload.albumId || events[0]?.id || '');
   const [title, setTitle] = useState('');
   const [dayName, setDayName] = useState(''); // optional name for the random day(s)
+  const [separateDay, setSeparateDay] = useState(false); // create a brand-new separate Random card even if that date already has one
   const [date, setDate] = useState(''); // new event's date; empty = the earliest photo's date
   const [circleSel, setCircleSel] = useState(() => new Set()); // circles besides All (All is always on)
   const [allDate, setAllDate] = useState('');
@@ -117,7 +118,7 @@ export default function UploadDialog() {
     setFst([]);
     setFpct([]);
     if (!out.length) { warn(lastErr || 'None of those files could be uploaded. Try again.'); return; }
-    const dest = kind === 'event' ? { kind, albumId } : kind === 'new' ? { kind, title: title.trim(), date: evDate } : kind === 'day' ? { kind, title: dayName.trim() } : { kind };
+    const dest = kind === 'event' ? { kind, albumId } : kind === 'new' ? { kind, title: title.trim(), date: evDate } : kind === 'day' ? { kind, title: dayName.trim(), separate: separateDay } : { kind };
     const { albumId: id, albumIds } = actions.uploadPhotos(out, dest, { circleIds: [...circleSel] });
     router.push(id ? `/albums/${id}` : albumIds.length > 1 ? '/photos' : '/lobby');
     requestClose();
@@ -232,12 +233,21 @@ export default function UploadDialog() {
               </div>
             )}
             {kind === 'day' && (
-              <label className="lbl">Day name (optional)
-                <input className="field" value={dayName} maxLength={200} onChange={(e) => setDayName(e.target.value)} placeholder="e.g. Sunday at the lake" />
-              </label>
+              <>
+                <label className="lbl">Day name (optional)
+                  <input className="field" value={dayName} maxLength={200} onChange={(e) => setDayName(e.target.value)} placeholder="e.g. Sunday at the lake" />
+                </label>
+                <label className="up-sep-check">
+                  <input type="checkbox" checked={separateDay} onChange={(e) => setSeparateDay(e.target.checked)} />
+                  <span>
+                    <strong>Create as separate timeline card</strong>
+                    <small>Keep these on their own card even if that day already has one.</small>
+                  </span>
+                </label>
+              </>
             )}
             {kind === 'day' && files.length > 0 && (
-              <p className="hint">{(dayCount > 1 ? `Each photo goes to the day it was taken: ${plural(dayCount, 'day')} (${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}).` : `They go to ${fmtDate(dates[0])}.`)}</p>
+              <p className="hint">{(dayCount > 1 ? `Each photo goes to the day it was taken: ${plural(dayCount, 'day')} (${fmtDate(dates[0])} to ${fmtDate(dates[dates.length - 1])}).` : `${separateDay ? 'Creates a separate card on' : 'They go to'} ${fmtDate(dates[0])}.`)}</p>
             )}
             {kind === 'event' && albumId && (() => {
               const al = events.find((a) => a.id === albumId);

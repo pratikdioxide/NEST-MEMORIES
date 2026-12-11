@@ -58,6 +58,7 @@ const P = {
   install: (<><rect x="5.5" y="3" width="13" height="18" rx="2.5" /><path d="M12 8v6.5M9.2 12l2.8 2.8 2.8-2.8" /><path d="M10 18h4" /></>),
   key: (<><circle cx="8.5" cy="12" r="3.5" /><path d="M12 12h8.5M17.5 12v3M20 12v2.2" /></>),
   alert: (<><path d="M12 3.8 20.4 18.5a1.5 1.5 0 0 1-1.3 2.2H4.9a1.5 1.5 0 0 1-1.3-2.2z" /><path d="M12 9.5v4.5" /><circle cx="12" cy="17" r="0.7" fill="currentColor" /></>),
+  split: (<><rect x="3.5" y="4.5" width="6.5" height="15" rx="2" /><rect x="14" y="4.5" width="6.5" height="15" rx="2" /></>),
 };
 
 export default function Icon({ name, size = 22, className = '', strokeWidth = 2 }) {

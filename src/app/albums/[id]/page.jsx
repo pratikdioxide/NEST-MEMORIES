@@ -10,6 +10,7 @@ import CommentBox from '../../../components/CommentBox';
 import EventEditModal from '../../../components/EventEditModal';
 import PhotoEditDialog from '../../../components/PhotoEditDialog';
 import MoveDialog from '../../../components/MoveDialog';
+import SeparateDayModal from '../../../components/SeparateDayModal';
 import SelBar from '../../../components/SelBar';
 import { CopyButton, DownloadButton, FavSelButton, ShareButtons, VaultSelButton, ZipButton } from '../../../components/PhotoActions';
 import { FavStar } from '../../../components/FavButtons';
@@ -51,6 +52,7 @@ function AlbumContent() {
   const [editing, setEditing] = useState(false);
   const [editor, setEditor] = useState(null);
   const [mover, setMover] = useState(null);
+  const [sepIds, setSepIds] = useState(null); // null | string[] (preselected ids for SeparateDayModal)
 
   const ids = useMemo(() => photos.map((p) => p.id), [photos]);
   const range = useRangeSelect({ order: ids, sel, setSel, canPick: (pid) => { const ph = photos.find((x) => x.id === pid); return Boolean(ph && editable(ph)); } });
@@ -114,6 +116,11 @@ function AlbumContent() {
             {canEditAlbum && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)}>
                 <Icon name="edit" size={15} />Edit
+              </button>
+            )}
+            {canEditAlbum && album.type === 'day' && photos.length > 1 && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSepIds([])}>
+                <Icon name="split" size={15} />Separate
               </button>
             )}
             <button type="button" className={`btn btn-sm ${selecting ? 'btn-sun sel-done' : 'btn-ghost'}`} disabled={!photos.length} onClick={() => (selecting ? stop() : setSelecting(true))}>
@@ -193,6 +200,9 @@ function AlbumContent() {
           onClose={stop}
           primary={<>
             <button type="button" className="btn btn-primary btn-sm" disabled={!chosenMine.length} onClick={() => setMover(chosenMine.map((p) => p.id))}><Icon name="folder" size={15} />Move to…</button>
+            {canEditAlbum && album.type === 'day' && chosenMine.length > 0 && chosenMine.length < photos.length && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSepIds(chosenMine.map((p) => p.id))}><Icon name="split" size={15} />Separate card</button>
+            )}
             <button type="button" className="btn btn-ghost btn-sm" disabled={!chosenMine.length} onClick={() => setEditor(chosenMine.map((p) => p.id))}><Icon name="calendar" size={15} />Date &amp; circles</button>
             <FavSelButton photos={chosen} onDone={stop} />
             <DownloadButton photos={chosen} />
@@ -218,6 +228,15 @@ function AlbumContent() {
       )}
       {editor && <PhotoEditDialog ids={editor} onClose={() => setEditor(null)} onDone={stop} />}
       {mover && <MoveDialog ids={mover} onClose={() => setMover(null)} onDone={stop} />}
+      {sepIds !== null && (
+        <SeparateDayModal
+          album={album}
+          photos={photos}
+          initialSelected={sepIds}
+          onClose={() => setSepIds(null)}
+          onDone={stop}
+        />
+      )}
     </div>
   );
 }
