@@ -1,6 +1,8 @@
-/* Streams a single photo, video, or thumbnail from Telegram with Range support.
+/* Streams a single photo, video, or thumbnail from Telegram with chunked Range support,
+   ETag revalidation, HEAD metadata support, and bounded server chunk caching.
    Strictly enforces session auth and Private Vault isolation (owner + active vault cookie). */
 import { COOKIE } from '../../../../core/auth';
+import { parseMediaRange } from '../../../../core/videoRange.mjs';
 import { dbConfigured } from '../../../../server/db';
 import { photoAccess } from '../../../../server/library';
 import { getDocInfo, streamRange, telegramConfigured } from '../../../../server/telegram';
@@ -12,33 +14,13 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 3600;
 
-function parseRange(header, total) {
-  if (!header) return null;
-  const m = /^bytes=(\d*)-(\d*)$/i.exec(header.trim());
-  if (!m) return { invalid: true };
-  let start = m[1] === '' ? null : parseInt(m[1], 10);
-  let end = m[2] === '' ? null : parseInt(m[2], 10);
-  if (start === null && end === null) return { invalid: true };
-  if (start === null) {
-    const suffix = Math.min(total, end);
-    start = Math.max(0, total - suffix);
-    end = total - 1;
-  } else {
-    if (end === null || end >= total) end = total - 1;
-  }
-  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || end >= total) {
-    return { invalid: true };
-  }
-  return { start, end };
-}
-
-export async function GET(req, { params }) {
+async function resolveMedia(req, params) {
   const auth = await verifyServerSession(req.cookies.get(COOKIE)?.value);
-  if (!auth) return unauthorizedResponse(req);
-  if (!dbConfigured()) return new Response('Database not configured', { status: 503 });
+  if (!auth) return { error: unauthorizedResponse(req) };
+  if (!dbConfigured()) return { error: new Response('Database not configured', { status: 503 }) };
 
   const id = String(params?.id || '').slice(0, 80);
-  if (!id) return new Response('Not found', { status: 404 });
+  if (!id) return { error: new Response('Not found', { status: 404 }) };
 
   const vaultUnlocked = Boolean(verifyVaultToken(req.cookies.get(VAULT_COOKIE)?.value, auth.userId, auth.sid));
   let row;
@@ -46,11 +28,11 @@ export async function GET(req, { params }) {
     row = await photoAccess(auth.userId, id, { vaultUnlocked });
   } catch (e) {
     console.error('[media] lookup failed:', e?.message || e);
-    return new Response('Lookup failed', { status: 502 });
+    return { error: new Response('Lookup failed', { status: 502 }) };
   }
 
-  if (!row) return new Response('Not found', { status: 404 });
-  if (row === 'denied') return new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  if (!row) return { error: new Response('Not found', { status: 404 }) };
+  if (row === 'denied') return { error: new Response('Forbidden', { status: 403, headers: { 'Cache-Control': 'no-store' } }) };
 
   const url = new URL(req.url);
   const wantThumb = url.searchParams.get('thumb') === '1';
@@ -59,16 +41,18 @@ export async function GET(req, { params }) {
 
   const useThumb = wantThumb && Number(row.thumb_msg_id) > 0;
   const msgId = useThumb ? Number(row.thumb_msg_id) : Number(row.tg_msg_id);
-  if (!msgId) return new Response('Not found', { status: 404 });
+  if (!msgId) return { error: new Response('Not found', { status: 404 }) };
 
   if (!telegramConfigured()) {
-    return new Response('Media storage is not configured yet.', {
-      status: 503,
-      headers: {
-        'Cache-Control': 'no-store',
-        ...(isVaulted ? { 'X-Nest-Vault': '1' } : {}),
-      },
-    });
+    return {
+      error: new Response('Media storage is not configured yet.', {
+        status: 503,
+        headers: {
+          'Cache-Control': 'no-store',
+          ...(isVaulted ? { 'X-Nest-Vault': '1' } : {}),
+        },
+      }),
+    };
   }
 
   let info;
@@ -76,13 +60,55 @@ export async function GET(req, { params }) {
     info = await getDocInfo(msgId);
   } catch (e) {
     console.error('[media] telegram doc lookup failed:', e?.message || e);
-    return new Response('Media unavailable', { status: 502, headers: { 'Cache-Control': 'no-store' } });
+    return { error: new Response('Media unavailable', { status: 502, headers: { 'Cache-Control': 'no-store' } }) };
   }
-  if (!info || !info.size) return new Response('Not found', { status: 404 });
+  if (!info || !info.size) return { error: new Response('Not found', { status: 404 }) };
 
   const total = Number(info.size);
+  const contentType = useThumb ? 'image/jpeg' : (row.mime || info.mime || 'application/octet-stream');
+  const etag = `"nest-${row.id}-${msgId}-${total}"`;
+  return { row, msgId, total, contentType, etag, useThumb, wantDownload, isVaulted };
+}
+
+export async function HEAD(req, { params }) {
+  const ctx = await resolveMedia(req, params);
+  if (ctx.error) return ctx.error;
+
+  const { total, contentType, etag, isVaulted } = ctx;
+  const headers = {
+    'Content-Type': contentType,
+    'Content-Length': String(total),
+    'Accept-Ranges': 'bytes',
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': isVaulted ? 'no-store, private' : 'private, max-age=31536000, immutable',
+    ...(isVaulted ? { 'X-Nest-Vault': '1' } : { ETag: etag }),
+  };
+  return new Response(null, { status: 200, headers });
+}
+
+export async function GET(req, { params }) {
+  const ctx = await resolveMedia(req, params);
+  if (ctx.error) return ctx.error;
+
+  const { row, msgId, total, contentType, etag, useThumb, wantDownload, isVaulted } = ctx;
   const rangeHeader = req.headers.get('range');
-  const range = parseRange(rangeHeader, total);
+
+  if (!isVaulted && !rangeHeader && !wantDownload) {
+    const inm = req.headers.get('if-none-match');
+    if (inm && inm.trim() === etag) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          ETag: etag,
+          'Cache-Control': 'private, max-age=31536000, immutable',
+          'Accept-Ranges': 'bytes',
+        },
+      });
+    }
+  }
+
+  const isVideo = row.kind === 'video' && !useThumb;
+  const range = parseMediaRange(rangeHeader, total, { isVideo, download: wantDownload });
   if (range?.invalid) {
     return new Response('Range Not Satisfiable', {
       status: 416,
@@ -94,8 +120,7 @@ export async function GET(req, { params }) {
   const end = range ? range.end : total - 1;
   const length = end - start + 1;
 
-  const contentType = useThumb ? 'image/jpeg' : (row.mime || info.mime || 'application/octet-stream');
-  const it = streamRange(msgId, start, end)[Symbol.asyncIterator]();
+  const it = streamRange(msgId, start, end, { cacheable: !isVaulted })[Symbol.asyncIterator]();
   const body = new ReadableStream({
     async pull(controller) {
       try {
@@ -120,6 +145,7 @@ export async function GET(req, { params }) {
     'Cache-Control': isVaulted ? 'no-store, private' : 'private, max-age=31536000, immutable',
   };
   if (isVaulted) headers['X-Nest-Vault'] = '1';
+  else headers.ETag = etag;
   if (range) headers['Content-Range'] = `bytes ${start}-${end}/${total}`;
   if (wantDownload) {
     const safe = cleanName(row.name, `${row.kind === 'video' ? 'video' : 'photo'}-${row.id}`);

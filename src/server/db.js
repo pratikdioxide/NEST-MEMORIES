@@ -91,6 +91,7 @@ alter table photos add column if not exists circle_ids jsonb not null default '[
 alter table photos add column if not exists deleted_at timestamptz;
 alter table photos add column if not exists deleted_via text;
 alter table photos add column if not exists deleted_by text;
+alter table photos add column if not exists sprite_meta jsonb;
 alter table albums add column if not exists deleted_at timestamptz;
 alter table albums add column if not exists deleted_keep jsonb not null default '[]'::jsonb;
 create table if not exists tg_ignored (msg_id bigint primary key);

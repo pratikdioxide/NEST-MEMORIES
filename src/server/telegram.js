@@ -6,6 +6,7 @@ import { TelegramClient, Api } from 'telegram';
 import { StringSession } from 'telegram/sessions/StringSession';
 import { CustomFile } from 'telegram/client/uploads';
 import bigInt from 'big-integer'; // GramJS wants this type for offsets, not native BigInt
+import { getCachedChunk, getOrFetchChunk, setCachedChunk } from './mediaCache';
 
 const g = globalThis;
 const S = (g.__nestTg = g.__nestTg || { client: null, channel: null, connecting: null, booted: false, docs: new Map() });
@@ -170,47 +171,99 @@ export async function getDocInfo(msgId) {
 
 const CHUNK = 512 * 1024; // Telegram wants offsets aligned to the request size, so we align and skip
 
-async function* iterate(doc, start, end) {
+async function* iterate(doc, start, end, { msgId = 0, cacheable = true } = {}) {
   const length = end - start + 1;
   const alignedStart = Math.floor(start / CHUNK) * CHUNK;
-  const skipBytes = start - alignedStart;
-  const chunks = Math.ceil((skipBytes + length) / CHUNK);
+  const alignedEnd = Math.floor(end / CHUNK) * CHUNK;
+  const totalChunks = Math.floor((alignedEnd - alignedStart) / CHUNK) + 1;
+
   const { client } = await getTelegram();
   const loc = doc.isPhoto
     ? new Api.InputPhotoFileLocation({ id: doc.photo.id, accessHash: doc.photo.accessHash, fileReference: doc.photo.fileReference, thumbSize: doc.best.type })
     : new Api.InputDocumentFileLocation({ id: doc.id, accessHash: doc.accessHash, fileReference: doc.fileReference, thumbSize: '' });
   const dcId = doc.isPhoto ? doc.photo.dcId : doc.dcId;
 
+  const sliceFor = (buf, chunkOffset) => {
+    const sliceStart = Math.max(0, start - chunkOffset);
+    const sliceEnd = Math.min(buf.length, end - chunkOffset + 1);
+    return sliceStart < sliceEnd ? buf.subarray(sliceStart, sliceEnd) : null;
+  };
+
   let sent = 0;
-  let skipped = 0;
-  for await (const chunk of client.iterDownload({ file: loc, requestSize: CHUNK, offset: bigInt(alignedStart), limit: chunks, dcId })) {
-    if (sent >= length) break;
-    let buf = Buffer.from(chunk);
-    if (skipped < skipBytes) {
-      const n = Math.min(skipBytes - skipped, buf.length);
-      skipped += n;
-      buf = buf.subarray(n);
+  let idx = 0;
+  while (idx < totalChunks && sent < length) {
+    const chunkOffset = alignedStart + idx * CHUNK;
+    // Fast path: serve contiguous cached chunks directly from RAM (0ms, zero Telegram traffic)
+    if (cacheable && msgId) {
+      const hit = getCachedChunk(msgId, chunkOffset);
+      if (hit) {
+        const piece = sliceFor(hit, chunkOffset);
+        if (piece && piece.length) {
+          sent += piece.length;
+          yield piece;
+        }
+        idx += 1;
+        continue;
+      }
     }
-    if (!buf.length) continue;
-    const take = Math.min(buf.length, length - sent);
-    sent += take;
-    yield buf.subarray(0, take);
+
+    // Count contiguous uncached chunks so we issue one clean sequential Telegram run
+    let runCount = 1;
+    while (idx + runCount < totalChunks) {
+      const nextOffset = alignedStart + (idx + runCount) * CHUNK;
+      if (cacheable && msgId && getCachedChunk(msgId, nextOffset)) break;
+      runCount += 1;
+    }
+
+    if (runCount === 1 && cacheable && msgId) {
+      // Single chunk probe (e.g. MP4 moov header/tail): deduplicate concurrent requests
+      const buf = await getOrFetchChunk(msgId, chunkOffset, async () => {
+        for await (const raw of client.iterDownload({ file: loc, requestSize: CHUNK, offset: bigInt(chunkOffset), limit: 1, dcId })) {
+          return Buffer.from(raw);
+        }
+        return Buffer.alloc(0);
+      }, { cacheable: true });
+      if (!buf || !buf.length) break;
+      const piece = sliceFor(buf, chunkOffset);
+      if (piece && piece.length) {
+        sent += piece.length;
+        yield piece;
+      }
+      idx += 1;
+    } else {
+      let fetched = 0;
+      for await (const raw of client.iterDownload({ file: loc, requestSize: CHUNK, offset: bigInt(chunkOffset), limit: runCount, dcId })) {
+        if (sent >= length) break;
+        const buf = Buffer.from(raw);
+        const curOffset = chunkOffset + fetched * CHUNK;
+        if (cacheable && msgId && buf.length) setCachedChunk(msgId, curOffset, buf);
+        const piece = sliceFor(buf, curOffset);
+        if (piece && piece.length) {
+          sent += piece.length;
+          yield piece;
+        }
+        fetched += 1;
+      }
+      if (fetched === 0) break;
+      idx += fetched;
+    }
   }
 }
 
 /* Async generator of Buffers for bytes [start, end]. Refreshes an expired file reference once, if nothing was sent yet. */
-export async function* streamRange(msgId, start, end) {
+export async function* streamRange(msgId, start, end, opts = {}) {
+  const cacheable = opts.cacheable !== false;
   let doc = await loadDoc(msgId);
   if (!doc) throw new Error('not-found');
   let yielded = false;
   try {
-    for await (const b of iterate(doc, start, end)) { yielded = true; yield b; }
+    for await (const b of iterate(doc, start, end, { msgId, cacheable })) { yielded = true; yield b; }
   } catch (e) {
     if (!yielded && String(e).includes('FILE_REFERENCE')) {
       S.docs.delete(msgId);
       doc = await loadDoc(msgId, true);
       if (!doc) throw new Error('not-found');
-      for await (const b of iterate(doc, start, end)) yield b;
+      for await (const b of iterate(doc, start, end, { msgId, cacheable })) yield b;
     } else throw e;
   }
 }
@@ -303,7 +356,7 @@ export function describeMessage(m) {
     const isImage = mime.startsWith('image/');
     if (!isVideo && !isImage) return null;
     if (has('DocumentAttributeSticker') || has('DocumentAttributeCustomEmoji')) return null;
-    if (/^(preview\.jpg|nest-preview-)/i.test(fileName)) return null; // the previews this app stores itself
+    if (/^(preview\.jpg|nest-preview-|nest-sprite-)/i.test(fileName)) return null; // previews & video sprite sheets this app stores itself
     const vid = has('DocumentAttributeVideo');
     const img = has('DocumentAttributeImageSize');
     const t = (d.thumbs || []).filter((x) => x.w && x.h).sort((a, b) => b.w * b.h - a.w * a.h)[0];

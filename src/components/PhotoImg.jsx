@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
+import VideoPlayer from './VideoPlayer';
 import { fmtDur, hash } from '../core/utils';
 
 const FALL = ['#2a2a2a', '#3d3d3d', '#525252', '#666666', '#7a7a7a', '#8f8f8f'];
@@ -21,19 +22,9 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
   const tag = isVideo && !full && badge !== 'none'
     ? <span className={`vid-badge ${badge === 'sm' ? 'sm' : ''}`} aria-label={fmtDur(photo.duration) ? `Video, ${fmtDur(photo.duration)}` : 'Video'}><Icon name="play" size={badge === 'sm' ? 8 : 12} />{fmtDur(photo.duration)}</span>
     : null;
-  if (failed && full && isVideo && !still) {
-    // The browser can't play this one (often an iPhone HEVC clip). Say so and offer the file.
-    return (
-      <div className={`vid-fail ${className}`} style={style} role="alert">
-        <p>This video can’t be played in the browser.</p>
-        <a className="btn btn-primary btn-sm" href={`/api/media/${photo.id}?download=1`} download>Download it instead</a>
-      </div>
-    );
-  }
   if (full && isVideo && !still) {
     return (
-      <video src={photo.src} poster={photo.thumb || undefined} className={className} style={style} controls playsInline preload={photo.thumb ? 'none' : 'metadata'} controlsList="nodownload"
-        aria-label={alt ?? (photo.caption || 'Video')} onError={() => setFailed(true)} />
+      <VideoPlayer photo={photo} className={className} style={style} alt={alt} />
     );
   }
   if (!full && isVideo && !photo.thumb) {

@@ -376,22 +376,27 @@ button.collage-cell:hover img { transform: scale(1.05); }
 .lobby-add:hover { background: var(--terra); color: #fff; }
 @media (hover: none) { .lobby-add { opacity: 1; transform: none; } }
 
-/* Sticky note with the Telegram channel commands (admin only): top right of the Lobby header, follows the light / dark theme */
+/* Telegram channel commands dropdown (admin only): same clean dropdown button on PC and mobile, aligned on the same row as the Lobby title */
 .lobby-head { position: relative; }
-.tg-note { position: absolute; top: 34px; right: 0; width: 270px; max-width: 46%; padding: 11px 14px; background: var(--surface-2); color: var(--text); border: 1px solid var(--line-strong); border-radius: 4px 4px 14px 4px; box-shadow: var(--shadow); transform: rotate(1.2deg); font-size: 0.82rem; line-height: 1.4; }
-.tg-note b { display: block; margin-bottom: 4px; font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.tg-note p { margin: 2px 0; max-width: none; font-size: inherit; color: var(--text); }
-.tg-note code { padding: 1px 5px; border-radius: 4px; background: var(--surface-3); font-weight: 700; color: var(--text); }
-.tg-note-wrap { display: contents; }
-.tg-note-btn { display: none; }
+.lobby-head-inner { width: 100%; min-width: 0; }
+.lobby-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: nowrap; }
+.lobby-title-row h1 { margin-bottom: 0; }
+.tg-note-wrap { position: relative; flex-shrink: 0; z-index: 25; }
+.tg-note-btn { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; box-shadow: var(--shadow-sm); transition: background-color 0.16s, border-color 0.16s, color 0.16s; }
+.tg-note-btn:hover { background: var(--surface-2); border-color: var(--text); }
+.tg-note-wrap.open .tg-note-btn { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+.tg-note-btn .icon:last-child, .tg-note-btn svg:last-child { transition: transform 0.2s var(--ease); }
+.tg-note-wrap.open .tg-note-btn svg:last-child { transform: rotate(180deg); }
+.tg-note { display: none; position: absolute; top: calc(100% + 8px); right: 0; width: min(300px, calc(100vw - 32px)); padding: 12px 14px; background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: var(--shadow-lg); font-size: 0.82rem; line-height: 1.45; z-index: 30; }
+.tg-note-wrap.open .tg-note { display: block; animation: tgDropIn 0.16s var(--ease); }
+@keyframes tgDropIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+.tg-note b { display: block; margin-bottom: 6px; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.tg-note p { margin: 4px 0; max-width: none; font-size: inherit; color: var(--text); }
+.tg-note code { padding: 1px 6px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 700; color: var(--text); }
 @media (max-width: 640px) {
   .lobby-head { flex-direction: column; align-items: stretch; gap: 0; }
-  .tg-note-wrap { display: block; position: absolute; top: 6px; right: 0; z-index: 20; }
-  .tg-note-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
-  .tg-note-btn .icon:last-child, .tg-note-btn svg:last-child { transition: transform 0.2s; }
-  .tg-note-wrap.open .tg-note-btn svg:last-child { transform: rotate(180deg); }
-  .tg-note { display: none; position: absolute; top: 42px; right: 0; width: min(290px, 86vw); max-width: none; margin: 0; padding: 10px 12px; font-size: 0.76rem; line-height: 1.35; transform: none; border-radius: 12px; box-shadow: var(--shadow-lg); }
-  .tg-note-wrap.open .tg-note { display: block; }
-  .tg-note b { font-size: 0.64rem; margin-bottom: 3px; }
-  .tg-note code { padding: 0 4px; }
+  .tg-note-btn { height: 34px; padding: 0 11px; gap: 6px; font-size: 0.78rem; }
+  .tg-note { width: min(290px, calc(100vw - 24px)); padding: 10px 12px; font-size: 0.78rem; line-height: 1.38; }
+  .tg-note b { font-size: 0.66rem; margin-bottom: 4px; }
+  .tg-note code { padding: 0 5px; }
 }

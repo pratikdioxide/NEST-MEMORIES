@@ -48,8 +48,13 @@ function LobbyContent() {
   useEffect(() => {
     if (!cmdOpen) return undefined;
     const away = (e) => { if (cmdRef.current && !cmdRef.current.contains(e.target)) setCmdOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setCmdOpen(false); };
     document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [cmdOpen]);
 
   // Freshly added photos land in the lobby: tell the person, with a quick way to file them.
@@ -113,9 +118,33 @@ function LobbyContent() {
   return (
     <div className="lobby">
       <header className="lobby-head">
-        <div>
+        <div className="lobby-head-inner">
           <p className="eyebrow">Waiting room</p>
-          <h1>Lobby</h1>
+          <div className="lobby-title-row">
+            <h1>Lobby</h1>
+            {admin && (
+              <div className={`tg-note-wrap ${cmdOpen ? 'open' : ''}`} ref={cmdRef}>
+                <button
+                  type="button"
+                  className="tg-note-btn"
+                  onClick={() => setCmdOpen((o) => !o)}
+                  aria-expanded={cmdOpen}
+                  aria-controls="tg-commands"
+                >
+                  <Icon name="terminal" size={15} strokeWidth={2.1} />
+                  <span>Commands</span>
+                  <Icon name="down" size={14} />
+                </button>
+                <aside id="tg-commands" className="tg-note" aria-label="Telegram channel commands">
+                  <b>Channel commands</b>
+                  <p><code>#in</code> next uploads go to Ashish</p>
+                  <p><code>#out</code> back to your lobby</p>
+                  <p><code>#check</code> show current mode</p>
+                  <p><code>#ashish</code> in a caption: that one to Ashish</p>
+                </aside>
+              </div>
+            )}
+          </div>
           {!admin && <p>Photos that don’t belong to an event yet. They wait here until you give them a home.</p>}
           <div className="lobby-actions">
             <button type="button" className="btn btn-primary" onClick={() => openUpload({ dest: 'lobby' })}><Icon name="plus" size={17} strokeWidth={2.3} />Add to lobby</button>
@@ -134,20 +163,6 @@ function LobbyContent() {
             )}
           </div>
         </div>
-        {admin && (
-          <div className={`tg-note-wrap ${cmdOpen ? 'open' : ''}`} ref={cmdRef}>
-            <button type="button" className="tg-note-btn" onClick={() => setCmdOpen((o) => !o)} aria-expanded={cmdOpen} aria-controls="tg-commands">
-              <Icon name="chat" size={15} />Commands<Icon name="down" size={14} />
-            </button>
-            <aside id="tg-commands" className="tg-note" aria-label="Telegram channel commands">
-              <b>Channel commands</b>
-              <p><code>#in</code> next uploads go to Ashish</p>
-              <p><code>#out</code> back to your lobby</p>
-              <p><code>#check</code> show current mode</p>
-              <p><code>#ashish</code> in a caption: that one to Ashish</p>
-            </aside>
-          </div>
-        )}
       </header>
 
       {lobby.length === 0 ? (

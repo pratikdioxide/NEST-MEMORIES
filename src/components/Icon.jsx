@@ -59,6 +59,15 @@ const P = {
   key: (<><circle cx="8.5" cy="12" r="3.5" /><path d="M12 12h8.5M17.5 12v3M20 12v2.2" /></>),
   alert: (<><path d="M12 3.8 20.4 18.5a1.5 1.5 0 0 1-1.3 2.2H4.9a1.5 1.5 0 0 1-1.3-2.2z" /><path d="M12 9.5v4.5" /><circle cx="12" cy="17" r="0.7" fill="currentColor" /></>),
   split: (<><rect x="3.5" y="4.5" width="6.5" height="15" rx="2" /><rect x="14" y="4.5" width="6.5" height="15" rx="2" /></>),
+  terminal: (<><rect x="3" y="4.5" width="18" height="15" rx="3" /><path d="m7.5 9.8 3 2.2-3 2.2M12.8 14.5h3.7" /></>),
+  volume: (<><path d="M11 5.5 6.5 9H3.5v6h3L11 18.5z" /><path d="M15.5 8.8a4.5 4.5 0 0 1 0 6.4M18.3 6.3a8 8 0 0 1 0 11.4" /></>),
+  volumeLow: (<><path d="M11 5.5 6.5 9H3.5v6h3L11 18.5z" /><path d="M15.5 8.8a4.5 4.5 0 0 1 0 6.4" /></>),
+  volumeOff: (<><path d="M11 5.5 6.5 9H3.5v6h3L11 18.5z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></>),
+  maximize: <path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15" />,
+  minimize: <path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20" />,
+  pip: (<><rect x="3" y="4.5" width="18" height="14" rx="2.5" /><rect x="12" y="11" width="7" height="5" rx="1.2" fill="currentColor" stroke="none" /></>),
+  skipBack: (<><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9" /><path d="M4.5 4.5V9H9" /></>),
+  skipFwd: (<><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9" /><path d="M19.5 4.5V9H15" /></>),
 };
 
 export default function Icon({ name, size = 22, className = '', strokeWidth = 2 }) {

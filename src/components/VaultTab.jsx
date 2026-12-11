@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from './Icon';
+import VideoPlayer from './VideoPlayer';
 import { useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { confirmDialog } from '../core/confirm';
@@ -187,7 +188,7 @@ function VaultLightbox({ photos, index, onChangeIndex, onClose, onRestore, onDel
         </div>
         <div className="pv-lb-stage">
           {photo.kind === 'video' ? (
-            <video key={photo.id} src={photo.src} poster={photo.thumb || undefined} controls autoPlay playsInline className="pv-lb-media" />
+            <VideoPlayer key={photo.id} photo={photo} autoPlay isVaulted className="pv-lb-media pv-vp" />
           ) : (
             <img key={photo.id} src={photo.src} alt={photo.caption || photo.name || 'Vault photo'} className="pv-lb-media" draggable={false} />
           )}
