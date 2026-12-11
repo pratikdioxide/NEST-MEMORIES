@@ -2,14 +2,14 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import VideoPlayer from './VideoPlayer';
-import { fmtDur, hash } from '../core/utils';
+import { fmtBytes, fmtDur, hash } from '../core/utils';
 
 const FALL = ['#2a2a2a', '#3d3d3d', '#525252', '#666666', '#7a7a7a', '#8f8f8f'];
 
 /* Photos are <img>. A video becomes a real <video> only when shown full-size (the viewer); everywhere else, or with `still`, it is its poster frame.
    A video preview carries a small play + length badge in its corner (`badge`: 'md' default, 'sm' for small thumbnails, 'none' for tiny ones or big stills).
    The parent of a preview must be position: relative (all the tiles are). */
-export default function PhotoImg({ photo, full = false, still = false, eager = false, className = '', alt, style, badge = 'md' }) {
+export default function PhotoImg({ photo, full = false, still = false, eager = false, className = '', alt, style, badge = 'md', showSize = false }) {
   const [failed, setFailed] = useState(false);
   const isVideo = photo.kind === 'video';
   const src = full && !(isVideo && still) ? photo.src : photo.thumb || photo.src;
@@ -22,6 +22,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
   const tag = isVideo && !full && badge !== 'none'
     ? <span className={`vid-badge ${badge === 'sm' ? 'sm' : ''}`} aria-label={fmtDur(photo.duration) ? `Video, ${fmtDur(photo.duration)}` : 'Video'}><Icon name="play" size={badge === 'sm' ? 8 : 12} />{fmtDur(photo.duration)}</span>
     : null;
+  const sizeTag = showSize && !full && Number(photo.size) > 0 ? <span className="size-badge" aria-label={`File size ${fmtBytes(photo.size)}`}>{fmtBytes(photo.size)}</span> : null;
   if (full && isVideo && !still) {
     return (
       <VideoPlayer photo={photo} className={className} style={style} alt={alt} />
@@ -37,6 +38,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
           <Icon name="play" size={22} />
         </div>
         {tag}
+        {sizeTag}
       </>
     );
   }
@@ -47,6 +49,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
       <>
         <div className={`ph-fallback ${className}`} style={{ ...style, background: `linear-gradient(135deg, ${a}, ${b})` }} role="img" aria-label={alt || photo.caption || 'Photo'} />
         {tag}
+        {sizeTag}
       </>
     );
   }
@@ -56,6 +59,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
       <img ref={holdImg} src={src} alt={alt ?? (photo.caption || 'Photo')} className={className} style={style}
         loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false" onError={() => setFailed(true)} />
       {tag}
+      {sizeTag}
       {photo.pending && <span className="ph-pending" role="status" aria-label="Saving your edit"><i /></span>}
     </>
   );

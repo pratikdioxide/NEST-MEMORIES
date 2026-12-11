@@ -139,7 +139,7 @@ function FavouritesContent() {
                           onClick={(e) => (selecting ? range.pick(p.id, e.shiftKey) : openViewer(ids, indexOf.get(p.id), al ? { albumId: al.id } : { title: 'Favourites' }))}
                           aria-pressed={selecting ? sel.has(p.id) : undefined}
                           aria-label={`Open ${al ? al.title + ' · ' : ''}${fmtDate(p.takenAt)}`}>
-                          <PhotoImg photo={p} />
+                          <PhotoImg photo={p} showSize />
                           <FavHeart inline id={p.id} on={favPhotoIds.has(p.id)} toggle={actions.toggleFavPhoto} className="on-tile" />
                           {selecting && <span className="tile-check">{sel.has(p.id) && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
                           <OwnerBadge item={p} compact className="ap-owner" />

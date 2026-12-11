@@ -153,3 +153,9 @@
 .comment-form input:focus { outline: none; border-color: color-mix(in srgb, var(--terra) 55%, var(--line-strong)); box-shadow: none; }
 .comment-form .btn { flex: none; height: 42px; }
 
+
+/* File size (MB / GB) shown inside every photo and video tile, bottom-right */
+.size-badge { position: absolute; right: 7px; bottom: 7px; z-index: 2; padding: 3px 7px; border-radius: 999px; background: rgba(0, 0, 0, 0.62); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 1; letter-spacing: 0.01em; pointer-events: none; white-space: nowrap; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.masonry-sm .size-badge, .ap-cell .size-badge { right: 4px; bottom: 4px; padding: 2px 5px; font-size: 9px; }
+.tile .tile-badge { bottom: 32px; } /* comment count sits above the size */
+.lobby-tile .size-badge { right: 34px; }

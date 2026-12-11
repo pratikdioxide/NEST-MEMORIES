@@ -198,7 +198,7 @@ function LobbyContent() {
                             onClick={(e) => (selecting ? (editable(p) && range.pick(p.id, e.shiftKey)) : openViewer(ids, i, { title: 'Lobby' }))}
                             aria-pressed={selecting ? on : undefined}
                             aria-label={selecting ? `Select photo ${i + 1}` : `Open photo ${i + 1}`}>
-                            <PhotoImg photo={p} />
+                            <PhotoImg photo={p} showSize />
                             <span className="lobby-tile-date">{fmtDate(p.takenAt, false)}</span>
                             {selecting && editable(p) && <span className="tile-check">{on && <Icon name="check" size={16} strokeWidth={3.2} />}</span>}
                           </button>

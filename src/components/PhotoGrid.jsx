@@ -58,7 +58,7 @@ export default function PhotoGrid({ photos, onOpen, selecting = false, selected,
                       onClick={(e) => (selecting ? onToggle(p.id, e.shiftKey) : onOpen(i))}
                       aria-pressed={selecting ? !!on : undefined}
                       aria-label={selecting ? `Select photo ${p.caption || i + 1}` : `Open photo ${p.caption || i + 1}`}>
-                      <PhotoImg photo={p} />
+                      <PhotoImg photo={p} showSize />
                       {extra?.(p)}
                       <FavHeart inline id={p.id} on={favPhotoIds.has(p.id)} toggle={actions.toggleFavPhoto} className="on-tile" />
                       {n > 0 && !selecting && <span className="tile-badge"><Icon name="chat" size={13} strokeWidth={2.6} />{n}</span>}

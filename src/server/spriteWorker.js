@@ -46,12 +46,34 @@ export async function spriteStatus() {
   ]);
   const r = c.rows[0];
   const pending = Math.max(0, r.total - r.done - r.failed - r.big);
+  const [fl, sk, vt] = await Promise.all([
+    query(`select id, name, size, sprite_error from photos where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) >= ${MAX_TRIES} order by size desc limit 200`),
+    query(`select id, name, size from photos where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) < ${MAX_TRIES} and size > $1 order by size desc limit 200`, [MAX_BYTES]),
+    query("select count(*)::int as n, coalesce(sum(size), 0)::bigint as bytes from photos where kind = 'video' and deleted_at is null and vault_owner is not null"),
+  ]);
+  const maxMb = Math.round(MAX_BYTES / 1048576);
   return {
+    failedList: fl.rows.map((x) => ({ id: x.id, name: x.name || 'Video', size: Number(x.size) || 0, reason: x.sprite_error || 'Failed 3 times (no reason was saved; press “Try the failed ones again” to see it).' })),
+    skippedList: sk.rows.map((x) => ({ id: x.id, name: x.name || 'Video', size: Number(x.size) || 0, reason: `Bigger than the ${maxMb} MB limit, so the server skips it (it would fill the temporary disk).` })),
+    vault: { count: vt.rows[0].n, bytes: Number(vt.rows[0].bytes) || 0, reason: 'Private Vault videos are never processed by the server.' },
     state, total: r.total, done: r.done, failed: r.failed, tooBig: r.big, pending,
     maxMb: Math.round(MAX_BYTES / 1048576),
     working: ST.busy ? ST.current : null,
     lastError: ST.lastError,
   };
+}
+
+/* Plain-words reason for a failed video (shown in Settings -> Video previews) */
+function reasonOf(e) {
+  const m = String(e?.message || e || '');
+  if (m.includes('video-not-found-in-telegram')) return 'The video file could not be found in Telegram (it may have been removed).';
+  if (m.includes('download-incomplete')) return 'The download from Telegram stopped early, so the video was incomplete.';
+  if (m.includes('too-big')) return 'The video is bigger than the size limit.';
+  if (m.includes('ffmpeg-static')) return 'The server has no video tool (ffmpeg) for this system.';
+  if (/ENOSPC/.test(m)) return 'The server ran out of temporary disk space.';
+  if (/timeout|ETIMEDOUT|ECONNRESET|FLOOD|network/i.test(m)) return `Telegram or the network was not reachable (${m.slice(0, 80)}).`;
+  if (/ffmpeg|ffprobe|probe|frame|sheet/i.test(m)) return `The video could not be read or converted (${m.slice(0, 100)}).`;
+  return m.slice(0, 160) || 'Unknown error.';
 }
 
 /* "Try the failed ones again" */
@@ -159,9 +181,11 @@ async function tick() {
     try {
       await processVideo(v);
       ST.lastError = null;
+      await query('update photos set sprite_error = null where id = $1', [v.id]).catch(() => {});
       console.log(`[sprites] done ${v.id} (${v.name}) in ${Math.round((Date.now() - ST.current.startedAt) / 1000)}s`);
     } catch (e) {
       ST.lastError = `${v.name || v.id}: ${String(e?.message || e).slice(0, 200)}`;
+      await query('update photos set sprite_error = $2 where id = $1', [v.id, reasonOf(e)]).catch(() => {});
       console.error('[sprites] failed:', ST.lastError);
     }
     delay = GAP_MS;
