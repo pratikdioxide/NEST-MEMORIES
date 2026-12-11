@@ -93,3 +93,9 @@
   background: color-mix(in srgb, #ef4444 18%, var(--surface-2));
 }
 :root .fav-heart.lb-act.on .icon, [data-theme='dark'] .fav-heart.lb-act.on .icon { color: #ef4444; opacity: 1; fill: #ef4444; stroke: #ef4444; }
+/* Video previews job (Settings -> Storage) */
+.ss-job { display: flex; flex-direction: column; gap: 8px; }
+.ss-job p { margin: 0; }
+.ss-job-count { font-size: 13px; color: var(--muted); }
+.ss-job-count b { color: var(--text); }
+.ss-job-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }

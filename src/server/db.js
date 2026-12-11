@@ -92,6 +92,7 @@ alter table photos add column if not exists deleted_at timestamptz;
 alter table photos add column if not exists deleted_via text;
 alter table photos add column if not exists deleted_by text;
 alter table photos add column if not exists sprite_meta jsonb;
+alter table photos add column if not exists sprite_tries int not null default 0; -- server sprite job: attempts so far (3 = given up)
 alter table albums add column if not exists deleted_at timestamptz;
 alter table albums add column if not exists deleted_keep jsonb not null default '[]'::jsonb;
 create table if not exists tg_ignored (msg_id bigint primary key);

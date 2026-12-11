@@ -8,7 +8,7 @@ const nextConfig = {
   },
   experimental: {
     instrumentationHook: true, // starts the Telegram connection + self-ping when the server boots
-    serverComponentsExternalPackages: ['telegram', 'pg', 'big-integer', '@electric-sql/pglite'],
+    serverComponentsExternalPackages: ['telegram', 'pg', 'big-integer', '@electric-sql/pglite', 'ffmpeg-static'],
   },
 };
 module.exports = nextConfig;

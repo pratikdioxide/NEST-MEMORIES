@@ -120,6 +120,8 @@ export async function GET(req, { params }) {
   const end = range ? range.end : total - 1;
   const length = end - start + 1;
 
+  globalThis.__nestLastStream = Date.now(); // tells the sprite worker somebody is watching
+  let cancelled = false;
   const it = streamRange(msgId, start, end, { cacheable: !isVaulted })[Symbol.asyncIterator]();
   const body = new ReadableStream({
     async pull(controller) {
@@ -128,11 +130,14 @@ export async function GET(req, { params }) {
         if (done) controller.close();
         else controller.enqueue(value);
       } catch (e) {
+        // the browser cancelled (seek / scrub / next video) while we were still sending: normal, nothing to log
+        if (cancelled || /controller is already closed|invalid state/i.test(String(e?.message || e))) return;
         console.error('[media] stream error:', e?.message || e);
-        controller.error(e);
+        try { controller.error(e); } catch (_) {}
       }
     },
     cancel() {
+      cancelled = true;
       it.return?.();
     },
   });

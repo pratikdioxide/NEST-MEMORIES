@@ -54,6 +54,76 @@ function Pie({ slices, total, active, onActive }) {
   );
 }
 
+
+/* Admin-only block: "Generate all video previews". The button only switches a flag in the database; the SERVER then makes the hover
+   previews one video at a time (even with this PC off). This block just shows the count and has Pause / Stop. */
+function PreviewJob() {
+  const [st, setSt] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const load = async (action) => {
+    try {
+      const r = await fetch('/api/sprites', action
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) }
+        : { cache: 'no-store' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Could not reach the server.');
+      setSt(j); setErr('');
+    } catch (e) {
+      setErr(e.message || 'Could not reach the server.');
+    }
+  };
+  const act = async (action) => { setBusy(true); await load(action); setBusy(false); };
+
+  // poll: fast while the job runs, slow otherwise, and only while the tab is visible
+  const stateRef = useRef('stop');
+  stateRef.current = st?.state || 'stop';
+  useEffect(() => {
+    load();
+    let t;
+    const loop = () => {
+      t = setTimeout(async () => { if (document.visibilityState === 'visible') await load(); loop(); }, stateRef.current === 'run' ? 4000 : 15000);
+    };
+    loop();
+    return () => clearTimeout(t);
+  }, []);
+
+  if (!st && !err) return null;
+  const run = st?.state === 'run', paused = st?.state === 'pause';
+  const left = st ? st.pending : 0;
+  const w = st?.working;
+  return (
+    <>
+      <h3 className="ss-h">Video previews</h3>
+      <div className="ss-job" role="status">
+        <p className="card-sub">The hover preview on the video progress bar. The server makes them for all old and new videos, one at a time, so you can switch your PC off. Private Vault videos are skipped.</p>
+        {st && (
+          <>
+            <div className="ss-job-count"><b>{st.done.toLocaleString()} / {st.total.toLocaleString()}</b> done{st.failed ? ` · ${st.failed} failed` : ''}{st.tooBig ? ` · ${st.tooBig} over ${st.maxMb} MB skipped` : ''}</div>
+            <Bar value={st.done} total={st.total} />
+            {(run || paused) && (
+              <p className="hint">
+                {paused ? 'Paused.' : w ? `Working on ${w.name || 'a video'} (${w.stage === 'download' ? `downloading ${w.pct || 0}%` : w.stage === 'ffmpeg' ? 'making frames' : w.stage === 'upload' ? 'uploading' : 'starting'}).` : 'Waiting for the next video…'}
+              </p>
+            )}
+            {st.lastError && <p className="hint">Last problem: {st.lastError}</p>}
+            <div className="ss-job-btns">
+              {!run && !paused && left > 0 && <button type="button" className="btn btn-orange" disabled={busy} onClick={() => act('start')}>Generate all video previews</button>}
+              {!run && !paused && left === 0 && st.failed === 0 && <span className="hint">Every video has its preview.</span>}
+              {run && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('pause')}>Pause</button>}
+              {paused && <button type="button" className="btn btn-orange" disabled={busy} onClick={() => act('start')}>Resume</button>}
+              {(run || paused) && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('stop')}>Stop</button>}
+              {st.failed > 0 && !run && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('retry')}>Try the failed ones again</button>}
+            </div>
+          </>
+        )}
+        {err && <p className="hint">{err}</p>}
+      </div>
+    </>
+  );
+}
+
 /* Settings card: total size, photos / videos per person, and size per year as a pie chart.
    Worked out in the browser from the library that is already loaded, so it costs no extra request. */
 export default function StorageStats() {
@@ -139,6 +209,8 @@ export default function StorageStats() {
           {s.noThumbImages > 0 && `${plural(s.noThumbImages, 'photo')} ${s.noThumbImages === 1 ? 'has' : 'have'} none (usually a format the browser can’t read, like HEIC); ${s.noThumbImages === 1 ? 'it' : 'they'} will load at full size.`}
         </p>
       </div>
+
+      {admin && <PreviewJob />}
 
       <h3 className="ss-h">By person</h3>
       <ul className="ss-people">

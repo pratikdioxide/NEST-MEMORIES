@@ -10,5 +10,7 @@ export async function register() {
     startChannelSync();
     const { startTrashPurge } = await import('./server/trash');
     startTrashPurge();
+    const { startSpriteWorker } = await import('./server/spriteWorker'); // continues "Generate all video previews" after a restart
+    startSpriteWorker();
   }
 }
