@@ -1,17 +1,17 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon';
 import InfoTip from './InfoTip';
 import PhotoImg from './PhotoImg';
 import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
 import { useSession } from '../core/session';
-import { useProfiles } from '../core/profiles';
 import { isAdmin, ownerOf } from '../core/users';
 import { confirmDialog } from '../core/confirm';
 import { notify } from '../core/toast';
 import { fmtBytes, fmtDate, fmtDur, plural } from '../core/utils';
 import { findDuplicateGroups } from '../core/duplicates.mjs';
+import { hashKey, readHashCache, scanFingerprints } from '../core/visualHash';
 
 const IGNORE_KEY = 'nest:dup-ignored:v1';
 
@@ -32,33 +32,71 @@ function writeIgnored(keys) {
   } catch { /* ignore storage quota issues */ }
 }
 
+const PAGE = 12; // groups drawn at first, and added per "Show more"
+const MATCH_LABEL = { exact: 'Exact duplicate', likely: 'Likely duplicate', similar: 'Looks the same' };
+
 /* Settings → Storage → Duplicate photos & videos box.
-   Detects exact and likely duplicate photos/videos, displays every copy in a clean card with full details,
-   and asks the user to choose the 1 copy to keep while safely moving extra copies to Recently deleted. */
+   Each group is ONE line of small copies with "=" between them (exact) or "≈" (look alike). Tap the copy you want to keep; the rest move to
+   Recently deleted for 30 days. Exact = same file. "Deep scan" (optional) also finds re-saved / resized copies by comparing how pictures look. */
 export default function DuplicateMediaCard() {
   const { photos, albums, albumMap, favPhotos, commentCount, actions } = useLibrary();
   const { openViewer } = useUI();
   const me = useSession();
-  const { get: profileOf } = useProfiles();
   const admin = isAdmin(me);
 
   const [filter, setFilter] = useState('all'); // 'all' | 'image' | 'video'
   const [keepByGroup, setKeepByGroup] = useState({}); // groupKey -> photoId
   const [ignoredList, setIgnoredList] = useState([]);
-  const [showAll, setShowAll] = useState(false);
+  const [shown, setShown] = useState(PAGE);
+  const hashCache = useRef(null); // Map(hashKey -> fingerprint), kept on this device
+  const [hashVersion, setHashVersion] = useState(0);
+  const [scan, setScan] = useState(null); // { done, total } while the deep scan runs
+  const abortRef = useRef(null);
 
   useEffect(() => {
     setIgnoredList(readIgnored());
+    hashCache.current = readHashCache();
+    setHashVersion((v) => v + 1);
+    return () => abortRef.current?.abort();
   }, []);
 
   const canDelete = useMemo(() => (p) => admin || ownerOf(p) === me?.id, [admin, me?.id]);
   const favSet = useMemo(() => new Set(favPhotos || []), [favPhotos]);
   const ignoredSet = useMemo(() => new Set(ignoredList), [ignoredList]);
 
+  // id -> fingerprint, for the photos that have been deep-scanned on this device
+  const visualHashes = useMemo(() => {
+    const m = new Map();
+    const cache = hashCache.current;
+    if (cache && cache.size) for (const p of photos) { const h = cache.get(hashKey(p)); if (h) m.set(p.id, h); }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photos, hashVersion]);
+
   const { groups, ignoredCount, summary } = useMemo(
-    () => findDuplicateGroups(photos, { albums, albumMap, favPhotos: favSet, commentCount, canDelete, ignoredKeys: ignoredSet }),
-    [photos, albums, albumMap, favSet, commentCount, canDelete, ignoredSet]
+    () => findDuplicateGroups(photos, { albums, albumMap, favPhotos: favSet, commentCount, canDelete, ignoredKeys: ignoredSet, visualHashes }),
+    [photos, albums, albumMap, favSet, commentCount, canDelete, ignoredSet, visualHashes]
   );
+
+  const unscanned = useMemo(() => {
+    const cache = hashCache.current;
+    return photos.filter((p) => (p.thumb || p.kind !== 'video') && !(cache && cache.has(hashKey(p)))).length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photos, hashVersion]);
+
+  const startScan = async () => {
+    if (scan || !hashCache.current) return;
+    const ctl = new AbortController();
+    abortRef.current = ctl;
+    setScan({ done: 0, total: unscanned });
+    await scanFingerprints(photos, hashCache.current, { signal: ctl.signal, onProgress: (done, total) => setScan({ done, total }) });
+    setScan(null);
+    setHashVersion((v) => v + 1);
+    if (!ctl.signal.aborted) notify({ key: 'dup-scan', type: 'info', title: 'Deep scan finished' });
+  };
+  const stopScan = () => abortRef.current?.abort();
+
+  useEffect(() => { setShown(PAGE); }, [filter]);
 
   // Reset filter to 'all' if current filtered tab becomes empty after cleanup
   useEffect(() => {
@@ -71,7 +109,7 @@ export default function DuplicateMediaCard() {
     return groups.filter((g) => g.kind === filter);
   }, [groups, filter]);
 
-  const displayedGroups = showAll ? visibleGroups : visibleGroups.slice(0, 8);
+  const displayedGroups = visibleGroups.slice(0, shown);
 
   const chosenKeepId = (group) => {
     const picked = keepByGroup[group.key];
@@ -118,18 +156,21 @@ export default function DuplicateMediaCard() {
     actions.deletePhotos(toRemove.map((p) => p.id));
   };
 
-  // Compute total removable across all currently visible groups
+  // "Remove all" only ever covers EXACT duplicates (the same file). Likely / look-alike groups are always decided one by one.
   const bulkRemovable = useMemo(() => {
     const ids = [];
     let bytes = 0;
+    let groupsN = 0;
     for (const g of visibleGroups) {
+      if (g.matchType !== 'exact') continue;
       const rm = removableFor(g);
+      if (rm.length) groupsN += 1;
       for (const p of rm) {
         ids.push(p.id);
         bytes += Number(p.size) || 0;
       }
     }
-    return { ids, bytes };
+    return { ids, bytes, groupsN };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibleGroups, keepByGroup, canDelete]);
 
@@ -137,7 +178,7 @@ export default function DuplicateMediaCard() {
     if (!bulkRemovable.ids.length) return;
     const ok = await confirmDialog({
       title: `Remove ${plural(bulkRemovable.ids.length, 'extra copy', 'extra copies')}?`,
-      text: `1 selected copy will be kept in each of the ${plural(visibleGroups.length, 'group')}. The removed copies (${fmtBytes(bulkRemovable.bytes)}) go to Recently deleted for 30 days.`,
+      text: `The same file was found more than once. 1 selected copy is kept in each of the ${plural(bulkRemovable.groupsN, 'exact-duplicate group')}. The removed copies (${fmtBytes(bulkRemovable.bytes)}) go to Recently deleted for 30 days. Look-alike groups are not touched.`,
       confirmLabel: `Remove ${bulkRemovable.ids.length} extras`,
       cancelLabel: 'Cancel',
       danger: true,
@@ -160,22 +201,44 @@ export default function DuplicateMediaCard() {
           <h2 className="vp-title">
             Duplicate photos &amp; videos
             <InfoTip label="About duplicate detection">
-              Finds photos and videos that have the exact same file size and dimensions, matching filenames, or identical capture times. Choose the 1 copy you want to keep in each group — extra copies move safely to Recently deleted for 30 days.
+              Exact = the very same file (identical size and dimensions, or same name and size). Likely = same capture time and name. Deep scan also finds re-saved or resized copies by comparing how pictures look, on this device only. Tap the 1 copy to keep in each group — extra copies move safely to Recently deleted for 30 days.
             </InfoTip>
           </h2>
           <p className="card-sub">
             {summary.totalGroups > 0
-              ? `Found ${plural(summary.totalGroups, 'duplicate group')} across your nest. Pick the 1 copy to keep in each group.`
+              ? `Found ${plural(summary.totalGroups, 'duplicate group')}. Copies on one line are the same picture — tap the 1 to keep.`
               : 'Checks your photos and videos for repeated uploads so you can keep just 1 copy.'}
           </p>
         </div>
-        {summary.totalGroups > 0 && (
+        {bulkRemovable.ids.length > 0 && (
           <div className="ss-total dup-reclaim" aria-label="Space that can be freed">
             <b>{fmtBytes(bulkRemovable.bytes)}</b>
             <span>{plural(bulkRemovable.ids.length, 'extra copy', 'extra copies')}</span>
           </div>
         )}
       </div>
+
+      {(unscanned > 0 || scan) && (
+        <div className="dup-scan">
+          {scan ? (
+            <>
+              <p>Scanning how pictures look… {scan.done} / {scan.total}. You can leave this page open and keep browsing.</p>
+              <div className="dup-scan-bar" role="progressbar" aria-valuemin={0} aria-valuemax={scan.total} aria-valuenow={scan.done}>
+                <i style={{ width: `${scan.total ? Math.round((scan.done / scan.total) * 100) : 0}%` }} />
+              </div>
+              <button type="button" className="btn btn-ghost btn-xs" onClick={stopScan}>Stop</button>
+            </>
+          ) : (
+            <>
+              <p>Deep scan also finds copies that were re-saved or resized, by comparing how {plural(unscanned, 'picture')} look. It runs on this device, once per picture.</p>
+              <button type="button" className="btn btn-ghost btn-xs" onClick={startScan}>
+                <Icon name="sparkle" size={13} />
+                <span>Deep scan {unscanned}</span>
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {summary.totalGroups === 0 ? (
         <div className="ss-thumbs done dup-empty" role="status">
@@ -219,10 +282,10 @@ export default function DuplicateMediaCard() {
                   Reset ignored ({ignoredCount})
                 </button>
               )}
-              {visibleGroups.length > 1 && bulkRemovable.ids.length > 0 && (
+              {bulkRemovable.groupsN > 1 && (
                 <button type="button" className="btn btn-primary btn-xs" onClick={removeAllVisible}>
                   <Icon name="trash" size={13} />
-                  <span>Keep chosen &amp; remove {bulkRemovable.ids.length}</span>
+                  <span>Keep chosen &amp; remove {bulkRemovable.ids.length} exact</span>
                 </button>
               )}
             </div>
@@ -242,14 +305,14 @@ export default function DuplicateMediaCard() {
                       <div className="dup-group-title">
                         <span className="dup-group-lead">
                           <Icon name={group.kind === 'video' ? 'video' : 'image'} size={15} />
-                          <strong>{group.matchType === 'exact' ? 'Exact duplicate' : 'Likely duplicate'}</strong>
+                          <strong>{MATCH_LABEL[group.matchType]}</strong>
                         </span>
                         <span className="dup-group-stats">
                           {plural(group.items.length, 'copy', 'copies')}
                           {groupBytes > 0 ? ` · ${fmtBytes(groupBytes)} to free` : ''}
                         </span>
                       </div>
-                      <p className="dup-group-why">{group.reason} — select the 1 copy to keep.</p>
+                      <p className="dup-group-why">{group.reason}{group.matchType === 'exact' ? '.' : ' — check the pictures before removing.'}</p>
                     </div>
 
                     <div className="dup-group-acts">
@@ -272,97 +335,78 @@ export default function DuplicateMediaCard() {
                     </div>
                   </div>
 
-                  <div className="dup-cards" role="radiogroup" aria-label="Choose 1 copy to keep">
+                  <div className="dup-strip" role="radiogroup" aria-label="Choose 1 copy to keep">
                     {group.items.map((p, idx) => {
                       const keeping = p.id === keepId;
                       const deletable = canDelete(p);
-                      const isRec = p.id === group.recommendedId;
-                      const isFav = favSet.has(p.id);
-                      const commentsN = commentCount?.get(`photo:${p.id}`) || 0;
                       const dims = Number(p.w) > 1 && Number(p.h) > 1 ? `${p.w}×${p.h}` : '';
                       const dur = p.kind === 'video' && p.duration ? fmtDur(p.duration) : '';
-                      const ownerName = profileOf(ownerOf(p))?.name || '';
                       const al = p.albumId ? albumMap?.get(p.albumId) : null;
+                      const tip = [p.name || 'Untitled', locationLabel(p), p.takenAt ? fmtDate(p.takenAt) : 'No date', deletable ? '' : 'Protected: only its owner can remove it'].filter(Boolean).join(' · ');
 
                       const onSelect = () => setKeep(group.key, p.id);
                       const onKeyDown = (e) => {
-                        if (e.key === ' ' || e.key === 'Enter') {
-                          e.preventDefault();
-                          onSelect();
-                        }
+                        if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onSelect(); }
                       };
 
                       return (
-                        <div
-                          key={p.id}
-                          role="radio"
-                          tabIndex={0}
-                          aria-checked={keeping}
-                          className={`dup-card ${keeping ? 'is-keep' : 'is-remove'}`}
-                          onClick={onSelect}
-                          onKeyDown={onKeyDown}
-                        >
-                          <div className="dup-media">
-                            <PhotoImg photo={p} badge="sm" />
-                            <span className={`dup-state ${keeping ? 'on' : ''}`}>
-                              <span className="dup-radio" aria-hidden="true">
-                                {keeping && <Icon name="check" size={11} strokeWidth={3} />}
+                        <Fragment key={p.id}>
+                          {idx > 0 && <span className="dup-eq" aria-hidden="true">{group.matchType === 'exact' ? '=' : '≈'}</span>}
+                          <div
+                            role="radio"
+                            tabIndex={0}
+                            aria-checked={keeping}
+                            aria-label={`${keeping ? 'Keeping' : deletable ? 'Remove' : 'Protected'}: ${tip}`}
+                            title={tip}
+                            className={`dup-chip ${keeping ? 'is-keep' : 'is-remove'}`}
+                            onClick={onSelect}
+                            onKeyDown={onKeyDown}
+                          >
+                            <div className="dup-thumb">
+                              <PhotoImg photo={p} badge="none" />
+                              <span className="dup-pick" aria-hidden="true">
+                                {keeping ? <Icon name="check" size={11} strokeWidth={3} /> : !deletable ? <Icon name="lock" size={10} strokeWidth={2.4} /> : null}
                               </span>
-                              <span>{keeping ? 'Keep this' : deletable ? 'Remove' : 'Protected'}</span>
-                            </span>
-                            <button
-                              type="button"
-                              className="dup-preview-btn"
-                              aria-label={`Preview ${p.name || 'item'}`}
-                              title="Open full preview"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openViewer(groupIds, idx, al ? { albumId: al.id } : {});
-                              }}
-                            >
-                              <Icon name="eye" size={14} strokeWidth={2.2} />
-                            </button>
-                          </div>
-
-                          <div className="dup-info">
-                            <div className="dup-name-row">
-                              <span className="dup-name" title={p.name || 'Untitled'}>{p.name || 'Untitled'}</span>
-                              {isRec && <span className="dup-rec">Best</span>}
+                              {p.id === group.recommendedId && <span className="dup-best">Best</span>}
+                              <button
+                                type="button"
+                                className="dup-preview-btn"
+                                aria-label={`Preview ${p.name || 'item'}`}
+                                title="Open full preview"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openViewer(groupIds, idx, al ? { albumId: al.id } : {});
+                                }}
+                              >
+                                <Icon name="eye" size={12} strokeWidth={2.2} />
+                              </button>
                             </div>
-
-                            <p className="dup-specs">
-                              <span>{p.kind === 'video' ? (dur ? `Video · ${dur}` : 'Video') : 'Photo'}</span>
-                              {Number(p.size) > 0 && <><span>·</span><strong className="dup-num">{fmtBytes(p.size)}</strong></>}
-                              {dims && <><span>·</span><span className="dup-num">{dims}</span></>}
-                            </p>
-
-                            <p className="dup-loc" title={locationLabel(p)}>
-                              <Icon name={p.albumId ? 'folder' : 'lobby'} size={12} />
-                              <span>{locationLabel(p)}</span>
-                            </p>
-
-                            <p className="dup-sub">
-                              {p.takenAt ? fmtDate(p.takenAt) : 'No date'}
-                              {admin && ownerName ? ` · ${ownerName}` : ''}
-                              {isFav ? ' · Favourited' : ''}
-                              {commentsN > 0 ? ` · ${plural(commentsN, 'comment')}` : ''}
-                            </p>
-
-                            {p.caption && <p className="dup-cap" title={p.caption}>“{p.caption}”</p>}
+                            <span className="dup-chip-size">{Number(p.size) > 0 ? fmtBytes(p.size) : '—'}</span>
+                            <span className="dup-chip-sub">{p.kind === 'video' ? (dur || 'Video') : dims}</span>
                           </div>
-                        </div>
+                        </Fragment>
                       );
                     })}
                   </div>
+
+                  {(() => {
+                    const k = group.items.find((p) => p.id === keepId);
+                    return k ? (
+                      <p className="dup-keeping" title={k.name}>
+                        <Icon name={k.albumId ? 'folder' : 'lobby'} size={12} />
+                        <span>Keeping “{k.name || 'Untitled'}” · {locationLabel(k)}{k.takenAt ? ` · ${fmtDate(k.takenAt)}` : ''}</span>
+                      </p>
+                    ) : null;
+                  })()}
                 </article>
               );
             })}
           </div>
 
-          {visibleGroups.length > 8 && (
+          {visibleGroups.length > shown && (
             <div className="dup-more">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAll((v) => !v)}>
-                {showAll ? 'Show fewer groups' : `Show all ${visibleGroups.length} duplicate groups`}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShown((n) => n + 20)}>
+                Show {Math.min(20, visibleGroups.length - shown)} more · {visibleGroups.length - shown} left
               </button>
             </div>
           )}
