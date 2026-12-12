@@ -123,3 +123,347 @@
 .vp-retry { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; }
 .vp-retry:hover:not(:disabled) { background: var(--surface-3); }
 .vp-retry:disabled { opacity: 0.5; cursor: default; }
+
+/* Duplicate photos & videos box (Settings -> Storage) */
+.m-dups { margin-top: 16px; }
+.dup-reclaim b, .dup-num { font-variant-numeric: tabular-nums; }
+.dup-empty { margin-top: 4px; }
+.dup-link {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.dup-link:hover { opacity: 0.78; }
+
+.dup-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.dup-toolbar-meta {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.dup-toolbar-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dup-seg button { font-size: 12.5px; padding: 6px 11px; }
+
+.dup-groups {
+  display: grid;
+  gap: 14px;
+}
+.dup-group {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-2);
+  padding: 14px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.dup-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+.dup-group-meta {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.dup-group-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 13.5px;
+  color: var(--text);
+}
+.dup-group-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.dup-group-title strong { font-weight: 700; }
+.dup-group-title .icon { color: var(--muted); flex: none; }
+.dup-group-stats {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dup-group-why {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.dup-group-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.dup-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+.dup-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 13px;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  background: var(--surface);
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color 0.16s var(--ease, ease), transform 0.16s var(--ease, ease), opacity 0.16s var(--ease, ease);
+}
+.dup-card:hover {
+  border-color: var(--line-strong);
+}
+.dup-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.dup-card.is-keep {
+  border-color: var(--accent);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--text) 8%, transparent);
+}
+.dup-card.is-remove .dup-media img,
+.dup-card.is-remove .dup-media .ph-fallback {
+  opacity: 0.72;
+}
+.dup-card.is-remove:hover .dup-media img,
+.dup-card.is-remove:hover .dup-media .ph-fallback {
+  opacity: 0.92;
+}
+
+.dup-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--surface-3);
+  overflow: hidden;
+  flex: none;
+}
+.dup-media img,
+.dup-media video,
+.dup-media .ph-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: opacity 0.16s ease;
+}
+.dup-media img {
+  color: transparent;
+  font-size: 0;
+}
+.dup-media .ph-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.dup-state {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px 4px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.64);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.dup-state.on {
+  background: var(--accent);
+  color: var(--ink);
+}
+.dup-radio {
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.dup-state.on .dup-radio {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.dup-preview-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.14s ease, transform 0.14s ease;
+}
+.dup-preview-btn:hover {
+  background: rgba(0, 0, 0, 0.82);
+  transform: scale(1.06);
+}
+
+.dup-info {
+  padding: 10px 11px 11px;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.dup-name-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.dup-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.dup-rec {
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.dup-specs {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.dup-specs strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.dup-loc {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text);
+  opacity: 0.85;
+  min-width: 0;
+}
+.dup-loc .icon {
+  flex: none;
+  color: var(--muted);
+}
+.dup-loc span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.dup-sub {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dup-cap {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--text);
+  opacity: 0.78;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dup-more {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+}
+
+@media (max-width: 700px) {
+  .dup-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .dup-toolbar-acts {
+    justify-content: flex-start;
+  }
+  .dup-group {
+    padding: 12px;
+  }
+  .dup-group-acts {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .dup-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .dup-info {
+    padding: 8px 9px 9px;
+  }
+  .dup-name { font-size: 12.5px; }
+  .dup-specs, .dup-loc { font-size: 11.5px; }
+}
+@media (max-width: 420px) {
+  .dup-cards {
+    grid-template-columns: 1fr;
+  }
+}
