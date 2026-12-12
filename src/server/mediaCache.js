@@ -4,7 +4,7 @@
 
 const g = globalThis;
 
-const MAX_CACHE_BYTES = 64 * 1024 * 1024; // 64 MB hard cap across the process
+const MAX_CACHE_BYTES = 96 * 1024 * 1024; // 64 MB hard cap across the process
 const MAX_SINGLE_CHUNK = 1024 * 1024;     // never cache individual buffers > 1 MB
 const CHUNK_TTL_MS = 10 * 60 * 1000;      // 10 minutes
 

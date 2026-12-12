@@ -171,8 +171,8 @@ export async function getDocInfo(msgId) {
 }
 
 const CHUNK = 512 * 1024; // Telegram wants offsets aligned to the request size, so we align and skip
-const PREFETCH = 10; // pieces requested ahead of the one being sent (about 5 MB in flight per viewer)
-const WARM_AHEAD = 8; // near the end of a video part, quietly fetch this many pieces of the NEXT part so the browser's next request starts warm
+const PREFETCH = 24; // pieces requested ahead of the one being sent (about 5 MB in flight per viewer)
+const WARM_AHEAD = 24; // near the end of a video part, quietly fetch this many pieces of the NEXT part so the browser's next request starts warm
 const RETRIES = 2; // a Telegram hiccup on one piece is retried instead of cutting the video off
 
 async function* iterate(doc, start, end, { msgId = 0, cacheable = true } = {}) {

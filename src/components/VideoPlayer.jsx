@@ -1,6 +1,6 @@
 'use client';
 /* Custom monochrome YouTube/Hotstar-style video player for Nest.
-   - Streams videos in cached byte ranges (preload="metadata", smooth buffer display)
+   - Streams videos in cached byte ranges (preload="auto", smooth buffer display)
    - Progress bar hover & touch-scrub thumbnail previews powered by 2-second 5x5 sprite sheets
    - Play/pause, ±10s skip + double-tap seek, volume slider, playback speed, PiP, Fullscreen */
 
@@ -435,7 +435,7 @@ export default function VideoPlayer({
         className="vp-video"
         playsInline
         autoPlay={autoPlay}
-        preload="metadata"
+        preload="auto"
         controlsList="nodownload"
         aria-label={alt ?? (photo?.caption || 'Video')}
         onLoadedMetadata={(e) => {
