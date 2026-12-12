@@ -15,6 +15,7 @@ import { NewMessage } from 'telegram/events';
 import { dbConfigured, query } from './db';
 import { bumpVersion } from './library';
 import { SPRITE_MAX_BYTES, wakeSpriteWorkerForNew } from './spriteWorker';
+import { THUMB_MAX_BYTES, wakeThumbWorkerForNew } from './thumbWorker';
 import { USERS } from '../core/users';
 import { dateFromFilename, detectTakenAt, localParts, setDateZone } from '../core/photoDate';
 import { describeMessage, fetchAfter, getTelegram, isIgnored, isOwnRecent, latestMessageId, previewBuffer, sendText, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
@@ -157,6 +158,7 @@ async function ingest(m, info) {
       await takenFor(m, info), toOther ? cleanCaption(info.caption) : info.caption, toOther ? OTHER() : OWNER(), toOther ? OWNER() : null, autoSprite]
   );
   if ((r.rowCount || 0) > 0 && autoSprite) wakeSpriteWorkerForNew();
+  if ((r.rowCount || 0) > 0 && info.kind === 'video' && Number(info.size) <= THUMB_MAX_BYTES) wakeThumbWorkerForNew();
   return r.rowCount || 0;
 }
 

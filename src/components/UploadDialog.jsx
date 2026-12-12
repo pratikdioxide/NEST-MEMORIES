@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Icon from './Icon';
 import { useLibrary } from '../core/store';
+import OptionPicker, { eventOptions } from './OptionPicker';
 import { useUI } from '../core/ui';
 import { fmtDate, plural, todayISO } from '../core/utils';
 import { MAX_BYTES, isImage, isVideo, uploadMany } from '../core/media';
@@ -13,7 +14,7 @@ import { notify } from '../core/toast';
 
 export default function UploadDialog() {
   const { upload, closeUpload } = useUI();
-  const { events, circles, actions } = useLibrary();
+  const { events, photos: libPhotos, circles, actions } = useLibrary();
   const router = useRouter();
   const input = useRef(null);
   const [files, setFiles] = useState([]);
@@ -220,11 +221,9 @@ export default function UploadDialog() {
             </div>
 
             {kind === 'event' && (
-              <label className="lbl">Event
-                <select className="field" value={albumId} onChange={(e) => setAlbumId(e.target.value)}>
-                  {events.map((a) => <option key={a.id} value={a.id}>{a.title} · {fmtDate(a.date)}</option>)}
-                </select>
-              </label>
+              <div className="lbl"><span>Event</span>
+                <OptionPicker label="Event" value={albumId} onChange={setAlbumId} options={eventOptions(events, libPhotos)} placeholder="Choose an event" searchPlaceholder="Search events…" />
+              </div>
             )}
             {kind === 'new' && (
               <div className="row2">

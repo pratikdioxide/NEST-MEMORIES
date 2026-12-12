@@ -4,6 +4,7 @@ import { ignoreMessages, isOwnRecent } from './telegram';
 import { purgeSoon } from './trash';
 import { repairCovers } from './covers';
 import { SPRITE_MAX_BYTES, wakeSpriteWorkerForNew } from './spriteWorker';
+import { THUMB_MAX_BYTES, wakeThumbWorkerForNew } from './thumbWorker';
 import { USERS } from '../core/users';
 
 const g = globalThis;
@@ -217,6 +218,7 @@ async function apply(c, me, admin, op) {
             Number.isFinite(Number(p.duration)) ? Number(p.duration) : null, tg, int(p.thumbMsgId) > 0 ? int(p.thumbMsgId) : null, taken, str(p.caption, 2000), me, JSON.stringify(circles), autoSprite]
         );
         if (autoSprite && (ins.rowCount || 0) > 0) c.__wakeSprites = true;
+        if (isVid && sz <= THUMB_MAX_BYTES && (ins.rowCount || 0) > 0) c.__wakeThumbs = true;
       }
       await repairCovers(c, [...touched]);
       break;
@@ -395,10 +397,12 @@ export async function applyOps(me, ops) {
   if (!USERS[me]) throw new Error('bad user');
   const list = (Array.isArray(ops) ? ops : []).slice(0, 200);
   let wakeSprites = false;
+  let wakeThumbs = false;
   const gone = await tx(async (c) => {
     const out = [];
     for (const op of list) out.push(...(await apply(c, me, admin, op || {})));
     wakeSprites = Boolean(c.__wakeSprites);
+    wakeThumbs = Boolean(c.__wakeThumbs);
     return out;
   });
   if (list.length) {
@@ -406,6 +410,7 @@ export async function applyOps(me, ops) {
     bumpVersion().catch((e) => console.error('[library] version bump failed:', e.message));
   }
   if (wakeSprites) wakeSpriteWorkerForNew();
+  if (wakeThumbs) wakeThumbWorkerForNew();
   if (gone.length) ignoreMessages(gone); // the website never deletes from Telegram: the files stay in the channel
 }
 

@@ -25,6 +25,9 @@ const GAP_MS = 1500;
 const IDLE_MS = 60000;
 const WATCH_MS = 20000;
 const ELIGIBLE = "kind = 'video' and deleted_at is null and vault_owner is null";
+/* New uploads are done automatically, with no button: any video added in the last few days that has no sharp thumbnail yet.
+   (The "Make all video thumbnails" job in Settings still covers older videos.) */
+const AUTO_WINDOW = "created_at > now() - interval '3 days'";
 
 /* ---------- state ---------- */
 export async function getThumbJobState() {
@@ -86,10 +89,11 @@ export async function retryThumbsFailed() {
 }
 
 /* ---------- one video ---------- */
-async function nextVideo() {
+async function nextVideo(newOnly = false) {
   const { rows } = await query(
     `select id, name, size, duration, tg_msg_id from photos
      where ${ELIGIBLE} and coalesce(thumb_ver, 0) < ${THUMB_VERSION} and coalesce(thumb_tries, 0) < ${MAX_TRIES} and size <= $1
+     ${newOnly ? `and ${AUTO_WINDOW}` : ''}
      order by created_at desc limit 1`, [MAX_BYTES]);
   return rows[0] || null;
 }
@@ -174,12 +178,14 @@ async function tick() {
   let delay = IDLE_MS;
   try {
     if (!telegramConfigured()) return schedule(IDLE_MS);
-    if ((await getThumbJobState()) !== 'run') return schedule(IDLE_MS);
+    const state = await getThumbJobState();
+    if (state === 'pause') return schedule(IDLE_MS);
     if (Date.now() - (globalThis.__nestLastStream || 0) < WATCH_MS) return schedule(WATCH_MS); // somebody is watching a video
     if (globalThis.__nestSprites?.busy) return schedule(5000); // one heavy job at a time (the video-preview job is working)
 
-    const v = await nextVideo();
+    const v = await nextVideo(state !== 'run'); // job off: only new uploads; job on: every video
     if (!v) {
+      if (state !== 'run') return schedule(IDLE_MS); // nothing new; the next upload wakes the worker
       await setThumbJobState('stop');
       console.log('[thumbs] all videos done');
       return schedule(IDLE_MS);
@@ -209,9 +215,15 @@ async function tick() {
   schedule(delay);
 }
 
+/* Wakes the worker when a new video (<= 500 MB) is uploaded or arrives from Telegram, so its sharp thumbnail is made right away. */
+export function wakeThumbWorkerForNew() {
+  if (!ST.started) ST.started = true;
+  if (!ST.busy) schedule(4000);
+}
+
 /* Called once from instrumentation.js. If the job was left on 'run' (restart / deploy), it just continues. */
 export function startThumbWorker() {
   if (ST.started) return;
   ST.started = true;
-  schedule(20000);
+  schedule(20000); // also picks up any new video that was waiting when the server restarted
 }

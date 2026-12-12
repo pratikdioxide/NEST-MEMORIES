@@ -26,6 +26,7 @@ import '../styles/27-recently-deleted.css';
 import '../styles/28-image-editor.css';
 import '../styles/29-settings-hub.css';
 import '../styles/30-pwa-vault-alerts.css';
+import '../styles/31-option-picker.css';
 import '../components/skeletons/skeleton.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';

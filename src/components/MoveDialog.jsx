@@ -5,12 +5,13 @@ import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import { useLibrary } from '../core/store';
 import CirclePicker from './CirclePicker';
+import OptionPicker, { eventOptions } from './OptionPicker';
 import { fmtDate, plural, todayISO } from '../core/utils';
 import { takenDate } from '../core/photoDate';
 
 /* "Add to…" dialog: file lobby photos into an existing event, a random day, or a brand-new event. */
 export default function MoveDialog({ ids, onClose, onDone }) {
-  const { events, albums, photoMap, circles, actions } = useLibrary();
+  const { events, albums, photos: libPhotos, photoMap, circles, actions } = useLibrary();
   const [mode, setMode] = useState('day');
   const [albumId, setAlbumId] = useState(events[0]?.id || '');
   const [date, setDate] = useState(''); // empty = use the date the photos were taken
@@ -103,11 +104,9 @@ export default function MoveDialog({ ids, onClose, onDone }) {
             <div className="mv-fields" key={mode}>
               {mode === 'event' && (
                 events.length ? (
-                  <label className="lbl">Which event?
-                    <select className="field" value={albumId} onChange={(e) => setAlbumId(e.target.value)}>
-                      {events.map((a) => <option key={a.id} value={a.id}>{a.title} · {fmtDate(a.date)}</option>)}
-                    </select>
-                  </label>
+                  <div className="lbl"><span>Which event?</span>
+                    <OptionPicker label="Which event?" value={albumId} onChange={setAlbumId} options={eventOptions(events, libPhotos)} placeholder="Choose an event" searchPlaceholder="Search events…" />
+                  </div>
                 ) : <p className="hint">No events yet. Pick “New event” to start one.</p>
               )}
               {mode === 'event' && (() => {
@@ -129,11 +128,9 @@ export default function MoveDialog({ ids, onClose, onDone }) {
                     </div>
                   )}
                   {effectiveDayMode === 'join' && existingDays.length > 1 && (
-                    <label className="lbl">Which card on {fmtDate(when)}?
-                      <select className="field" value={selectedDay?.id || ''} onChange={(e) => setTargetDayId(e.target.value)}>
-                        {existingDays.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
-                      </select>
-                    </label>
+                    <div className="lbl"><span>Which card on {fmtDate(when)}?</span>
+                      <OptionPicker label="Which card" value={selectedDay?.id || ''} onChange={setTargetDayId} options={existingDays.map((a) => ({ id: a.id, title: a.title }))} placeholder="Choose a card" />
+                    </div>
                   )}
                   <label className="lbl">{effectiveDayMode === 'separate' ? 'New card name (optional)' : 'Day name (optional)'}
                     <input className="field" value={dayName} maxLength={200} onChange={(e) => setDayName(e.target.value)} placeholder={effectiveDayMode === 'join' && selectedDay ? selectedDay.title : 'e.g. Sunday at the lake'} />
