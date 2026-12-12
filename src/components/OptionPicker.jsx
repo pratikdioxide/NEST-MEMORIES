@@ -1,12 +1,17 @@
 'use client';
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Icon from './Icon';
+import PhotoImg from './PhotoImg';
 import { fmtRange, plural } from '../core/utils';
 
 /* Options for an event picker: grouped by year (newest first as given), with the date range and how many photos each event holds. */
 export function eventOptions(events, photos = []) {
   const counts = new Map();
-  for (const p of photos) if (p.albumId) counts.set(p.albumId, (counts.get(p.albumId) || 0) + 1);
+  const byId = new Map();
+  for (const p of photos) {
+    byId.set(p.id, p);
+    if (p.albumId) counts.set(p.albumId, (counts.get(p.albumId) || 0) + 1);
+  }
   return events.map((a) => {
     const n = counts.get(a.id) || 0;
     return {
@@ -14,14 +19,24 @@ export function eventOptions(events, photos = []) {
       title: a.title,
       sub: `${fmtRange(a.date, a.endDate)} · ${plural(n, 'photo')}`,
       group: String(a.date || '').slice(0, 4) || 'Undated',
+      cover: byId.get(a.cover) || null,
       search: `${a.title} ${a.date || ''}`,
     };
   });
 }
 
+function Cover({ photo }) {
+  return (
+    <span className="opk-cv" aria-hidden="true">
+      {photo ? <PhotoImg photo={photo} badge="none" alt="" /> : <Icon name="image" size={18} />}
+    </span>
+  );
+}
+
 /* A dropdown that replaces the browser's plain <select>. It opens in the page (never clipped by the dialog), has a search box when
    the list is long, groups, a check on the chosen row, and works fully by keyboard (arrows, Home / End, Enter, Escape, type to search).
-   options: [{ id, title, sub?, group?, search? }] */
+   options: [{ id, title, sub?, group?, search?, cover? }]. `cover` is a photo: a small picture is shown beside the row.
+   On a wide screen (PC) the rows sit two to a line; on a phone one to a line. */
 export default function OptionPicker({ label, value, onChange, options, placeholder = 'Choose…', searchPlaceholder = 'Search…', searchFrom = 8 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -32,6 +47,7 @@ export default function OptionPicker({ label, value, onChange, options, placehol
   const uid = useId();
   const searchable = options.length >= searchFrom;
   const picked = options.find((o) => o.id === value) || null;
+  const hasCovers = options.some((o) => 'cover' in o);
 
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -72,6 +88,8 @@ export default function OptionPicker({ label, value, onChange, options, placehol
   const onKey = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); root.current?.querySelector('.opk-btn')?.focus(); return; }
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => Math.min(shown.length - 1, i + 1)); }
+    else if (e.key === 'ArrowRight' && !q) { e.preventDefault(); setActive((i) => Math.min(shown.length - 1, i + 1)); }
+    else if (e.key === 'ArrowLeft' && !q) { e.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
     else if (e.key === 'Home' && !q) { e.preventDefault(); setActive(0); }
     else if (e.key === 'End' && !q) { e.preventDefault(); setActive(Math.max(0, shown.length - 1)); }
@@ -92,7 +110,7 @@ export default function OptionPicker({ label, value, onChange, options, placehol
         onClick={() => (open ? close() : openIt())}
         onKeyDown={(e) => { if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); openIt(); } }}>
         <span className="opk-val">
-          {picked ? <><b>{picked.title}</b>{picked.sub && <small>{picked.sub}</small>}</> : <span className="opk-ph">{placeholder}</span>}
+          {picked ? <>{hasCovers && <Cover photo={picked.cover} />}<span className="opk-tx"><b>{picked.title}</b>{picked.sub && <small>{picked.sub}</small>}</span></> : <span className="opk-ph">{placeholder}</span>}
         </span>
         <Icon name="down" size={16} strokeWidth={2.4} className="opk-chev" />
       </button>
@@ -119,6 +137,7 @@ export default function OptionPicker({ label, value, onChange, options, placehol
                   <li id={`${uid}-${o.id}`} role="option" aria-selected={o.id === value} data-active={i === active}
                     className={`opk-opt ${o.id === value ? 'on' : ''} ${i === active ? 'act' : ''}`}
                     onPointerMove={() => i !== active && setActive(i)} onClick={() => choose(o)}>
+                    {hasCovers && <Cover photo={o.cover} />}
                     <span className="opk-tx"><b>{o.title}</b>{o.sub && <small>{o.sub}</small>}</span>
                     {o.id === value && <Icon name="check" size={16} strokeWidth={3} className="opk-ck" />}
                   </li>
