@@ -11,6 +11,7 @@ import { dbConfigured, query } from '../../../../../server/db';
 import { photoAccess } from '../../../../../server/library';
 import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from '../../../../../server/telegram';
 import { unauthorizedResponse, verifyServerSession } from '../../../../../server/sessions';
+import { getSpritesEnabled } from '../../../../../server/spriteSetting';
 import { VAULT_COOKIE, verifyVaultToken } from '../../../../../server/vault';
 
 export const runtime = 'nodejs';
@@ -49,9 +50,10 @@ export async function GET(req, { params }) {
   if (!row) return NextResponse.json({ ready: false }, { status: 404 });
   if (row === 'denied') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
+  // `enabled` tells the player whether it may build sheets in the browser (the Video previews switch). Old sheets are always served.
   // Vaulted videos keep sprites strictly client-side in memory (never stored in shared server metadata)
   if (row.vault_owner) {
-    return NextResponse.json({ ready: false }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ ready: false, enabled: await getSpritesEnabled() }, { headers: { 'Cache-Control': 'no-store' } });
   }
 
   const meta = row.sprite_meta;
@@ -65,7 +67,8 @@ export async function GET(req, { params }) {
     );
   }
   if (!meta || !Array.isArray(meta.sheets) || !meta.sheets.length || !Array.isArray(meta.cues)) {
-    return NextResponse.json({ ready: false }, { headers: { 'Cache-Control': 'private, max-age=60' } });
+    // not cached: flipping the switch must take effect on the very next video that is opened
+    return NextResponse.json({ ready: false, enabled: await getSpritesEnabled() }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (sheetParam !== null) {
     const idx = parseInt(sheetParam, 10);
@@ -159,6 +162,9 @@ export async function POST(req, { params }) {
   if (row === 'denied' || row.vault_owner || row.kind !== 'video') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
+
+  // Switch is OFF: nothing is saved (a browser that started before it was turned off must not store its sheets)
+  if (!(await getSpritesEnabled())) return NextResponse.json({ saved: false, reason: 'disabled' });
 
   // Already persisted or Telegram not configured (client IndexedDB handles caching locally)
   if (row.sprite_meta?.mode === 'poster' || row.sprite_meta?.sheets?.length) return NextResponse.json({ saved: true, cached: true });

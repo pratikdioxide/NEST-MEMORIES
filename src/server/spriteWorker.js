@@ -1,7 +1,9 @@
-/* "Generate all video previews": builds hover-preview sprite sheets for every video on the SERVER, one video at a time, so the
-   PC can stay off. Same sprite_meta JSON as the browser generator (player needs no change). Sheets are stored in Telegram like before.
+/* Video previews (hover sprite sheets), made on the SERVER one video at a time, so the PC can stay off. Same sprite_meta JSON as the browser
+   generator (the player needs no change). Sheets are stored in Telegram.
 
-   State lives in Neon (tg_sync key 'sprite_job' = run | pause | stop), so a restart / deploy simply continues.
+   One switch (spriteSetting.js, Settings -> Storage -> Video previews):
+     OFF = nothing is made, neither for old nor for new videos. A video being made at that moment is stopped and not counted as a failure.
+     ON  = automatic: newly uploaded videos first, then every video that was left out (no preview yet), until all are done.
    Per video: download to temp disk -> ffmpeg (1 thread) -> upload sheets -> save sprite_meta -> delete temp files.
    Safety: sprite_tries is raised BEFORE work, so a video that crashes the server can only be tried 3 times.
    Vault videos are never touched (their sprites stay in the browser's memory only). Telegram messages are never deleted. */
@@ -12,9 +14,10 @@ import crypto from 'crypto';
 import { query } from './db';
 import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
 import { buildSheets, probe } from './spriteBuild.mjs';
+import { getSpritesEnabled, setSpritesEnabled } from './spriteSetting';
 
 const g = globalThis;
-const ST = (g.__nestSprites = g.__nestSprites || { started: false, timer: null, busy: false, current: null, lastError: null });
+const ST = (g.__nestSprites = g.__nestSprites || { started: false, timer: null, busy: false, current: null, lastError: null, cancel: false });
 
 export const MAX_TRIES = 3;
 export const SPRITE_MAX_BYTES = Number(process.env.SPRITE_MAX_MB || 500) * 1024 * 1024; // skip videos bigger than this
@@ -24,20 +27,18 @@ const IDLE_MS = 60000;    // nothing to do / paused: look again after this
 const WATCH_MS = 20000;   // somebody is watching a video: wait
 const ELIGIBLE = "kind = 'video' and deleted_at is null and vault_owner is null";
 
-/* ---------- state ---------- */
-export async function getJobState() {
-  const { rows } = await query("select value from tg_sync where key = 'sprite_job'");
-  const v = rows[0]?.value;
-  return v === 'run' || v === 'pause' ? v : 'stop';
+/* ---------- the switch ---------- */
+export { getSpritesEnabled };
+export async function setEnabled(on) {
+  await setSpritesEnabled(on);
+  if (on) { ST.cancel = false; startSpriteWorker(); wake(); } // start at once, no waiting for the next look
+  else ST.cancel = true; // stop the video being made right now (it is not counted as a failure)
 }
-export async function setJobState(v) {
-  await query("insert into tg_sync (key, value) values ('sprite_job', $1) on conflict (key) do update set value = excluded.value", [v]);
-  if (v === 'run') { startSpriteWorker(); wake(); }
-}
+const checkCancel = () => { if (ST.cancel) throw new Error('cancelled'); };
 
 export async function spriteStatus() {
-  const [state, c] = await Promise.all([
-    getJobState(),
+  const [enabled, c] = await Promise.all([
+    getSpritesEnabled(),
     query(`select
       count(*)::int as total,
       count(*) filter (where sprite_meta is not null)::int as done,
@@ -58,7 +59,7 @@ export async function spriteStatus() {
     failedList: fl.rows.map((x) => ({ id: x.id, name: x.name || 'Video', size: Number(x.size) || 0, reason: x.sprite_error || 'Failed 3 times, but the reason was not saved back then. Press “Try again” on this video and the exact reason will show here.' })),
     skippedList: sk.rows.map((x) => ({ id: x.id, name: x.name || 'Video', size: Number(x.size) || 0, reason: `Bigger than the ${maxMb} MB limit, so the server skips it (it would fill the temporary disk). Open Settings on your PC browser and tap Make in this PC browser (keep the tab open).` })),
     vault: { count: vt.rows[0].n, bytes: Number(vt.rows[0].bytes) || 0, reason: 'Private Vault videos are never processed by the server.' },
-    state, total: r.total, done: r.done, failed: r.failed, tooBig: r.big, pending,
+    enabled, total: r.total, done: r.done, failed: r.failed, tooBig: r.big, pending,
     autoPending: r.auto_pending || 0,
     maxMb,
     working: ST.busy ? ST.current : null,
@@ -81,14 +82,16 @@ function reasonOf(e) {
   return m.slice(0, 160) || 'Unknown error.';
 }
 
-/* "Try again" on one video of the list */
+/* "Try again" on one video of the list (it is picked up by the automatic run, so the switch must be ON) */
 export async function retryOne(id) {
   await query(`update photos set sprite_tries = 0, sprite_error = null, sprite_auto = false where id = $1 and ${ELIGIBLE} and sprite_meta is null`, [String(id).slice(0, 80)]);
+  if (await getSpritesEnabled()) wake();
 }
 
 /* "Try the failed ones again" */
 export async function retryFailed() {
   await query(`update photos set sprite_tries = 0, sprite_error = null, sprite_auto = false where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) >= ${MAX_TRIES}`);
+  if (await getSpritesEnabled()) wake();
 }
 
 /* "Use image preview" on one failed video so it resolves cleanly without a sprite sheet */
@@ -112,11 +115,11 @@ export async function usePosterFailed() {
 }
 
 /* ---------- one video ---------- */
-async function nextVideo({ autoOnly = false } = {}) {
-  const autoFilter = autoOnly ? 'and sprite_auto = true' : '';
+/* New uploads first (sprite_auto), then the videos that were left out, newest first */
+async function nextVideo() {
   const { rows } = await query(
-    `select id, name, size, duration, w, h, tg_msg_id from photos
-     where ${ELIGIBLE} ${autoFilter} and sprite_meta is null and coalesce(sprite_tries, 0) < ${MAX_TRIES} and size <= $1
+    `select id, name, size, duration, w, h, tg_msg_id, sprite_auto from photos
+     where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) < ${MAX_TRIES} and size <= $1
      order by sprite_auto desc, created_at desc limit 1`,
     [MAX_BYTES]
   );
@@ -128,6 +131,7 @@ async function download(msgId, dest, total) {
   let written = 0;
   try {
     for await (const buf of streamRange(msgId, 0, total - 1, { cacheable: false })) {
+      checkCancel();
       if (!out.write(buf)) await new Promise((r) => out.once('drain', r));
       written += buf.length;
       if (ST.current) ST.current.pct = Math.round((written / total) * 100);
@@ -169,6 +173,7 @@ async function processVideo(v) {
     ST.current.stage = 'download';
     await download(Number(v.tg_msg_id), file, total);
 
+    checkCancel();
     ST.current.stage = 'ffmpeg';
     const pr = await probe(bin, file);
     const duration = pr.duration || knownDur || 0;
@@ -177,6 +182,7 @@ async function processVideo(v) {
     const h = Number(v.h) > 1 ? Number(v.h) : pr.h;
     const built = await buildSheets({ bin, file, dir, duration, w, h });
     fs.unlink(file, () => {}); // free the big file before uploading
+    checkCancel();
 
     if (built.mode === 'poster') {
       const posterMeta = { version: 1, mode: 'poster', reason: built.reason || 'short', duration: built.duration || duration };
@@ -192,6 +198,7 @@ async function processVideo(v) {
     const safeId = String(v.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
     const sheets = [];
     for (let i = 0; i < files.length; i += 1) {
+      checkCancel();
       const size = (await fs.promises.stat(files[i])).size;
       const msgId = await uploadFromDisk({ path: files[i], name: `nest-sprite-${safeId}-${i}.jpg`, size, uploadId: null, video: null });
       const s = index.sheets[i];
@@ -224,24 +231,18 @@ async function tick() {
   let delay = IDLE_MS;
   try {
     if (!telegramConfigured()) return schedule(IDLE_MS);
-    const jobState = await getJobState();
-    const bulkRun = jobState === 'run';
+    // OFF: make nothing, for old or new videos
+    if (!(await getSpritesEnabled())) return schedule(IDLE_MS);
 
     // Be gentle: while someone is streaming a video, wait (set by api/media/[id]/route.js)
     if (Date.now() - (globalThis.__nestLastStream || 0) < WATCH_MS) return schedule(WATCH_MS);
 
-    // When bulk job is running, process any eligible video <= 500 MB.
-    // When bulk job is stopped/paused, ONLY process newly uploaded videos (sprite_auto = true, <= 500 MB).
-    const v = await nextVideo({ autoOnly: !bulkRun });
-    if (!v) {
-      if (bulkRun) {
-        await setJobState('stop'); // all done
-        console.log('[sprites] all videos done');
-      }
-      return schedule(IDLE_MS);
-    }
+    const v = await nextVideo();
+    if (!v) return schedule(IDLE_MS); // everything is done; new uploads wake the worker (wakeSpriteWorkerForNew)
+
     ST.busy = true;
-    ST.current = { id: v.id, name: v.name, stage: 'start', pct: 0, startedAt: Date.now(), auto: !bulkRun };
+    ST.cancel = false;
+    ST.current = { id: v.id, name: v.name, stage: 'start', pct: 0, startedAt: Date.now(), auto: Boolean(v.sprite_auto) };
     await query('update photos set sprite_tries = coalesce(sprite_tries, 0) + 1 where id = $1', [v.id]);
     try {
       const res = await processVideo(v);
@@ -251,6 +252,12 @@ async function tick() {
       }
       console.log(`[sprites] done ${v.id} (${v.name})${res?.posterFallback ? ' [poster]' : ''} in ${Math.round((Date.now() - ST.current.startedAt) / 1000)}s`);
     } catch (e) {
+      if (String(e?.message || e) === 'cancelled') {
+        // switched OFF while working: give the attempt back, it is not a failure
+        await query('update photos set sprite_tries = greatest(0, coalesce(sprite_tries, 1) - 1) where id = $1', [v.id]).catch(() => {});
+        console.log(`[sprites] stopped ${v.id} (${v.name}): switched off`);
+        return schedule(IDLE_MS);
+      }
       ST.lastError = `${v.name || v.id}: ${String(e?.message || e).slice(0, 200)}`;
       await query(
         `update photos set sprite_error = $2, sprite_auto = case when coalesce(sprite_tries, 0) >= ${MAX_TRIES} then false else sprite_auto end where id = $1`,
@@ -269,13 +276,13 @@ async function tick() {
   schedule(delay);
 }
 
-/* Wakes the server worker immediately when a new video (<= 500 MB) is uploaded, without starting bulk generation on old videos. */
+/* Wakes the server worker when a new video (<= 500 MB) is uploaded. It still does nothing while the switch is OFF (tick checks). */
 export function wakeSpriteWorkerForNew() {
   if (!ST.started) ST.started = true;
   if (!ST.busy) wake(1500);
 }
 
-/* Called once from instrumentation.js. If the job was left on 'run' (or a new upload is queued), it continues cleanly. */
+/* Called once from instrumentation.js. If the switch is ON, it continues cleanly after a restart. */
 export function startSpriteWorker() {
   if (ST.started) return;
   ST.started = true;

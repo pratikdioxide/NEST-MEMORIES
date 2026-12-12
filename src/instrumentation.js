@@ -10,7 +10,7 @@ export async function register() {
     startChannelSync();
     const { startTrashPurge } = await import('./server/trash');
     startTrashPurge();
-    const { startSpriteWorker } = await import('./server/spriteWorker'); // continues "Generate all video previews" after a restart
+    const { startSpriteWorker } = await import('./server/spriteWorker'); // continues making video previews after a restart (only while the Video previews switch is ON)
     startSpriteWorker();
     const { startThumbWorker } = await import('./server/thumbWorker'); // continues "Make all video thumbnails" after a restart
     startThumbWorker();

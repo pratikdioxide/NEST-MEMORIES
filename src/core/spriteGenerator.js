@@ -129,21 +129,19 @@ function canvasToJpeg(canvas, quality = 0.72) {
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', quality));
 }
 
+/* Asks the server for this video's sheets AND whether the Video previews switch is ON.
+   Returns { index, enabled }: index is the sheets (or { mode: 'poster' }) when they exist; enabled is true / false, or null when the server could not be asked. */
 async function fetchServerSprites(photoId, signal) {
-  if (!photoId) return null;
+  if (!photoId) return { index: null, enabled: null };
   try {
-    const res = await fetch(`/api/media/${encodeURIComponent(photoId)}/sprites`, { signal, cache: 'force-cache' });
-    if (!res.ok) return null;
+    const res = await fetch(`/api/media/${encodeURIComponent(photoId)}/sprites`, { signal });
+    if (!res.ok) return { index: null, enabled: null };
     const data = await res.json();
-    if (data?.ready && data.mode === 'poster') {
-      return { mode: 'poster', reason: data.reason || 'short' };
-    }
-    if (data?.ready && data.index?.sheets?.length && data.index?.cues?.length) {
-      return data.index;
-    }
-    return null;
+    if (data?.ready && data.mode === 'poster') return { index: { mode: 'poster', reason: data.reason || 'short' }, enabled: true };
+    if (data?.ready && data.index?.sheets?.length && data.index?.cues?.length) return { index: data.index, enabled: true };
+    return { index: null, enabled: typeof data?.enabled === 'boolean' ? data.enabled : null };
   } catch {
-    return null;
+    return { index: null, enabled: null };
   }
 }
 
@@ -167,6 +165,7 @@ async function uploadSpritesToServer(photoId, index, blobs) {
 
 /**
  * Load or progressively build 2-second 5x5 sprite sheets for a video.
+ * Existing sheets are always used; NEW ones are only built while the Video previews switch is ON.
  * Calls `onUpdate({ index, progress, ready })` as each sheet finishes so hover previews
  * light up progressively without ever blocking playback or overloading the server.
  */
@@ -191,16 +190,23 @@ export async function loadOrBuildSprites({ photoId, src, durationHint, isVaulted
       onUpdate?.({ index: hydrated.index, progress: 1, ready: true });
       return hydrated.index;
     }
+  }
 
-    // 3. Check if another device already uploaded sprite sheets to the server
-    const serverIndex = await fetchServerSprites(photoId, signal);
+  // 3. Existing sheets on the server (made by the server or another device), and the state of the Video previews switch
+  let enabled = null;
+  if (photoId) {
+    const server = await fetchServerSprites(photoId, signal);
     if (signal?.aborted) return null;
-    if (serverIndex) {
-      memCache.set(cacheKey, { index: serverIndex, objectUrls: [], complete: true });
-      onUpdate?.({ index: serverIndex, progress: 1, ready: true });
-      return serverIndex;
+    enabled = server.enabled;
+    if (server.index) {
+      if (!isVaulted) memCache.set(cacheKey, { index: server.index, objectUrls: [], complete: true });
+      onUpdate?.({ index: server.index, progress: 1, ready: true });
+      return server.index;
     }
   }
+
+  // Switch OFF (or unknown): never build anything in the browser. Existing sheets above were still shown.
+  if (enabled !== true) return null;
 
   // 4. Generate 5x5 (25-frame) sprite sheets progressively in the browser (zero server CPU)
   const v = document.createElement('video');

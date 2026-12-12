@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { dbConfigured } from '../../../server/db';
 import { requireApiUser, unauthorizedResponse } from '../../../server/sessions';
-import { retryFailed, retryOne, setJobState, spriteStatus, usePosterFailed, usePosterOne } from '../../../server/spriteWorker';
+import { retryFailed, retryOne, setEnabled, spriteStatus, usePosterFailed, usePosterOne } from '../../../server/spriteWorker';
 import { USERS } from '../../../core/users';
 
 export const runtime = 'nodejs';
@@ -15,7 +15,7 @@ function isSameOrigin(req) {
   try { return new URL(origin).host.toLowerCase() === host; } catch { return false; }
 }
 
-/* Settings -> Storage -> "Generate all video previews". Admin only (the previews are shared by everyone). */
+/* Settings -> Storage -> Video previews (the on/off switch). Admin only (the previews are shared by everyone). */
 async function guard(req) {
   const me = await requireApiUser(req);
   if (!me) return { res: unauthorizedResponse(req) };
@@ -35,7 +35,7 @@ export async function GET(req) {
   }
 }
 
-/* body: { action: 'start' | 'pause' | 'stop' | 'retry' | 'retryOne' | 'usePoster' | 'usePosterFailed', id? } */
+/* body: { action: 'enable' | 'disable' | 'retry' | 'retryOne' | 'usePoster' | 'usePosterFailed', id? } */
 export async function POST(req) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: 'Invalid origin.' }, { status: 403 });
   const g = await guard(req);
@@ -44,11 +44,10 @@ export async function POST(req) {
   try { body = await req.json(); } catch (e) { return NextResponse.json({ error: 'Bad request.' }, { status: 400 }); }
   try {
     const a = body?.action;
-    if (a === 'start') await setJobState('run');
-    else if (a === 'pause') await setJobState('pause');
-    else if (a === 'stop') await setJobState('stop');
-    else if (a === 'retry') { await retryFailed(); await setJobState('run'); }
-    else if (a === 'retryOne' && typeof body.id === 'string') { await retryOne(body.id); await setJobState('run'); }
+    if (a === 'enable') await setEnabled(true);
+    else if (a === 'disable') await setEnabled(false);
+    else if (a === 'retry') await retryFailed();
+    else if (a === 'retryOne' && typeof body.id === 'string') await retryOne(body.id);
     else if (a === 'usePoster' && typeof body.id === 'string') { await usePosterOne(body.id); }
     else if (a === 'usePosterFailed') { await usePosterFailed(); }
     else return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });

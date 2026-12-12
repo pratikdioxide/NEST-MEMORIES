@@ -423,3 +423,6 @@
   .dup-thumb { height: 74px; }
   .dup-eq { height: 74px; font-size: 18px; }
 }
+
+/* Video previews: the on/off switch row */
+.vp-switch { border-top: 0; padding: 2px 0 6px; }

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { confirmDialog } from '../core/confirm';
 import Icon from './Icon';
 import InfoTip from './InfoTip';
 import PhotoImg from './PhotoImg';
@@ -16,7 +17,7 @@ function Bar({ value, total }) {
 }
 
 /* One list of videos: thumbnail (tap to play), name, date, where it lives (event) and the reason */
-export function Issues({ title, items, icon, onRetry, onUsePoster, busy, onBrowser, browserId, browserPct }) {
+export function Issues({ title, items, icon, onRetry, onUsePoster, busy, locked = false, onBrowser, browserId, browserPct }) {
   const { photos, albums } = useLibrary();
   const { openViewer } = useUI();
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
@@ -42,9 +43,9 @@ export function Issues({ title, items, icon, onRetry, onUsePoster, busy, onBrows
                 <p className="vp-why">{x.reason}</p>
                 {(onRetry || onUsePoster || onBrowser) && (
                   <div className="vp-acts">
-                    {onRetry && <button type="button" className="vp-retry" disabled={busy} onClick={() => onRetry(x.id)}>Try again</button>}
+                    {onRetry && <button type="button" className="vp-retry" disabled={busy || locked} title={locked ? 'Turn video previews on first' : undefined} onClick={() => onRetry(x.id)}>Try again</button>}
                     {onUsePoster && <button type="button" className="vp-retry" disabled={busy} onClick={() => onUsePoster(x.id)}>Use image preview</button>}
-                    {onBrowser && <button type="button" className="vp-retry" disabled={busy || !!browserId} onClick={() => onBrowser(x)}>{browserId === x.id ? `Making in this browser… ${browserPct}%` : 'Make in this PC browser'}</button>}
+                    {onBrowser && <button type="button" className="vp-retry" disabled={busy || locked || !!browserId} title={locked ? 'Turn video previews on first' : undefined} onClick={() => onBrowser(x)}>{browserId === x.id ? `Making in this browser… ${browserPct}%` : 'Make in this PC browser'}</button>}
                   </div>
                 )}
               </div>
@@ -56,9 +57,9 @@ export function Issues({ title, items, icon, onRetry, onUsePoster, busy, onBrows
   );
 }
 
-/* Settings -> Storage -> its own box after "Storage" (admin only). Newly uploaded videos under 500 MB automatically wake
-   the server worker; larger ones appear under Skipped for PC-browser generation. Short clips automatically use their
-   image preview, and once all eligible videos are done the bulk generate button disappears (leaving only failed choices). */
+/* Settings -> Storage -> Video previews (admin only). ONE switch:
+   OFF = no previews are made, for old or new videos (previews that already exist keep working).
+   ON  = automatic: new uploads first, then every video that was left out. Videos over the server limit are made in the PC browser (below). */
 export default function VideoPreviewsCard() {
   const me = useSession();
   const admin = isAdmin(me);
@@ -101,12 +102,26 @@ export default function VideoPreviewsCard() {
     setBId('');
     await load();
   };
+  const toggle = async () => {
+    if (!st || busy) return;
+    if (!st.enabled && st.pending > 0) {
+      const ok = await confirmDialog({
+        title: 'Turn on video previews?',
+        text: `${plural(st.pending, 'video')} without a preview will be made automatically in the background, one at a time (new uploads first). You can turn it off any time; a video being made is stopped.`,
+        confirmLabel: 'Turn on',
+        cancelLabel: 'Cancel',
+        icon: 'video',
+      });
+      if (!ok) return;
+    }
+    await act(st.enabled ? 'disable' : 'enable');
+  };
   const retryOne = async (id) => { await act('retryOne', { id }); };
   const usePosterOne = async (id) => { await act('usePoster', { id }); };
 
   // poll: fast while the bulk job or auto-upload worker is running, slow otherwise, and only while the tab is visible
   const activeRef = useRef(false);
-  activeRef.current = st?.state === 'run' || Boolean(st?.working) || (st?.autoPending || 0) > 0;
+  activeRef.current = Boolean(st?.enabled) && (Boolean(st?.working) || (st?.pending || 0) > 0);
   useEffect(() => {
     if (!admin) return undefined;
     load();
@@ -119,7 +134,7 @@ export default function VideoPreviewsCard() {
   }, [admin]);
 
   if (!admin || (!st && !err)) return null;
-  const run = st?.state === 'run', paused = st?.state === 'pause';
+  const on = Boolean(st?.enabled);
   const left = st ? st.pending : 0;
   const w = st?.working;
   const vault = st?.vault;
@@ -131,45 +146,54 @@ export default function VideoPreviewsCard() {
       <div className="ss-head">
         <div>
           <h2 className="vp-title">Video previews
-            <InfoTip label="About video previews">The hover preview on the video progress bar. Newly uploaded videos under {st?.maxMb || 500} MB are generated automatically on the server. Very short clips use their image preview automatically, videos over {st?.maxMb || 500} MB can be made in your PC browser, and Private Vault videos are skipped.</InfoTip>
+            <InfoTip label="About video previews">The hover preview on the video progress bar. Off: nothing is made, for old or new videos (previews that already exist keep working). On: new uploads are made first, then every video that was left out, automatically on the server. Very short clips use their image preview, videos over {st?.maxMb || 500} MB can be made in your PC browser, and Private Vault videos are skipped.</InfoTip>
           </h2>
         </div>
       </div>
       <div className="ss-job" role="status">
         {st && (
           <>
-            <div className="ss-job-count"><b>{st.done.toLocaleString()} / {st.total.toLocaleString()}</b> done{st.failed ? ` · ${st.failed} failed` : ''}{st.tooBig ? ` · ${st.tooBig} skipped (over ${st.maxMb} MB)` : ''}{vault?.count ? ` · ${vault.count} in Private Vault skipped` : ''}</div>
-            <Bar value={st.done} total={st.total} />
-            {(run || paused || w || st.autoPending > 0) && (
-              <p className="hint">
-                {w?.auto
-                  ? `Auto-making preview for newly uploaded ${w.name || 'video'} (${stageText}).`
-                  : paused
-                    ? 'Paused.'
-                    : w
-                      ? `Working on ${w.name || 'a video'} (${stageText}).`
-                      : run
-                        ? 'Waiting for the next video…'
-                        : `Queued ${plural(st.autoPending, 'new video')} for automatic preview.`}
-              </p>
-            )}
-            {st.lastError && <p className="hint">Last problem: {st.lastError}</p>}
-            <div className="ss-job-btns">
-              {!run && !paused && !w && left > 0 && <button type="button" className="btn btn-orange" disabled={busy} onClick={() => act('start')}>Generate all video previews</button>}
-              {!run && !paused && !w && left === 0 && st.failed === 0 && (
-                <span className="hint">
-                  {st.tooBig > 0 ? `All videos under ${st.maxMb} MB are done. Use your PC browser below for larger ones.` : 'Every video has its preview.'}
-                </span>
-              )}
-              {run && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('pause')}>Pause</button>}
-              {paused && <button type="button" className="btn btn-orange" disabled={busy} onClick={() => act('start')}>Resume</button>}
-              {(run || paused) && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('stop')}>Stop</button>}
-              {st.failed > 0 && !run && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('retry')}>Try the failed ones again</button>}
-              {st.failed > 0 && !run && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('usePosterFailed')}>Use image preview for failed</button>}
+            <div className="m-switch-row vp-switch">
+              <div>
+                <strong id="vp-switch-lbl">Make video previews</strong>
+                <small>{on ? 'On: new videos first, then any left out, automatically.' : 'Off: nothing is made for old or new videos.'}</small>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={on}
+                aria-labelledby="vp-switch-lbl"
+                className={`lh-switch ${on ? 'on' : ''}`}
+                disabled={busy}
+                onClick={toggle}
+              >
+                <span className="lh-switch-thumb" aria-hidden="true" />
+              </button>
             </div>
 
-            <Issues title="Failed" icon="alert" items={st.failedList} onRetry={retryOne} onUsePoster={usePosterOne} busy={busy} />
-            <Issues title="Skipped" icon="skipFwd" items={st.skippedList} onBrowser={makeInBrowser} browserId={bId} browserPct={bPct} busy={busy} />
+            <div className="ss-job-count"><b>{st.done.toLocaleString()} / {st.total.toLocaleString()}</b> done{st.failed ? ` · ${st.failed} failed` : ''}{st.tooBig ? ` · ${st.tooBig} skipped (over ${st.maxMb} MB)` : ''}{vault?.count ? ` · ${vault.count} in Private Vault skipped` : ''}</div>
+            <Bar value={st.done} total={st.total} />
+            <p className="hint">
+              {!on
+                ? (left > 0 ? `${plural(left, 'video')} have no preview. Turn the switch on to make them (existing previews keep working).` : 'Every video has its preview.')
+                : w
+                  ? `${w.auto ? 'Making the preview for new upload' : 'Making the preview for'} ${w.name || 'a video'} (${stageText}).`
+                  : left > 0
+                    ? `Waiting for the next video… ${plural(left, 'video')} left.`
+                    : st.tooBig > 0
+                      ? `All videos under ${st.maxMb} MB are done. Use your PC browser below for larger ones.`
+                      : 'Every video has its preview. New uploads are made automatically.'}
+            </p>
+            {st.lastError && <p className="hint">Last problem: {st.lastError}</p>}
+            {st.failed > 0 && (
+              <div className="ss-job-btns">
+                <button type="button" className="btn btn-ghost" disabled={busy || !on} title={!on ? 'Turn video previews on first' : undefined} onClick={() => act('retry')}>Try the failed ones again</button>
+                <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => act('usePosterFailed')}>Use image preview for failed</button>
+              </div>
+            )}
+
+            <Issues title="Failed" icon="alert" items={st.failedList} onRetry={retryOne} onUsePoster={usePosterOne} busy={busy} locked={!on} />
+            <Issues title="Skipped" icon="skipFwd" items={st.skippedList} onBrowser={makeInBrowser} browserId={bId} browserPct={bPct} busy={busy} locked={!on} />
             {vault?.count > 0 && (
               <div className="vp-issues">
                 <h4 className="vp-h"><Icon name="lock" size={14} strokeWidth={2.3} />Skipped: Private Vault<small>{plural(vault.count, 'video')} · {fmtBytes(vault.bytes)}</small></h4>
