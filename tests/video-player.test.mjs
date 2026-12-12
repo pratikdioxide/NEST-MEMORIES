@@ -128,14 +128,14 @@ test('mediaCache caches chunks, deduplicates concurrent fetches, and bypasses ca
 import { VIDEO_MAX_WINDOW_BYTES, videoWindowBytes } from '../src/core/videoRange.mjs';
 import { pipelineChunks } from '../src/core/chunkPipeline.mjs';
 
-test('videoWindowBytes follows the bitrate so a request covers ~10 s of video', () => {
+test('videoWindowBytes follows the bitrate so a request covers ~15 s of video', () => {
   const MB = 1024 * 1024;
   // 1.2 GB over 8 minutes (~2.6 MB/s): the old flat 2 MB was under 1 second of video
   const big = videoWindowBytes(1.2 * 1024 * MB, 480);
   assert.ok(big >= 24 * MB && big <= VIDEO_MAX_WINDOW_BYTES, `got ${big}`);
   assert.equal(big % (512 * 1024), 0);
   // low bitrate stays at the 2 MB floor; absurd bitrate is capped; unknown length still gets a sensible window
-  assert.equal(videoWindowBytes(20 * MB, 120), VIDEO_CHUNK_BYTES);
+  assert.equal(videoWindowBytes(10 * MB, 120), VIDEO_CHUNK_BYTES);
   assert.equal(videoWindowBytes(50 * 1024 * MB, 60), VIDEO_MAX_WINDOW_BYTES);
   assert.ok(videoWindowBytes(1.2 * 1024 * MB, null) > VIDEO_CHUNK_BYTES);
   assert.equal(videoWindowBytes(0, 10), VIDEO_CHUNK_BYTES);

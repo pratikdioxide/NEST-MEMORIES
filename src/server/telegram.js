@@ -171,7 +171,9 @@ export async function getDocInfo(msgId) {
 }
 
 const CHUNK = 512 * 1024; // Telegram wants offsets aligned to the request size, so we align and skip
-const PREFETCH = 6; // pieces requested ahead of the one being sent (about 3 MB in flight per viewer)
+const PREFETCH = 10; // pieces requested ahead of the one being sent (about 5 MB in flight per viewer)
+const WARM_AHEAD = 8; // near the end of a video part, quietly fetch this many pieces of the NEXT part so the browser's next request starts warm
+const RETRIES = 2; // a Telegram hiccup on one piece is retried instead of cutting the video off
 
 async function* iterate(doc, start, end, { msgId = 0, cacheable = true } = {}) {
   const length = end - start + 1;
@@ -191,11 +193,22 @@ async function* iterate(doc, start, end, { msgId = 0, cacheable = true } = {}) {
     return sliceStart < sliceEnd ? buf.subarray(sliceStart, sliceEnd) : null;
   };
 
-  const downloadChunk = async (chunkOffset) => {
+  const downloadOnce = async (chunkOffset) => {
     for await (const raw of client.iterDownload({ file: loc, requestSize: CHUNK, offset: bigInt(chunkOffset), limit: 1, dcId })) {
       return Buffer.from(raw);
     }
     return Buffer.alloc(0);
+  };
+  const downloadChunk = async (chunkOffset) => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await downloadOnce(chunkOffset);
+      } catch (e) {
+        // an expired file reference is handled one level up; everything else (timeouts, flood waits) gets a short retry
+        if (attempt >= RETRIES || String(e).includes('FILE_REFERENCE')) throw e;
+        await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+      }
+    }
   };
   // Cached pieces come straight from RAM; the rest are fetched PREFETCH at a time (in order), and concurrent viewers of the same piece share one download.
   const useCache = cacheable && Boolean(msgId);
@@ -208,8 +221,22 @@ async function* iterate(doc, start, end, { msgId = 0, cacheable = true } = {}) {
     { prefetch: PREFETCH },
   );
 
+  // Video parts end every ~15 s. Without this, each new part would start cold (a full Telegram round trip) and the picture would pause there.
+  const docSize = doc.isPhoto ? 0 : Number(doc.size) || 0;
+  let warmed = false;
+  const warmNext = () => {
+    if (warmed || !useCache || !docSize) return;
+    warmed = true;
+    for (let k = 1; k <= WARM_AHEAD; k += 1) {
+      const off = alignedEnd + k * CHUNK;
+      if (off >= docSize) break;
+      getOrFetchChunk(msgId, off, () => downloadChunk(off), { cacheable: true }).catch(() => {});
+    }
+  };
+
   let sent = 0;
   for await (const { index, buf } of chunks) {
+    if (index >= totalChunks - WARM_AHEAD) warmNext();
     if (!buf || !buf.length) break;
     const piece = sliceFor(buf, alignedStart + index * CHUNK);
     if (piece && piece.length) {

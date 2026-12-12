@@ -7,7 +7,7 @@ export const VIDEO_CHUNK_BYTES = 2 * 1024 * 1024;   // 2 MB max per partial vide
 
 export const VIDEO_MAX_WINDOW_BYTES = 32 * 1024 * 1024; // never answer a single video request with more than this
 const WINDOW_STEP = 512 * 1024; // Telegram downloads in 512 KB pieces, so windows are whole multiples of that
-const WINDOW_SECONDS = 10; // each part should cover about this much playing time
+const WINDOW_SECONDS = 15; // each part should cover about this much playing time
 
 /* How many bytes one video request may carry. A flat 2 MB is under 1 second of a high-bitrate clip (e.g. 1.2 GB / 8 min = 2.7 MB/s), which
    makes the browser start a whole new request (login check + database + Telegram) every second and the picture stalls.
