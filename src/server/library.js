@@ -3,6 +3,7 @@ import { query, tx } from './db';
 import { ignoreMessages, isOwnRecent } from './telegram';
 import { purgeSoon } from './trash';
 import { repairCovers } from './covers';
+import { SPRITE_MAX_BYTES, wakeSpriteWorkerForNew } from './spriteWorker';
 import { USERS } from '../core/users';
 
 const g = globalThis;
@@ -206,12 +207,16 @@ async function apply(c, me, admin, op) {
         if (p.albumId) touched.add(str(p.albumId, 80));
         const taken = isDate(p.takenAt) ? str(p.takenAt, 40) : new Date().toISOString(); // the date the person confirmed, not the upload time
         const circles = Array.isArray(p.circleIds) ? [...new Set(p.circleIds.map((x) => str(x, 80)))].slice(0, 200) : [];
-        await c.query(
-          `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, circle_ids)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) on conflict (id) do nothing`,
-          [str(p.id, 80), p.albumId ? str(p.albumId, 80) : null, p.kind === 'video' ? 'video' : 'image', str(p.mime, 100), str(p.name, 300), int(p.size), Math.max(1, int(p.w, 1)), Math.max(1, int(p.h, 1)),
-            Number.isFinite(Number(p.duration)) ? Number(p.duration) : null, tg, int(p.thumbMsgId) > 0 ? int(p.thumbMsgId) : null, taken, str(p.caption, 2000), me, JSON.stringify(circles)]
+        const isVid = p.kind === 'video';
+        const sz = int(p.size);
+        const autoSprite = isVid && sz <= SPRITE_MAX_BYTES;
+        const ins = await c.query(
+          `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, circle_ids, sprite_auto)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) on conflict (id) do nothing`,
+          [str(p.id, 80), p.albumId ? str(p.albumId, 80) : null, isVid ? 'video' : 'image', str(p.mime, 100), str(p.name, 300), sz, Math.max(1, int(p.w, 1)), Math.max(1, int(p.h, 1)),
+            Number.isFinite(Number(p.duration)) ? Number(p.duration) : null, tg, int(p.thumbMsgId) > 0 ? int(p.thumbMsgId) : null, taken, str(p.caption, 2000), me, JSON.stringify(circles), autoSprite]
         );
+        if (autoSprite && (ins.rowCount || 0) > 0) c.__wakeSprites = true;
       }
       await repairCovers(c, [...touched]);
       break;
@@ -389,15 +394,18 @@ export async function applyOps(me, ops) {
   const admin = USERS[me]?.role === 'admin';
   if (!USERS[me]) throw new Error('bad user');
   const list = (Array.isArray(ops) ? ops : []).slice(0, 200);
+  let wakeSprites = false;
   const gone = await tx(async (c) => {
     const out = [];
     for (const op of list) out.push(...(await apply(c, me, admin, op || {})));
+    wakeSprites = Boolean(c.__wakeSprites);
     return out;
   });
   if (list.length) {
     ACCESS.clear();
     bumpVersion().catch((e) => console.error('[library] version bump failed:', e.message));
   }
+  if (wakeSprites) wakeSpriteWorkerForNew();
   if (gone.length) ignoreMessages(gone); // the website never deletes from Telegram: the files stay in the channel
 }
 

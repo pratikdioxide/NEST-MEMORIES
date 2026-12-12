@@ -55,12 +55,18 @@ export async function GET(req, { params }) {
   }
 
   const meta = row.sprite_meta;
+  const url = new URL(req.url);
+  const sheetParam = url.searchParams.get('sheet');
+  if (meta?.mode === 'poster') {
+    if (sheetParam !== null) return new Response('Not found', { status: 404 });
+    return NextResponse.json(
+      { ready: true, mode: 'poster', reason: meta.reason || 'short' },
+      { headers: { 'Cache-Control': 'private, max-age=300' } }
+    );
+  }
   if (!meta || !Array.isArray(meta.sheets) || !meta.sheets.length || !Array.isArray(meta.cues)) {
     return NextResponse.json({ ready: false }, { headers: { 'Cache-Control': 'private, max-age=60' } });
   }
-
-  const url = new URL(req.url);
-  const sheetParam = url.searchParams.get('sheet');
   if (sheetParam !== null) {
     const idx = parseInt(sheetParam, 10);
     if (!Number.isInteger(idx) || idx < 0 || idx >= meta.sheets.length) {
@@ -155,7 +161,7 @@ export async function POST(req, { params }) {
   }
 
   // Already persisted or Telegram not configured (client IndexedDB handles caching locally)
-  if (row.sprite_meta?.sheets?.length) return NextResponse.json({ saved: true, cached: true });
+  if (row.sprite_meta?.mode === 'poster' || row.sprite_meta?.sheets?.length) return NextResponse.json({ saved: true, cached: true });
   if (!telegramConfigured()) return NextResponse.json({ saved: false, reason: 'local-only' });
 
   let fd;
@@ -240,7 +246,7 @@ export async function POST(req, { params }) {
       })),
     };
 
-    await query('update photos set sprite_meta = $2::jsonb where id = $1', [id, JSON.stringify(sanitizedMeta)]);
+    await query('update photos set sprite_meta = $2::jsonb, sprite_auto = false, sprite_error = null, sprite_tries = 0 where id = $1', [id, JSON.stringify(sanitizedMeta)]);
     return NextResponse.json({ saved: true, sheets: savedSheets.length });
   } catch (e) {
     console.error('[sprites] save failed:', e?.message || e);

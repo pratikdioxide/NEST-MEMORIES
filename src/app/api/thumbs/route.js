@@ -7,6 +7,14 @@ import { USERS } from '../../../core/users';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+function isSameOrigin(req) {
+  const origin = req.headers.get('origin');
+  if (!origin) return true;
+  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '').toLowerCase();
+  if (!host) return false;
+  try { return new URL(origin).host.toLowerCase() === host; } catch { return false; }
+}
+
 /* Settings -> Storage -> "Make all video thumbnails". Admin only (thumbnails are shared by everyone). */
 async function guard(req) {
   const me = await requireApiUser(req);
@@ -29,6 +37,7 @@ export async function GET(req) {
 
 /* body: { action: 'start' | 'pause' | 'stop' | 'retry' | 'retryOne', id? } */
 export async function POST(req) {
+  if (!isSameOrigin(req)) return NextResponse.json({ error: 'Invalid origin.' }, { status: 403 });
   const g = await guard(req);
   if (g.res) return g.res;
   let body;

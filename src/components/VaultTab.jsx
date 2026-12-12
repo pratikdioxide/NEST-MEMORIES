@@ -7,7 +7,7 @@ import { useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { confirmDialog } from '../core/confirm';
 import { notify } from '../core/toast';
-import { fmtDate } from '../core/utils';
+import { fmtBytes, fmtDate } from '../core/utils';
 import { downloadPhotos } from '../core/download';
 import { VAULT_PENDING_KEY, purgeSwThumbCache } from '../core/vaultClient';
 
@@ -169,7 +169,7 @@ function VaultLightbox({ photos, index, onChangeIndex, onClose, onRestore, onDel
         <div className="pv-lb-bar">
           <div className="pv-lb-title">
             <strong>{photo.caption || photo.name || 'Vault item'}</strong>
-            <span>{index + 1} of {photos.length} · {fmtDate(photo.takenAt)}</span>
+            <span>{index + 1} of {photos.length} · {fmtDate(photo.takenAt)}{photo.size > 0 ? ` · ${fmtBytes(photo.size)}` : ''}</span>
           </div>
           <div className="pv-lb-actions">
             <button type="button" className="btn btn-ghost btn-xs" onClick={() => downloadPhotos([photo])}>

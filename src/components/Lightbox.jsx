@@ -15,7 +15,7 @@ import { useLibrary } from '../core/store';
 import { useUI } from '../core/ui';
 import { useSession } from '../core/session';
 import { ownerOf } from '../core/users';
-import { fmtDate } from '../core/utils';
+import { fmtBytes, fmtDate } from '../core/utils';
 import { confirmDeletePhotos } from '../core/confirm';
 import { uploadMedia } from '../core/media';
 import { notify } from '../core/toast';
@@ -89,7 +89,7 @@ export default function Lightbox() {
           <div className="lb-bar">
             <div className="lb-title">
               <strong>{album ? album.title : viewer.title || 'Lobby'}</strong>
-              <span>{index + 1} of {photos.length}</span>
+              <span>{index + 1} of {photos.length}{photo.size > 0 ? ` · ${fmtBytes(photo.size)}` : ''}</span>
             </div>
             <div className="lb-bar-r">
               <button type="button" className="icon-btn lb-more" onClick={() => setSheet((v) => !v)} aria-label="Photo details and actions" aria-expanded={sheet}><Icon name="more" size={20} /></button>
@@ -134,6 +134,7 @@ export default function Lightbox() {
             <div className="lb-panel">
               <div className="lb-meta">
                 <span className="chip"><Icon name="calendar" size={14} />{fmtDate(photo.takenAt)}</span>
+                {photo.size > 0 && <span className="chip"><Icon name="layers" size={14} />{fmtBytes(photo.size)}</span>}
                 {album && <Link href={`/albums/${album.id}`} className="chip chip-link" onClick={closeViewer}><Icon name="folder" size={14} />{album.title}</Link>}
                 {!album && <span className="chip"><Icon name="lobby" size={14} />In the lobby</span>}
                 {circles.filter((c) => photoCircles.get(photo.id)?.has(c.id)).map((c) => <span key={c.id} className="chip lb-circle"><CircleAvatar c={c} />{c.name}</span>)}

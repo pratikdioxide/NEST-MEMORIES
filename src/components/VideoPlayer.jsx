@@ -516,7 +516,7 @@ export default function VideoPlayer({
               aria-hidden="true"
             >
               <div
-                className={`vp-preview-img ${previewCue ? 'has-sprite' : 'is-loading'}`}
+                className={`vp-preview-img ${previewCue || spriteState.index?.mode === 'poster' ? 'has-sprite' : 'is-loading'}`}
                 style={
                   previewCue
                     ? {

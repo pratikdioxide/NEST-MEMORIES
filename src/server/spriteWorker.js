@@ -17,7 +17,8 @@ const g = globalThis;
 const ST = (g.__nestSprites = g.__nestSprites || { started: false, timer: null, busy: false, current: null, lastError: null });
 
 export const MAX_TRIES = 3;
-const MAX_BYTES = Number(process.env.SPRITE_MAX_MB || 500) * 1024 * 1024; // skip videos bigger than this
+export const SPRITE_MAX_BYTES = Number(process.env.SPRITE_MAX_MB || 500) * 1024 * 1024; // skip videos bigger than this
+const MAX_BYTES = SPRITE_MAX_BYTES;
 const GAP_MS = 4000;      // pause between videos so the site stays smooth
 const IDLE_MS = 60000;    // nothing to do / paused: look again after this
 const WATCH_MS = 20000;   // somebody is watching a video: wait
@@ -40,15 +41,16 @@ export async function spriteStatus() {
     query(`select
       count(*)::int as total,
       count(*) filter (where sprite_meta is not null)::int as done,
-      count(*) filter (where sprite_meta is null and coalesce(sprite_tries, 0) >= ${MAX_TRIES})::int as failed,
-      count(*) filter (where sprite_meta is null and coalesce(sprite_tries, 0) < ${MAX_TRIES} and size > $1)::int as big
+      count(*) filter (where sprite_meta is null and size <= $1 and coalesce(sprite_tries, 0) >= ${MAX_TRIES})::int as failed,
+      count(*) filter (where sprite_meta is null and size > $1)::int as big,
+      count(*) filter (where sprite_auto = true and sprite_meta is null and coalesce(sprite_tries, 0) < ${MAX_TRIES} and size <= $1)::int as auto_pending
       from photos where ${ELIGIBLE}`, [MAX_BYTES]),
   ]);
   const r = c.rows[0];
   const pending = Math.max(0, r.total - r.done - r.failed - r.big);
   const [fl, sk, vt] = await Promise.all([
-    query(`select id, name, size, sprite_error from photos where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) >= ${MAX_TRIES} order by size desc limit 200`),
-    query(`select id, name, size from photos where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) < ${MAX_TRIES} and size > $1 order by size desc limit 200`, [MAX_BYTES]),
+    query(`select id, name, size, sprite_error from photos where ${ELIGIBLE} and sprite_meta is null and size <= $1 and coalesce(sprite_tries, 0) >= ${MAX_TRIES} order by size desc limit 200`, [MAX_BYTES]),
+    query(`select id, name, size from photos where ${ELIGIBLE} and sprite_meta is null and size > $1 order by size desc limit 200`, [MAX_BYTES]),
     query("select count(*)::int as n, coalesce(sum(size), 0)::bigint as bytes from photos where kind = 'video' and deleted_at is null and vault_owner is not null"),
   ]);
   const maxMb = Math.round(MAX_BYTES / 1048576);
@@ -57,7 +59,8 @@ export async function spriteStatus() {
     skippedList: sk.rows.map((x) => ({ id: x.id, name: x.name || 'Video', size: Number(x.size) || 0, reason: `Bigger than the ${maxMb} MB limit, so the server skips it (it would fill the temporary disk). Open Settings on your PC browser and tap Make in this PC browser (keep the tab open).` })),
     vault: { count: vt.rows[0].n, bytes: Number(vt.rows[0].bytes) || 0, reason: 'Private Vault videos are never processed by the server.' },
     state, total: r.total, done: r.done, failed: r.failed, tooBig: r.big, pending,
-    maxMb: Math.round(MAX_BYTES / 1048576),
+    autoPending: r.auto_pending || 0,
+    maxMb,
     working: ST.busy ? ST.current : null,
     lastError: ST.lastError,
   };
@@ -80,20 +83,43 @@ function reasonOf(e) {
 
 /* "Try again" on one video of the list */
 export async function retryOne(id) {
-  await query(`update photos set sprite_tries = 0, sprite_error = null where id = $1 and ${ELIGIBLE} and sprite_meta is null`, [String(id).slice(0, 80)]);
+  await query(`update photos set sprite_tries = 0, sprite_error = null, sprite_auto = false where id = $1 and ${ELIGIBLE} and sprite_meta is null`, [String(id).slice(0, 80)]);
 }
 
 /* "Try the failed ones again" */
 export async function retryFailed() {
-  await query(`update photos set sprite_tries = 0 where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) >= ${MAX_TRIES}`);
+  await query(`update photos set sprite_tries = 0, sprite_error = null, sprite_auto = false where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) >= ${MAX_TRIES}`);
+}
+
+/* "Use image preview" on one failed video so it resolves cleanly without a sprite sheet */
+export async function usePosterOne(id) {
+  const meta = JSON.stringify({ version: 1, mode: 'poster', reason: 'user-choice' });
+  await query(
+    `update photos set sprite_meta = $2::jsonb, sprite_error = null, sprite_tries = 0, sprite_auto = false
+     where id = $1 and ${ELIGIBLE} and sprite_meta is null`,
+    [String(id).slice(0, 80), meta]
+  );
+}
+
+/* "Use image preview" on all currently failed videos */
+export async function usePosterFailed() {
+  const meta = JSON.stringify({ version: 1, mode: 'poster', reason: 'user-choice' });
+  await query(
+    `update photos set sprite_meta = $1::jsonb, sprite_error = null, sprite_tries = 0, sprite_auto = false
+     where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) >= ${MAX_TRIES}`,
+    [meta]
+  );
 }
 
 /* ---------- one video ---------- */
-async function nextVideo() {
+async function nextVideo({ autoOnly = false } = {}) {
+  const autoFilter = autoOnly ? 'and sprite_auto = true' : '';
   const { rows } = await query(
     `select id, name, size, duration, w, h, tg_msg_id from photos
-     where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) < ${MAX_TRIES} and size <= $1
-     order by created_at desc limit 1`, [MAX_BYTES]);
+     where ${ELIGIBLE} ${autoFilter} and sprite_meta is null and coalesce(sprite_tries, 0) < ${MAX_TRIES} and size <= $1
+     order by sprite_auto desc, created_at desc limit 1`,
+    [MAX_BYTES]
+  );
   return rows[0] || null;
 }
 
@@ -122,7 +148,22 @@ async function processVideo(v) {
     const info = await getDocInfo(Number(v.tg_msg_id));
     if (!info?.size) throw new Error('video-not-found-in-telegram');
     const total = Number(info.size);
-    if (total > MAX_BYTES) throw new Error('too-big');
+    if (total > MAX_BYTES) {
+      // Actual file is over the server limit: record true size and leave it in the Skipped (>500 MB) list for PC browser
+      await query('update photos set size = $2, sprite_tries = 0, sprite_error = null, sprite_auto = false where id = $1', [v.id, total]);
+      return { skippedTooBig: true };
+    }
+
+    // Fast path: if known duration is already too short for a sprite sheet, avoid downloading the whole file
+    const knownDur = Number(v.duration) || 0;
+    if (knownDur > 0 && knownDur < 2.2) {
+      const posterMeta = { version: 1, mode: 'poster', reason: 'short', duration: knownDur };
+      await query(
+        'update photos set sprite_meta = $2::jsonb, sprite_auto = false, sprite_error = null where id = $1 and sprite_meta is null',
+        [v.id, JSON.stringify(posterMeta)]
+      );
+      return { posterFallback: true };
+    }
 
     const file = path.join(dir, 'video.bin');
     ST.current.stage = 'download';
@@ -130,13 +171,23 @@ async function processVideo(v) {
 
     ST.current.stage = 'ffmpeg';
     const pr = await probe(bin, file);
-    const duration = pr.duration || Number(v.duration) || 0;
+    const duration = pr.duration || knownDur || 0;
     // the library's own w/h are what the player shows (they handle phone rotation); the probe is only the fallback
     const w = Number(v.w) > 1 ? Number(v.w) : pr.w;
     const h = Number(v.h) > 1 ? Number(v.h) : pr.h;
-    const { index, files } = await buildSheets({ bin, file, dir, duration, w, h });
+    const built = await buildSheets({ bin, file, dir, duration, w, h });
     fs.unlink(file, () => {}); // free the big file before uploading
 
+    if (built.mode === 'poster') {
+      const posterMeta = { version: 1, mode: 'poster', reason: built.reason || 'short', duration: built.duration || duration };
+      await query(
+        'update photos set sprite_meta = $2::jsonb, sprite_auto = false, sprite_error = null where id = $1 and sprite_meta is null',
+        [v.id, JSON.stringify(posterMeta)]
+      );
+      return { posterFallback: true };
+    }
+
+    const { index, files } = built;
     ST.current.stage = 'upload';
     const safeId = String(v.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
     const sheets = [];
@@ -152,14 +203,15 @@ async function processVideo(v) {
       cues: index.cues.map((c, i) => ({ index: i, start: c.start, end: c.end, sheet: c.sheet, col: c.col, row: c.row, x: c.x, y: c.y })),
     };
     // `sprite_meta is null`: if someone's browser saved sprites while we worked, keep theirs
-    await query('update photos set sprite_meta = $2::jsonb where id = $1 and sprite_meta is null', [v.id, JSON.stringify(meta)]);
+    await query('update photos set sprite_meta = $2::jsonb, sprite_auto = false, sprite_error = null where id = $1 and sprite_meta is null', [v.id, JSON.stringify(meta)]);
+    return { ok: true };
   } finally {
     fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
 
 /* ---------- loop ---------- */
-function wake() { if (ST.timer) { clearTimeout(ST.timer); ST.timer = null; } schedule(1000); }
+function wake(ms = 1000) { if (ST.timer) { clearTimeout(ST.timer); ST.timer = null; } schedule(ms); }
 function schedule(ms) {
   if (ST.timer) clearTimeout(ST.timer);
   ST.timer = setTimeout(tick, ms);
@@ -172,27 +224,38 @@ async function tick() {
   let delay = IDLE_MS;
   try {
     if (!telegramConfigured()) return schedule(IDLE_MS);
-    if ((await getJobState()) !== 'run') return schedule(IDLE_MS);
+    const jobState = await getJobState();
+    const bulkRun = jobState === 'run';
+
     // Be gentle: while someone is streaming a video, wait (set by api/media/[id]/route.js)
     if (Date.now() - (globalThis.__nestLastStream || 0) < WATCH_MS) return schedule(WATCH_MS);
 
-    const v = await nextVideo();
+    // When bulk job is running, process any eligible video <= 500 MB.
+    // When bulk job is stopped/paused, ONLY process newly uploaded videos (sprite_auto = true, <= 500 MB).
+    const v = await nextVideo({ autoOnly: !bulkRun });
     if (!v) {
-      await setJobState('stop'); // all done
-      console.log('[sprites] all videos done');
+      if (bulkRun) {
+        await setJobState('stop'); // all done
+        console.log('[sprites] all videos done');
+      }
       return schedule(IDLE_MS);
     }
     ST.busy = true;
-    ST.current = { id: v.id, name: v.name, stage: 'start', pct: 0, startedAt: Date.now() };
+    ST.current = { id: v.id, name: v.name, stage: 'start', pct: 0, startedAt: Date.now(), auto: !bulkRun };
     await query('update photos set sprite_tries = coalesce(sprite_tries, 0) + 1 where id = $1', [v.id]);
     try {
-      await processVideo(v);
+      const res = await processVideo(v);
       ST.lastError = null;
-      await query('update photos set sprite_error = null where id = $1', [v.id]).catch(() => {});
-      console.log(`[sprites] done ${v.id} (${v.name}) in ${Math.round((Date.now() - ST.current.startedAt) / 1000)}s`);
+      if (!res?.skippedTooBig) {
+        await query('update photos set sprite_error = null, sprite_auto = false where id = $1', [v.id]).catch(() => {});
+      }
+      console.log(`[sprites] done ${v.id} (${v.name})${res?.posterFallback ? ' [poster]' : ''} in ${Math.round((Date.now() - ST.current.startedAt) / 1000)}s`);
     } catch (e) {
       ST.lastError = `${v.name || v.id}: ${String(e?.message || e).slice(0, 200)}`;
-      await query('update photos set sprite_error = $2 where id = $1', [v.id, reasonOf(e)]).catch(() => {});
+      await query(
+        `update photos set sprite_error = $2, sprite_auto = case when coalesce(sprite_tries, 0) >= ${MAX_TRIES} then false else sprite_auto end where id = $1`,
+        [v.id, reasonOf(e)]
+      ).catch(() => {});
       console.error('[sprites] failed:', ST.lastError);
     }
     delay = GAP_MS;
@@ -206,7 +269,13 @@ async function tick() {
   schedule(delay);
 }
 
-/* Called once from instrumentation.js. If the job was left on 'run' (restart / deploy), it just continues. */
+/* Wakes the server worker immediately when a new video (<= 500 MB) is uploaded, without starting bulk generation on old videos. */
+export function wakeSpriteWorkerForNew() {
+  if (!ST.started) ST.started = true;
+  if (!ST.busy) wake(1500);
+}
+
+/* Called once from instrumentation.js. If the job was left on 'run' (or a new upload is queued), it continues cleanly. */
 export function startSpriteWorker() {
   if (ST.started) return;
   ST.started = true;

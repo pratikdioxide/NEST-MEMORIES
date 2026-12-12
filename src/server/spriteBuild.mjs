@@ -6,6 +6,12 @@ import path from 'path';
 import { buildSpriteIndex, SPRITE_COLS, SPRITE_ROWS } from '../core/videoSprites.mjs';
 
 export const MAX_SHEET_BYTES = 512 * 1024;
+export const MIN_SPRITE_DURATION = 2.2; // clips shorter than this use their poster image preview instead of a sprite sheet
+
+export function isTooShortForSprites(duration) {
+  const d = Number(duration);
+  return Number.isFinite(d) && d > 0 && d < MIN_SPRITE_DURATION;
+}
 
 /* Runs ffmpeg with low settings (1 thread, no stdin). Resolves with { code, stderr } (stderr is capped). */
 export function runFfmpeg(bin, args, { timeoutMs = 20 * 60 * 1000 } = {}) {
@@ -31,10 +37,17 @@ export async function probe(bin, file) {
   };
 }
 
-/* Makes every sheet of one video. Returns { index, files: [jpg path per sheet] }; files live in `dir` (the caller deletes it). */
+/* Makes every sheet of one video. Returns { index, files: [jpg path per sheet] } or { mode: 'poster', reason: 'short', duration }
+   for very short clips where a multi-frame sprite sheet isn't useful; files live in `dir` (the caller deletes it). */
 export async function buildSheets({ bin, file, dir, duration, w, h }) {
+  if (isTooShortForSprites(duration)) {
+    return { mode: 'poster', reason: 'short', duration: Number(duration) || 0, index: null, files: [] };
+  }
   const index = buildSpriteIndex(duration, { videoW: w, videoH: h });
   if (!index) throw new Error('no-duration');
+  if (index.frameCount <= 1) {
+    return { mode: 'poster', reason: 'short', duration: Number(duration) || 0, index: null, files: [] };
+  }
   const { tileW, tileH, interval, sheets } = index;
   const full = SPRITE_COLS * SPRITE_ROWS;
   const pattern = path.join(dir, 'raw_%03d.jpg');
@@ -47,7 +60,12 @@ export async function buildSheets({ bin, file, dir, duration, w, h }) {
   const files = [];
   for (let i = 0; i < sheets.length; i += 1) {
     const raw = path.join(dir, `raw_${String(i).padStart(3, '0')}.jpg`);
-    if (!fs.existsSync(raw)) throw new Error(`sheet ${i} missing`);
+    if (!fs.existsSync(raw)) {
+      if (i === 0 && Number(duration) > 0 && Number(duration) < 4) {
+        return { mode: 'poster', reason: 'short', duration: Number(duration) || 0, index: null, files: [] };
+      }
+      throw new Error(`sheet ${i} missing`);
+    }
     const s = sheets[i];
     const out = path.join(dir, `sheet_${i}.jpg`);
     // Last sheet is only partly filled: crop it to the size the index declares (the player scales by those numbers).

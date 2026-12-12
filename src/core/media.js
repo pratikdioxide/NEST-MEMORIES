@@ -59,6 +59,55 @@ export function grabPoster(src, timeout = 15000) {
   });
 }
 
+/* Sharp 960 px poster frame made in a PC browser for large (> 500 MB) videos that the server skips. */
+export function grabSharpPoster(src, { maxSide = 960, quality = 0.88, timeout = 60000, onProgress } = {}) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.preload = 'auto';
+    v.muted = true;
+    v.playsInline = true;
+    v.crossOrigin = 'use-credentials';
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+      resolve(val);
+    };
+    const timer = setTimeout(() => finish(null), timeout);
+    onProgress?.(15);
+    v.onerror = () => finish(null);
+    v.onloadedmetadata = () => {
+      onProgress?.(40);
+      const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+      const target = dur > 4 ? 1.2 : dur > 1 ? 0.4 : 0.05;
+      try { v.currentTime = target; } catch { finish(null); }
+    };
+    v.onseeked = async () => {
+      try {
+        onProgress?.(70);
+        await new Promise((r) => requestAnimationFrame(r));
+        const W = v.videoWidth, H = v.videoHeight;
+        if (!W || !H) return finish(null);
+        const { canvas } = drawScaled(v, W, H, maxSide);
+        let thumb = await toBlob(canvas, 'image/jpeg', quality);
+        if (thumb && thumb.size > 1.8 * 1024 * 1024) {
+          thumb = await toBlob(canvas, 'image/jpeg', 0.76);
+        }
+        onProgress?.(85);
+        finish(thumb ? { w: W, h: H, duration: Number.isFinite(v.duration) ? v.duration : null, thumb } : null);
+      } catch {
+        finish(null);
+      }
+    };
+    v.src = src;
+    v.load();
+  });
+}
+
 /* Just the length (seconds) of a video, from its metadata. null if the browser can't read it. */
 export function readDuration(src, timeout = 20000) {
   return new Promise((resolve) => {

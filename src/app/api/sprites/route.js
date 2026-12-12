@@ -1,11 +1,19 @@
 import { NextResponse } from 'next/server';
 import { dbConfigured } from '../../../server/db';
 import { requireApiUser, unauthorizedResponse } from '../../../server/sessions';
-import { retryFailed, retryOne, setJobState, spriteStatus } from '../../../server/spriteWorker';
+import { retryFailed, retryOne, setJobState, spriteStatus, usePosterFailed, usePosterOne } from '../../../server/spriteWorker';
 import { USERS } from '../../../core/users';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+function isSameOrigin(req) {
+  const origin = req.headers.get('origin');
+  if (!origin) return true;
+  const host = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '').toLowerCase();
+  if (!host) return false;
+  try { return new URL(origin).host.toLowerCase() === host; } catch { return false; }
+}
 
 /* Settings -> Storage -> "Generate all video previews". Admin only (the previews are shared by everyone). */
 async function guard(req) {
@@ -27,8 +35,9 @@ export async function GET(req) {
   }
 }
 
-/* body: { action: 'start' | 'pause' | 'stop' | 'retry' } */
+/* body: { action: 'start' | 'pause' | 'stop' | 'retry' | 'retryOne' | 'usePoster' | 'usePosterFailed', id? } */
 export async function POST(req) {
+  if (!isSameOrigin(req)) return NextResponse.json({ error: 'Invalid origin.' }, { status: 403 });
   const g = await guard(req);
   if (g.res) return g.res;
   let body;
@@ -40,6 +49,8 @@ export async function POST(req) {
     else if (a === 'stop') await setJobState('stop');
     else if (a === 'retry') { await retryFailed(); await setJobState('run'); }
     else if (a === 'retryOne' && typeof body.id === 'string') { await retryOne(body.id); await setJobState('run'); }
+    else if (a === 'usePoster' && typeof body.id === 'string') { await usePosterOne(body.id); }
+    else if (a === 'usePosterFailed') { await usePosterFailed(); }
     else return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });
     return NextResponse.json(await spriteStatus(), { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) {

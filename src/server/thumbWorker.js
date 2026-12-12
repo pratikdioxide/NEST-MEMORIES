@@ -18,7 +18,8 @@ const g = globalThis;
 const ST = (g.__nestThumbs = g.__nestThumbs || { started: false, timer: null, busy: false, current: null, lastError: null });
 
 const MAX_TRIES = 3;
-const MAX_BYTES = Number(process.env.THUMB_MAX_MB || process.env.SPRITE_MAX_MB || 500) * 1024 * 1024; // whole-file fallback limit
+export const THUMB_MAX_BYTES = Number(process.env.THUMB_MAX_MB || process.env.SPRITE_MAX_MB || 500) * 1024 * 1024; // videos over this are made in PC browser
+const MAX_BYTES = THUMB_MAX_BYTES;
 const HEAD_BYTES = 12 * 1024 * 1024;
 const GAP_MS = 1500;
 const IDLE_MS = 60000;
@@ -42,15 +43,24 @@ export async function thumbStatus() {
     query(`select
       count(*)::int as total,
       count(*) filter (where coalesce(thumb_ver, 0) >= ${THUMB_VERSION})::int as done,
-      count(*) filter (where coalesce(thumb_ver, 0) < ${THUMB_VERSION} and coalesce(thumb_tries, 0) >= ${MAX_TRIES})::int as failed
-      from photos where ${ELIGIBLE}`),
+      count(*) filter (where coalesce(thumb_ver, 0) < ${THUMB_VERSION} and size <= $1 and coalesce(thumb_tries, 0) >= ${MAX_TRIES})::int as failed,
+      count(*) filter (where coalesce(thumb_ver, 0) < ${THUMB_VERSION} and size > $1)::int as big
+      from photos where ${ELIGIBLE}`, [MAX_BYTES]),
   ]);
   const r = c.rows[0];
-  const pending = Math.max(0, r.total - r.done - r.failed);
-  const fl = await query(`select id, name, size, thumb_error from photos where ${ELIGIBLE} and coalesce(thumb_ver, 0) < ${THUMB_VERSION} and coalesce(thumb_tries, 0) >= ${MAX_TRIES} order by size desc limit 200`);
+  const pending = Math.max(0, r.total - r.done - r.failed - r.big);
+  const [fl, sk, vt] = await Promise.all([
+    query(`select id, name, size, thumb_error from photos where ${ELIGIBLE} and coalesce(thumb_ver, 0) < ${THUMB_VERSION} and size <= $1 and coalesce(thumb_tries, 0) >= ${MAX_TRIES} order by size desc limit 200`, [MAX_BYTES]),
+    query(`select id, name, size from photos where ${ELIGIBLE} and coalesce(thumb_ver, 0) < ${THUMB_VERSION} and size > $1 order by size desc limit 200`, [MAX_BYTES]),
+    query("select count(*)::int as n, coalesce(sum(size), 0)::bigint as bytes from photos where kind = 'video' and deleted_at is null and vault_owner is not null"),
+  ]);
+  const maxMb = Math.round(MAX_BYTES / 1048576);
   return {
     failedList: fl.rows.map((x) => ({ id: x.id, name: x.name || 'Video', size: Number(x.size) || 0, reason: x.thumb_error || 'Failed 3 times. Press “Try again” on this video and the exact reason will show here.' })),
-    state, total: r.total, done: r.done, failed: r.failed, pending,
+    skippedList: sk.rows.map((x) => ({ id: x.id, name: x.name || 'Video', size: Number(x.size) || 0, reason: `Bigger than the ${maxMb} MB limit, so the server skips it. Open Settings on your PC browser and tap Make in this PC browser (keep the tab open).` })),
+    vault: { count: vt.rows[0].n, bytes: Number(vt.rows[0].bytes) || 0, reason: 'Private Vault videos are never processed by the server.' },
+    state, total: r.total, done: r.done, failed: r.failed, tooBig: r.big, pending,
+    maxMb,
     working: ST.busy ? ST.current : null,
     lastError: ST.lastError,
   };
@@ -60,7 +70,7 @@ function reasonOf(e) {
   const m = String(e?.message || e || '');
   if (m.includes('video-not-found-in-telegram')) return 'The video file could not be found in Telegram (it may have been removed).';
   if (m.includes('download-incomplete')) return 'The download from Telegram stopped early, so the video was incomplete.';
-  if (m.includes('too-big')) return 'The video is bigger than the size limit and its start alone has no readable picture.';
+  if (m.includes('too-big')) return 'The video is bigger than the size limit and should be generated in your PC browser.';
   if (m.includes('no-frame')) return 'No picture could be read from this video (damaged file or an unusual format).';
   if (m.includes('ffmpeg-static')) return 'The server has no video tool (ffmpeg) for this system.';
   if (/ENOSPC/.test(m)) return 'The server ran out of temporary disk space.';
@@ -72,15 +82,15 @@ export async function retryThumbOne(id) {
   await query(`update photos set thumb_tries = 0, thumb_error = null where id = $1 and ${ELIGIBLE} and coalesce(thumb_ver, 0) < ${THUMB_VERSION}`, [String(id).slice(0, 80)]);
 }
 export async function retryThumbsFailed() {
-  await query(`update photos set thumb_tries = 0 where ${ELIGIBLE} and coalesce(thumb_ver, 0) < ${THUMB_VERSION} and coalesce(thumb_tries, 0) >= ${MAX_TRIES}`);
+  await query(`update photos set thumb_tries = 0, thumb_error = null where ${ELIGIBLE} and coalesce(thumb_ver, 0) < ${THUMB_VERSION} and coalesce(thumb_tries, 0) >= ${MAX_TRIES}`);
 }
 
 /* ---------- one video ---------- */
 async function nextVideo() {
   const { rows } = await query(
     `select id, name, size, duration, tg_msg_id from photos
-     where ${ELIGIBLE} and coalesce(thumb_ver, 0) < ${THUMB_VERSION} and coalesce(thumb_tries, 0) < ${MAX_TRIES}
-     order by created_at desc limit 1`);
+     where ${ELIGIBLE} and coalesce(thumb_ver, 0) < ${THUMB_VERSION} and coalesce(thumb_tries, 0) < ${MAX_TRIES} and size <= $1
+     order by created_at desc limit 1`, [MAX_BYTES]);
   return rows[0] || null;
 }
 
@@ -109,6 +119,10 @@ async function processVideo(v) {
     const info = await getDocInfo(Number(v.tg_msg_id));
     if (!info?.size) throw new Error('video-not-found-in-telegram');
     const total = Number(info.size);
+    if (total > MAX_BYTES) {
+      await query('update photos set size = $2, thumb_tries = 0, thumb_error = null where id = $1', [v.id, total]);
+      return { skippedTooBig: true };
+    }
     const file = path.join(dir, 'video.bin');
     const duration = Number(v.duration) || 0;
 
@@ -119,9 +133,8 @@ async function processVideo(v) {
     ST.current.stage = 'ffmpeg';
     let jpg = await makeThumb({ bin, file, dir, duration, partial: headBytes < total });
 
-    // 2) the index sits at the end of the file: download all of it (if it fits)
+    // 2) the index sits at the end of the file: download all of it (it fits under MAX_BYTES)
     if (!jpg && headBytes < total) {
-      if (total > MAX_BYTES) throw new Error('too-big');
       ST.current.stage = 'download';
       ST.current.pct = 0;
       await fs.promises.rm(file, { force: true });
@@ -141,6 +154,7 @@ async function processVideo(v) {
     await query(
       `update photos set thumb_msg_id = $2, edited_v = $3, thumb_ver = ${THUMB_VERSION}, thumb_error = null where id = $1 and ${ELIGIBLE}`,
       [v.id, Number(msgId), Date.now()]);
+    return { ok: true };
   } finally {
     fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
@@ -174,9 +188,11 @@ async function tick() {
     ST.current = { id: v.id, name: v.name, stage: 'start', pct: 0, startedAt: Date.now() };
     await query('update photos set thumb_tries = coalesce(thumb_tries, 0) + 1 where id = $1', [v.id]);
     try {
-      await processVideo(v);
+      const res = await processVideo(v);
       ST.lastError = null;
-      console.log(`[thumbs] done ${v.id} (${v.name}) in ${Math.round((Date.now() - ST.current.startedAt) / 1000)}s`);
+      if (!res?.skippedTooBig) {
+        console.log(`[thumbs] done ${v.id} (${v.name}) in ${Math.round((Date.now() - ST.current.startedAt) / 1000)}s`);
+      }
     } catch (e) {
       ST.lastError = `${v.name || v.id}: ${String(e?.message || e).slice(0, 200)}`;
       await query('update photos set thumb_error = $2 where id = $1', [v.id, reasonOf(e)]).catch(() => {});

@@ -135,6 +135,9 @@ async function fetchServerSprites(photoId, signal) {
     const res = await fetch(`/api/media/${encodeURIComponent(photoId)}/sprites`, { signal, cache: 'force-cache' });
     if (!res.ok) return null;
     const data = await res.json();
+    if (data?.ready && data.mode === 'poster') {
+      return { mode: 'poster', reason: data.reason || 'short' };
+    }
     if (data?.ready && data.index?.sheets?.length && data.index?.cues?.length) {
       return data.index;
     }
@@ -215,6 +218,12 @@ export async function loadOrBuildSprites({ photoId, src, durationHint, isVaulted
 
     const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : Number(durationHint) || 0;
     if (dur <= 0 || !v.videoWidth || !v.videoHeight) return null;
+    if (dur < 2.2) {
+      const posterOnly = { mode: 'poster', reason: 'short', duration: dur };
+      if (!isVaulted) memCache.set(cacheKey, { index: posterOnly, objectUrls: [], complete: true });
+      onUpdate?.({ index: posterOnly, progress: 1, ready: true });
+      return posterOnly;
+    }
 
     const baseIndex = buildSpriteIndex(dur, { videoW: v.videoWidth, videoH: v.videoHeight });
     if (!baseIndex) return null;
