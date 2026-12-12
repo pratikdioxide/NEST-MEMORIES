@@ -1,381 +1,248 @@
-/* Server-side device login session store (Postgres / PGlite).
-   Enforces:
-   - Accurate device, OS, browser, IP, and timestamp recording on every login
-   - Strictly at most 10 login records stored in the database (oldest non-permanent / logged-out pruned first)
-   - Automatic 1-hour expiry unless an admin explicitly marks the device session as permanent
-   - Immediate revocation when logged out by user or remotely by admin/owner */
-import { randomBytes } from 'crypto';
-import { COOKIE, readSessionPayload, sessionCookieOptions } from '../core/auth';
-import { USERS } from '../core/users';
-import { detectDevice } from '../core/deviceDetect.mjs';
-import {
-  MAX_LOGIN_RECORDS,
-  SESSION_TTL_MS,
-  buildDeviceFingerprint,
-  evaluateSession,
-  isUnrecognizedDevice,
-  selectIdsToPrune,
-  shouldShowDeviceAlert,
-} from '../core/sessionRules.mjs';
-import { dbConfigured, query, tx } from './db';
+/* Neon (Postgres) in production; seamless embedded PGlite fallback when DATABASE_URL is not configured locally. */
+import { Pool } from 'pg';
+import path from 'path';
 
 const g = globalThis;
-const TOUCH_GAP_MS = 60 * 1000;
-const LAST_TOUCH = (g.__nestSessionTouch = g.__nestSessionTouch || new Map());
-// Short-lived auth cache: video streaming sends many requests; checking the DB on each one can time out and wrongly sign you out.
-const AUTH_CACHE = (g.__nestAuthCache = g.__nestAuthCache || new Map());
-const AUTH_FRESH_MS = 20 * 1000; // reuse a verified session for 20s without touching the DB
-const AUTH_STALE_MS = 10 * 60 * 1000; // if the DB is briefly down, trust a session verified within the last 10 min
 
-const toIso = (v) => (v ? new Date(v).toISOString() : null);
+const PLACEHOLDER_DB = /ep-xxxx|your[_-]|placeholder|example\.com|<[^>]+>/i;
 
-function formatRow(row, currentSid = null, nowMs = Date.now()) {
-  const ev = evaluateSession(row, nowMs);
-  return {
-    id: row.id,
-    userId: row.user_id,
-    deviceName: row.device_name || 'Web Browser',
-    deviceType: row.device_type || 'desktop',
-    browser: row.browser || '',
-    os: row.os || '',
-    deviceModel: row.device_model || '',
-    ipAddress: row.ip_address || '',
-    deviceFingerprint: row.device_fingerprint || '',
-    isNewDevice: Boolean(row.is_new_device),
-    alertDismissedAt: toIso(row.alert_dismissed_at),
-    loggedInAt: toIso(row.logged_in_at),
-    lastActiveAt: toIso(row.last_active_at),
-    expiresAt: row.is_permanent ? null : toIso(row.expires_at),
-    isPermanent: Boolean(row.is_permanent),
-    loggedOutAt: toIso(row.logged_out_at),
-    logoutReason: row.logout_reason || (ev.status === 'expired' ? 'expired' : ''),
-    status: ev.status,
-    active: ev.active,
-    remainingMs: Number.isFinite(ev.remainingMs) ? ev.remainingMs : null,
-    isCurrent: Boolean(currentSid && row.id === currentSid),
-  };
-}
+export const hasRemoteDb = () => {
+  const url = (process.env.DATABASE_URL || '').trim();
+  return Boolean(url && !PLACEHOLDER_DB.test(url));
+};
+export const dbConfigured = () => true;
 
-/* Marks any non-permanent sessions past their 1-hour expires_at as automatically logged out. */
-export async function sweepExpiredSessions() {
-  if (!dbConfigured()) return;
-  try {
-    await query(
-      `update login_sessions
-       set logged_out_at = coalesce(expires_at, now()),
-           logout_reason = 'expired'
-       where logged_out_at is null
-         and is_permanent = false
-         and expires_at is not null
-         and expires_at <= now()`,
-    );
-  } catch (e) {
-    // Non-fatal; evaluateSession also enforces expiry dynamically.
-  }
-}
-
-/* Records a new login session in DB, checks if the device fingerprint is unrecognized for this user, and prunes strictly to at most 10 records total. */
-export async function recordLoginSession({ userId, req, clientHints }) {
-  const id = 's-' + randomBytes(12).toString('base64url');
-  const dev = detectDevice({ headers: req?.headers, clientHints });
-  const fingerprint = buildDeviceFingerprint(dev);
-  const now = new Date();
-  const expires = new Date(now.getTime() + SESSION_TTL_MS);
-
-  const created = await tx(async (c) => {
-    const prior = await c.query(
-      'select device_fingerprint, device_type, os, browser, device_model from login_sessions where user_id = $1',
-      [userId],
-    );
-    const priorFps = prior.rows.map((r) => r.device_fingerprint || buildDeviceFingerprint(r));
-    const isNew = isUnrecognizedDevice(fingerprint, priorFps);
-
-    const ins = await c.query(
-      `insert into login_sessions
-        (id, user_id, device_name, device_type, browser, os, device_model, ip_address, user_agent, device_fingerprint, is_new_device, logged_in_at, last_active_at, expires_at, is_permanent)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12, $13, false)
-       returning *`,
-      [
-        id,
-        userId,
-        dev.deviceName,
-        dev.deviceType,
-        dev.browser,
-        dev.os,
-        dev.deviceModel,
-        dev.ipAddress,
-        dev.userAgent,
-        fingerprint,
-        isNew,
-        now.toISOString(),
-        expires.toISOString(),
-      ],
-    );
-
-    // Strictly enforce at most MAX_LOGIN_RECORDS (10) rows in DB.
-    const all = await c.query(
-      'select id, logged_in_at, is_permanent, logged_out_at from login_sessions order by logged_in_at desc, id desc',
-    );
-    const pruneIds = selectIdsToPrune(all.rows, MAX_LOGIN_RECORDS);
-    if (pruneIds.length > 0) {
-      await c.query('delete from login_sessions where id = any($1)', [pruneIds]);
-    }
-    return ins.rows[0];
-  });
-
-  return { sid: id, session: formatRow(created, id, now.getTime()) };
-}
-
-/* Authoritative server-side session verification (Node runtime): validates v2 HMAC cookie AND active DB session row (1h expiry, permanent override, logout). Legacy pre-feature cookies are strictly rejected. */
-export async function verifyServerSession(token) {
-  const payload = await readSessionPayload(token);
-  if (!payload || !payload.sid) return null;
-
-  const now = Date.now();
-
-  const cached = AUTH_CACHE.get(payload.sid);
-  if (cached && cached.userId === payload.userId && now - cached.ts < AUTH_FRESH_MS && cached.expMs > now) return cached.result;
-
-  try {
-    const { rows } = await query('select * from login_sessions where id = $1 and user_id = $2', [payload.sid, payload.userId]);
-    const row = rows[0];
-    if (!row) { AUTH_CACHE.delete(payload.sid); return null; }
-
-    const ev = evaluateSession(row, now);
-    if (!ev.active) {
-      AUTH_CACHE.delete(payload.sid);
-      if (ev.status === 'expired' && !row.logged_out_at) {
-        await query(
-          `update login_sessions set logged_out_at = coalesce(expires_at, now()), logout_reason = 'expired'
-           where id = $1 and logged_out_at is null`,
-          [row.id],
-        ).catch(() => {});
+async function getPglite() {
+  if (!g.__nestPglitePromise) {
+    g.__nestPglitePromise = (async () => {
+      const { PGlite } = await import('@electric-sql/pglite');
+      try {
+        const dir = path.join(process.cwd(), '.nest-local-pg');
+        const db = new PGlite(dir);
+        await db.waitReady;
+        return db;
+      } catch (e) {
+        const db = new PGlite();
+        await db.waitReady;
+        return db;
       }
-      return null;
+    })().catch((e) => {
+      g.__nestPglitePromise = null;
+      throw e;
+    });
+  }
+  return g.__nestPglitePromise;
+}
+
+export function pool() {
+  if (!g.__nestPool) {
+    if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
+    g.__nestPool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) ? undefined : { rejectUnauthorized: false },
+      max: 5,
+      idleTimeoutMillis: 20000,
+      connectionTimeoutMillis: 15000, // Neon can take a few seconds to wake up
+    });
+    g.__nestPool.on('error', (e) => console.error('pg pool error:', e.message));
+  }
+  return g.__nestPool;
+}
+
+const SCHEMA = `
+create table if not exists albums (
+  id text primary key,
+  type text not null default 'event',
+  title text not null default '',
+  date text not null,
+  end_date text,
+  description text not null default '',
+  cover text,
+  tint int not null default 0,
+  owner text not null default 'pratik',
+  created_at timestamptz not null default now()
+);
+create table if not exists photos (
+  id text primary key,
+  album_id text,
+  kind text not null default 'image',
+  mime text not null default 'image/jpeg',
+  name text not null default '',
+  size bigint not null default 0,
+  w int not null default 1,
+  h int not null default 1,
+  duration real,
+  tg_msg_id bigint not null,
+  thumb_msg_id bigint,
+  taken_at text not null,
+  caption text not null default '',
+  owner text not null default 'pratik',
+  created_at timestamptz not null default now()
+);
+alter table photos add column if not exists shared_with jsonb not null default '[]'::jsonb;
+alter table photos add column if not exists shared_from text;
+alter table photos add column if not exists edited_v bigint;
+alter table albums add column if not exists created_by text;
+update photos set shared_from = owner, owner = 'ashish', shared_with = '[]'::jsonb where shared_with @> '["ashish"]'::jsonb and owner <> 'ashish';
+update photos set shared_with = '[]'::jsonb where shared_with @> '["ashish"]'::jsonb;
+alter table photos add column if not exists circle_ids jsonb not null default '[]'::jsonb;
+/* Recently deleted: nothing is removed at once. A deleted item keeps its row with a deleted_at time and is wiped for good after 30 days (server/trash.js).
+   The Telegram messages are NEVER deleted, not even then. */
+alter table photos add column if not exists deleted_at timestamptz;
+alter table photos add column if not exists deleted_via text;
+alter table photos add column if not exists deleted_by text;
+alter table photos add column if not exists sprite_meta jsonb;
+alter table photos add column if not exists sprite_tries int not null default 0; -- server sprite job: attempts so far (3 = given up)
+alter table photos add column if not exists sprite_error text; -- server sprite job: why the last attempt failed
+alter table photos add column if not exists sprite_auto boolean not null default false; -- true for newly uploaded videos <= 500 MB so worker wakes automatically
+alter table photos add column if not exists thumb_ver int not null default 0; -- server thumbnail job: 2 = the sharp 960 px thumbnail is made
+alter table photos add column if not exists thumb_tries int not null default 0; -- server thumbnail job: attempts so far (3 = given up)
+alter table photos add column if not exists thumb_error text; -- server thumbnail job: why the last attempt failed
+alter table albums add column if not exists deleted_at timestamptz;
+alter table albums add column if not exists deleted_keep jsonb not null default '[]'::jsonb;
+create table if not exists tg_ignored (msg_id bigint primary key);
+create index if not exists photos_album_idx on photos (album_id);
+create index if not exists photos_owner_idx on photos (owner);
+create table if not exists comments (
+  id text primary key,
+  target_type text not null,
+  target_id text not null,
+  author text not null default '',
+  author_id text not null default 'pratik',
+  text text not null default '',
+  at text not null
+);
+create index if not exists comments_target_idx on comments (target_type, target_id);
+create table if not exists circles (
+  id text not null,
+  owner text not null,
+  name text not null default '',
+  tint int not null default 0,
+  album_ids jsonb not null default '[]'::jsonb,
+  primary key (owner, id)
+);
+alter table circles add column if not exists icon text not null default '';
+alter table circles add column if not exists color text not null default '';
+alter table circles add column if not exists kind text not null default 'other';
+alter table circles add column if not exists deleted_at timestamptz; -- Recently deleted
+create table if not exists profiles (
+  user_id text primary key,
+  name text,
+  email text,
+  image text
+);
+create table if not exists tg_sync (
+  key text primary key,
+  value text not null
+);
+alter table profiles add column if not exists theme text;
+create table if not exists favourites (
+  owner text not null,
+  kind text not null,
+  target_id text not null,
+  primary key (owner, kind, target_id)
+);
+create table if not exists passwords (
+  user_id text primary key,
+  hash text not null
+);
+create table if not exists people (
+  id text not null,
+  owner text not null,
+  name text not null default '',
+  circle_id text,
+  cover_face text,
+  hidden boolean not null default false,
+  created_at timestamptz not null default now(),
+  primary key (owner, id)
+);
+create table if not exists faces (
+  id text primary key,
+  owner text not null,
+  photo_id text not null,
+  box jsonb not null,
+  emb text not null,
+  person_id text,
+  status text not null default 'auto',
+  rej jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists faces_owner_idx on faces (owner);
+create index if not exists faces_photo_idx on faces (photo_id);
+create table if not exists face_scans (
+  owner text not null,
+  photo_id text not null,
+  n int not null default 0,
+  at timestamptz not null default now(),
+  primary key (owner, photo_id)
+);
+/* Device login sessions & history: strictly capped to the latest 10 rows in DB; auto-expires after 1h unless marked permanent by admin. */
+create table if not exists login_sessions (
+  id text primary key,
+  user_id text not null,
+  device_name text not null default '',
+  device_type text not null default 'desktop',
+  browser text not null default '',
+  os text not null default '',
+  device_model text not null default '',
+  ip_address text not null default '',
+  user_agent text not null default '',
+  logged_in_at timestamptz not null default now(),
+  last_active_at timestamptz not null default now(),
+  expires_at timestamptz,
+  is_permanent boolean not null default false,
+  logged_out_at timestamptz,
+  logout_reason text not null default ''
+);
+create index if not exists login_sessions_user_idx on login_sessions (user_id, logged_in_at desc);
+create index if not exists login_sessions_time_idx on login_sessions (logged_in_at desc);
+alter table login_sessions add column if not exists device_fingerprint text not null default '';
+alter table login_sessions add column if not exists is_new_device boolean not null default false;
+alter table login_sessions add column if not exists alert_dismissed_at timestamptz;
+/* Private Vault: per-user PIN-locked hidden folder. Vaulted photos are completely excluded from the main library and blocked from media routes unless unlocked by vault_owner. */
+alter table photos add column if not exists vault_owner text;
+create index if not exists photos_vault_owner_idx on photos (vault_owner) where vault_owner is not null;
+create table if not exists vault_pins (
+  user_id text primary key,
+  pin_hash text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+`;
+
+export function ready() {
+  if (!g.__nestSchema) {
+    g.__nestSchema = (hasRemoteDb()
+      ? pool().query(SCHEMA)
+      : getPglite().then((db) => db.exec(SCHEMA))
+    ).catch((e) => { g.__nestSchema = null; throw e; });
+  }
+  return g.__nestSchema;
+}
+
+export async function query(text, params) {
+  await ready();
+  if (hasRemoteDb()) return pool().query(text, params);
+  const db = await getPglite();
+  return db.query(text, params);
+}
+
+export async function tx(fn) {
+  await ready();
+  if (hasRemoteDb()) {
+    const c = await pool().connect();
+    try {
+      await c.query('begin');
+      const out = await fn(c);
+      await c.query('commit');
+      return out;
+    } catch (e) {
+      try { await c.query('rollback'); } catch (_) {}
+      throw e;
+    } finally {
+      c.release();
     }
-
-    // Throttled activity heartbeat (at most once per 60s per session).
-    const prevTouch = LAST_TOUCH.get(row.id) || 0;
-    if (now - prevTouch >= TOUCH_GAP_MS) {
-      LAST_TOUCH.set(row.id, now);
-      if (LAST_TOUCH.size > 200) LAST_TOUCH.delete(LAST_TOUCH.keys().next().value);
-      query('update login_sessions set last_active_at = now() where id = $1 and logged_out_at is null', [row.id]).catch(() => {});
-    }
-
-    const result = {
-      userId: payload.userId,
-      sid: payload.sid,
-      session: formatRow(row, payload.sid, now),
-    };
-    const expMs = row.is_permanent || !row.expires_at ? Infinity : new Date(row.expires_at).getTime();
-    AUTH_CACHE.set(payload.sid, { userId: payload.userId, ts: now, expMs, result });
-    if (AUTH_CACHE.size > 200) AUTH_CACHE.delete(AUTH_CACHE.keys().next().value);
-    return result;
-  } catch (e) {
-    console.error('verifyServerSession failed:', e.message);
-    // A database hiccup is not a logout: keep a recently verified session alive instead of clearing the cookie.
-    if (cached && cached.userId === payload.userId && now - cached.ts < AUTH_STALE_MS && cached.expMs > now) return cached.result;
-    return null;
   }
-}
-
-/* Helper for API routes: returns authenticated userId (or null). */
-export async function requireApiUser(req) {
-  const res = await verifyServerSession(req.cookies.get(COOKIE)?.value);
-  return res ? res.userId : null;
-}
-
-/* Helper for API routes: builds a 401 JSON response that also clears a stale/expired session cookie. */
-export function unauthorizedResponse(req, message = 'Not signed in.') {
-  const res = new Response(JSON.stringify({ error: message, expired: true }), {
-    status: 401,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
-  });
-  const opts = sessionCookieOptions(req, 0);
-  const parts = [`${COOKIE}=`, `Path=${opts.path}`, 'Max-Age=0', 'HttpOnly'];
-  if (opts.sameSite === 'none') parts.push('SameSite=None');
-  else parts.push('SameSite=Lax');
-  if (opts.secure) parts.push('Secure');
-  if (opts.partitioned) parts.push('Partitioned');
-  res.headers.set('set-cookie', parts.join('; '));
-  return res;
-}
-
-export async function listSessions(me, currentSid) {
-  await sweepExpiredSessions();
-  const admin = USERS[me]?.role === 'admin';
-  const [listRes, countRes] = await Promise.all([
-    admin
-      ? query('select * from login_sessions order by logged_in_at desc, id desc limit $1', [MAX_LOGIN_RECORDS])
-      : query('select * from login_sessions where user_id = $1 order by logged_in_at desc, id desc limit $2', [me, MAX_LOGIN_RECORDS]),
-    admin
-      ? query('select count(*)::int as n from login_sessions')
-      : query('select count(*)::int as n from login_sessions where user_id = $1', [me]),
-  ]);
-  const now = Date.now();
-  const sessions = listRes.rows.map((r) => formatRow(r, currentSid, now));
-  const currentSession = sessions.find((s) => s.isCurrent) || null;
-  return {
-    currentSid,
-    isAdmin: admin,
-    sessions,
-    currentSession,
-    totalInDb: Number(countRes.rows[0]?.n || 0),
-    maxRecords: MAX_LOGIN_RECORDS,
-    ttlMs: SESSION_TTL_MS,
-    serverNow: now,
-  };
-}
-
-export async function setSessionPermanent(me, id, permanent) {
-  if (!USERS[me]) return { error: 'Not signed in.', status: 401 };
-  if (typeof id !== 'string' || !id.trim()) return { error: 'Invalid session id.', status: 400 };
-  await sweepExpiredSessions();
-
-  const admin = USERS[me]?.role === 'admin';
-  const want = Boolean(permanent);
-  const newExpires = want ? null : new Date(Date.now() + SESSION_TTL_MS).toISOString();
-  const { rows } = admin
-    ? await query(
-      `update login_sessions
-       set is_permanent = $2,
-           expires_at = $3
-       where id = $1 and logged_out_at is null
-       returning *`,
-      [id.trim(), want, newExpires],
-    )
-    : await query(
-      `update login_sessions
-       set is_permanent = $2,
-           expires_at = $3
-       where id = $1 and user_id = $4 and logged_out_at is null
-       returning *`,
-      [id.trim(), want, newExpires, me],
-    );
-  if (!rows.length) {
-    return {
-      error: admin ? 'That device session is no longer active.' : 'You can only change permanent access for your own active devices.',
-      status: admin ? 404 : 403,
-    };
-  }
-  return { ok: true, session: formatRow(rows[0], null, Date.now()) };
-}
-
-export async function revokeSession(me, id, currentSid) {
-  if (typeof id !== 'string' || !id.trim()) return { error: 'Invalid session id.', status: 400 };
-  const admin = USERS[me]?.role === 'admin';
-  const reason = id === currentSid ? 'user' : 'remote';
-  const { rows } = admin
-    ? await query(
-      `update login_sessions set logged_out_at = now(), logout_reason = $2
-       where id = $1 and logged_out_at is null returning *`,
-      [id.trim(), reason],
-    )
-    : await query(
-      `update login_sessions set logged_out_at = now(), logout_reason = $3
-       where id = $1 and user_id = $2 and logged_out_at is null returning *`,
-      [id.trim(), me, reason],
-    );
-  AUTH_CACHE.delete(id.trim());
-  if (!rows.length) return { error: 'Session not found or already logged out.', status: 404 };
-  return { ok: true, session: formatRow(rows[0], currentSid, Date.now()), wasCurrent: id === currentSid };
-}
-
-export async function revokeOtherSessions(me, currentSid, targetUser = null) {
-  const admin = USERS[me]?.role === 'admin';
-  const scopeUser = admin && targetUser && USERS[targetUser] ? targetUser : (admin && targetUser === 'all' ? null : me);
-  const res = scopeUser
-    ? await query(
-      `update login_sessions set logged_out_at = now(), logout_reason = 'remote'
-       where user_id = $1 and id <> coalesce($2, '') and logged_out_at is null returning id`,
-      [scopeUser, currentSid],
-    )
-    : await query(
-      `update login_sessions set logged_out_at = now(), logout_reason = 'remote'
-       where id <> coalesce($1, '') and logged_out_at is null returning id`,
-      [currentSid],
-    );
-  AUTH_CACHE.clear();
-  return { ok: true, count: res.rows.length };
-}
-
-export async function logoutTokenSession(token) {
-  const payload = await readSessionPayload(token);
-  if (!payload?.sid) return;
-  AUTH_CACHE.delete(payload.sid);
-  try {
-    await query(
-      `update login_sessions set logged_out_at = now(), logout_reason = 'user'
-       where id = $1 and user_id = $2 and logged_out_at is null`,
-      [payload.sid, payload.userId],
-    );
-  } catch (e) {
-    // Ignore DB errors during logout so cookie clearing always succeeds.
-  }
-}
-
-/* Lists undismissed brand-new unrecognized device sign-ins from the last 24 hours.
-   Scoped strictly: admin (Pratik) sees all accounts; member (Ashish) sees only their own account.
-   Only returns alerts to OTHER previously logged-in devices — never to the newly logged-in device or same device. */
-export async function listNewDeviceAlerts(me, currentSid, currentSession = null) {
-  if (!USERS[me] || !currentSid) return [];
-  const admin = USERS[me]?.role === 'admin';
-  try {
-    let viewer = currentSession;
-    if (!viewer) {
-      const cur = await query('select * from login_sessions where id = $1 and user_id = $2', [currentSid, me]);
-      viewer = cur.rows[0] ? formatRow(cur.rows[0], currentSid, Date.now()) : null;
-    }
-    if (!viewer) return [];
-
-    const res = admin
-      ? await query(
-        `select * from login_sessions
-         where is_new_device = true
-           and alert_dismissed_at is null
-           and id <> $1
-           and logged_in_at >= now() - interval '24 hours'
-         order by logged_in_at desc
-         limit 10`,
-        [currentSid],
-      )
-      : await query(
-        `select * from login_sessions
-         where user_id = $1
-           and is_new_device = true
-           and alert_dismissed_at is null
-           and id <> $2
-           and logged_in_at >= now() - interval '24 hours'
-         order by logged_in_at desc
-         limit 10`,
-        [me, currentSid],
-      );
-    const now = Date.now();
-    return res.rows
-      .map((r) => formatRow(r, currentSid, now))
-      .filter((row) => shouldShowDeviceAlert(row, viewer))
-      .slice(0, 5);
-  } catch (e) {
-    return [];
-  }
-}
-
-/* Persists alert dismissal in DB. Strictly enforces admin or ownership scoping. */
-export async function dismissDeviceAlert(me, id) {
-  if (!USERS[me]) return { error: 'Not signed in.', status: 401 };
-  if (typeof id !== 'string' || !id.trim()) return { error: 'Invalid session id.', status: 400 };
-  const admin = USERS[me]?.role === 'admin';
-  const { rows } = admin
-    ? await query(
-      `update login_sessions set alert_dismissed_at = now()
-       where id = $1 and alert_dismissed_at is null returning id`,
-      [id.trim()],
-    )
-    : await query(
-      `update login_sessions set alert_dismissed_at = now()
-       where id = $1 and user_id = $2 and alert_dismissed_at is null returning id`,
-      [id.trim(), me],
-    );
-  if (!rows.length) return { error: 'Alert not found or already dismissed.', status: 404 };
-  return { ok: true, id: rows[0].id };
+  const db = await getPglite();
+  return db.transaction(async (t) => fn(t));
 }

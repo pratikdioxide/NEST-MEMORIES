@@ -22,6 +22,10 @@ import { dbConfigured, query, tx } from './db';
 const g = globalThis;
 const TOUCH_GAP_MS = 60 * 1000;
 const LAST_TOUCH = (g.__nestSessionTouch = g.__nestSessionTouch || new Map());
+// Short-lived auth cache: video streaming sends many requests; checking the DB on each one can time out and wrongly sign you out.
+const AUTH_CACHE = (g.__nestAuthCache = g.__nestAuthCache || new Map());
+const AUTH_FRESH_MS = 20 * 1000; // reuse a verified session for 20s without touching the DB
+const AUTH_STALE_MS = 10 * 60 * 1000; // if the DB is briefly down, trust a session verified within the last 10 min
 
 const toIso = (v) => (v ? new Date(v).toISOString() : null);
 
@@ -129,13 +133,17 @@ export async function verifyServerSession(token) {
 
   const now = Date.now();
 
+  const cached = AUTH_CACHE.get(payload.sid);
+  if (cached && cached.userId === payload.userId && now - cached.ts < AUTH_FRESH_MS && cached.expMs > now) return cached.result;
+
   try {
     const { rows } = await query('select * from login_sessions where id = $1 and user_id = $2', [payload.sid, payload.userId]);
     const row = rows[0];
-    if (!row) return null;
+    if (!row) { AUTH_CACHE.delete(payload.sid); return null; }
 
     const ev = evaluateSession(row, now);
     if (!ev.active) {
+      AUTH_CACHE.delete(payload.sid);
       if (ev.status === 'expired' && !row.logged_out_at) {
         await query(
           `update login_sessions set logged_out_at = coalesce(expires_at, now()), logout_reason = 'expired'
@@ -154,13 +162,19 @@ export async function verifyServerSession(token) {
       query('update login_sessions set last_active_at = now() where id = $1 and logged_out_at is null', [row.id]).catch(() => {});
     }
 
-    return {
+    const result = {
       userId: payload.userId,
       sid: payload.sid,
       session: formatRow(row, payload.sid, now),
     };
+    const expMs = row.is_permanent || !row.expires_at ? Infinity : new Date(row.expires_at).getTime();
+    AUTH_CACHE.set(payload.sid, { userId: payload.userId, ts: now, expMs, result });
+    if (AUTH_CACHE.size > 200) AUTH_CACHE.delete(AUTH_CACHE.keys().next().value);
+    return result;
   } catch (e) {
     console.error('verifyServerSession failed:', e.message);
+    // A database hiccup is not a logout: keep a recently verified session alive instead of clearing the cookie.
+    if (cached && cached.userId === payload.userId && now - cached.ts < AUTH_STALE_MS && cached.expMs > now) return cached.result;
     return null;
   }
 }
@@ -262,6 +276,7 @@ export async function revokeSession(me, id, currentSid) {
        where id = $1 and user_id = $2 and logged_out_at is null returning *`,
       [id.trim(), me, reason],
     );
+  AUTH_CACHE.delete(id.trim());
   if (!rows.length) return { error: 'Session not found or already logged out.', status: 404 };
   return { ok: true, session: formatRow(rows[0], currentSid, Date.now()), wasCurrent: id === currentSid };
 }
@@ -280,12 +295,14 @@ export async function revokeOtherSessions(me, currentSid, targetUser = null) {
        where id <> coalesce($1, '') and logged_out_at is null returning id`,
       [currentSid],
     );
+  AUTH_CACHE.clear();
   return { ok: true, count: res.rows.length };
 }
 
 export async function logoutTokenSession(token) {
   const payload = await readSessionPayload(token);
   if (!payload?.sid) return;
+  AUTH_CACHE.delete(payload.sid);
   try {
     await query(
       `update login_sessions set logged_out_at = now(), logout_reason = 'user'
