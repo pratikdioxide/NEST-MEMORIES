@@ -7,13 +7,17 @@
      similar – (optional "deep scan") the pictures LOOK the same, by visual fingerprint.
    Groups are never chained: every member of an exact group shares the very same file size, and a likely / similar group is only formed
    from copies that are all close to each other. Same capture time or same resolution alone is NOT a duplicate — batch uploads share both. */
-import { hammingParsed, isInformative, parseHash } from './similarity.mjs';
+import { hammingFine, hammingParsed, isInformative, parseFine, parseHash } from './similarity.mjs';
 
 const GENERIC_STEMS = new Set([
   'image', 'img', 'photo', 'pic', 'picture', 'video', 'vid', 'clip', 'movie', 'media', 'file', 'untitled', 'download',
 ]);
 
-export const SIMILAR_MAX_BITS = 5; // of 64: how different two pictures may look and still count as "similar"
+/* "Similar" is deliberately strict: it needs the fine 256-bit fingerprint, and photos with the very same pixel size
+   (a burst of shots from one phone) must be almost bit-for-bit alike, because they are far more likely different shots than copies. */
+export const SIMILAR_SAME_SIZE = { coarse: 1, fine: 3 }; // max differing bits (of 64 / of 256) when both have the same pixel size
+export const SIMILAR_RESIZED = { coarse: 3, fine: 10 }; // when the pixel sizes differ (a resized copy)
+export const SIMILAR_MAX_TIME_GAP_S = 2; // copies keep their capture time; shots taken further apart are different photos
 const VETO_EXACT_BITS = 14; // if two "exact" candidates were fingerprinted and look clearly different, they are not duplicates
 const VETO_LIKELY_BITS = 18;
 
@@ -157,13 +161,14 @@ export function findDuplicateGroups(photos = [], opts = {}) {
   const favSet = favPhotos instanceof Set ? favPhotos : new Set(favPhotos || []);
   const ignored = ignoredKeys instanceof Set ? ignoredKeys : new Set(ignoredKeys || []);
   const hashMap = opts.visualHashes instanceof Map ? opts.visualHashes : null;
-  const maxBits = Number.isFinite(opts.similarMaxBits) ? opts.similarMaxBits : SIMILAR_MAX_BITS;
 
   // Parsed fingerprints, by list index
   const fp = new Array(list.length).fill(null);
   if (hashMap) {
     for (let i = 0; i < list.length; i += 1) fp[i] = parseHash(hashMap.get(list[i].id));
   }
+  const fine = new Array(list.length).fill(null);
+  if (hashMap) for (let i = 0; i < list.length; i += 1) fine[i] = parseFine(hashMap.get(list[i].id));
   const looksDifferent = (i, j, limit) => Boolean(fp[i] && fp[j] && hammingParsed(fp[i], fp[j]) > limit);
 
   const addBucket = (map, key, idx) => {
@@ -242,12 +247,23 @@ export function findDuplicateGroups(photos = [], opts = {}) {
   }
   flushBuckets(byTimeName, 'likely', () => 'Same capture time and filename', VETO_LIKELY_BITS, 1.5);
 
+  const similarPair = (p, q, i, j) => {
+    if (!aspectCompatible(p, q, 0.02)) return false;
+    if (p.kind === 'video' && !durationsCompatible(p, q, 1.5)) return false;
+    const ta = Date.parse(p.takenAt);
+    const tb = Date.parse(q.takenAt);
+    if (Number.isFinite(ta) && Number.isFinite(tb) && Math.abs(ta - tb) / 1000 > SIMILAR_MAX_TIME_GAP_S) return false;
+    const sameSize = Number(p.w) === Number(q.w) && Number(p.h) === Number(q.h);
+    const lim = sameSize ? SIMILAR_SAME_SIZE : SIMILAR_RESIZED;
+    return hammingParsed(fp[i], fp[j]) <= lim.coarse && hammingFine(fine[i], fine[j]) <= lim.fine;
+  };
+
   /* ---- Tier 3: similar (deep scan; complete-linkage so one odd member can never drag in unrelated pictures) ---- */
   if (hashMap) {
     const clusters = []; // { idxs, kind }
     const order = [];
     for (let i = 0; i < list.length; i += 1) {
-      if (taken.has(i) || !fp[i] || !isInformative(hashMap.get(list[i].id))) continue;
+      if (taken.has(i) || !fp[i] || !fine[i] || !isInformative(hashMap.get(list[i].id))) continue;
       order.push(i);
     }
     order.sort((a, b) => String(list[a].id).localeCompare(String(list[b].id)));
@@ -260,7 +276,7 @@ export function findDuplicateGroups(photos = [], opts = {}) {
         let ok = true;
         for (const j of c.idxs) {
           const q = list[j];
-          if (hammingParsed(fp[i], fp[j]) > maxBits || !aspectCompatible(p, q) || (kind === 'video' && !durationsCompatible(p, q, 1.5))) {
+          if (!similarPair(p, q, i, j)) {
             ok = false;
             break;
           }

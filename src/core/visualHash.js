@@ -1,11 +1,11 @@
 'use client';
-import { HASH_H, HASH_W, dHashFromGray, grayGridFromRGBA, isHash } from './similarity.mjs';
+import { FINE_H, FINE_W, HASH_H, HASH_W, grayGridFromRGBA, isHash, makeFingerprint } from './similarity.mjs';
 
-/* Browser side of the duplicate "deep scan": loads each preview (thumbnail) once, shrinks it on a canvas and turns it into a 16-character fingerprint.
+/* Browser side of the duplicate "deep scan": loads each preview (thumbnail) once, shrinks it on a canvas and turns it into an 80-character fingerprint (64-bit coarse + 256-bit fine).
    Fingerprints are cached on this device (id + edit version), so every photo is only ever scanned one time. Nothing is uploaded. */
 
-const CACHE_KEY = 'nest:dup-hash:v1';
-const SAMPLE = 4; // draw at 4x the grid first, then box-average, so big thumbnails do not alias
+const CACHE_KEY = 'nest:dup-hash:v2';
+const SAMPLE = 4; // draw at 4x the fine grid first, then box-average, so big thumbnails do not alias
 
 export function readHashCache() {
   try {
@@ -40,15 +40,15 @@ function loadImage(src, timeout = 20000) {
 
 export async function fingerprintOf(src) {
   const img = await loadImage(src);
-  const W = HASH_W * SAMPLE;
-  const H = HASH_H * SAMPLE;
+  const W = FINE_W * SAMPLE;
+  const H = FINE_H * SAMPLE;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(img, 0, 0, W, H);
   const { data } = ctx.getImageData(0, 0, W, H);
-  return dHashFromGray(grayGridFromRGBA(data, W, H));
+  return makeFingerprint(grayGridFromRGBA(data, W, H, HASH_W, HASH_H), grayGridFromRGBA(data, W, H, FINE_W, FINE_H));
 }
 
 /* Scans `photos` (only ones with a preview and not yet in `cache`), a few at a time.

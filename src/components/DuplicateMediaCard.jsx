@@ -33,7 +33,7 @@ function writeIgnored(keys) {
 }
 
 const PAGE = 12; // groups drawn at first, and added per "Show more"
-const MATCH_LABEL = { exact: 'Exact duplicate', likely: 'Likely duplicate', similar: 'Looks the same' };
+const MATCH_LABEL = { exact: 'Exact duplicate', likely: 'Likely duplicate', similar: 'Look-alike (may be different shots)' };
 
 /* Settings → Storage → Duplicate photos & videos box.
    Each group is ONE line of small copies with "=" between them (exact) or "≈" (look alike). Tap the copy you want to keep; the rest move to
@@ -201,7 +201,7 @@ export default function DuplicateMediaCard() {
           <h2 className="vp-title">
             Duplicate photos &amp; videos
             <InfoTip label="About duplicate detection">
-              Exact = the very same file (identical size and dimensions, or same name and size). Likely = same capture time and name. Deep scan also finds re-saved or resized copies by comparing how pictures look, on this device only. Tap the 1 copy to keep in each group — extra copies move safely to Recently deleted for 30 days.
+              Exact = the very same file (identical size and dimensions, or same name and size). Likely = same capture time and name. Deep scan also finds re-saved or resized copies by comparing how pictures look, on this device only; photos of the same size must be near-identical, so separate shots from one burst are not matched. Tap the 1 copy to keep in each group — extra copies move safely to Recently deleted for 30 days.
             </InfoTip>
           </h2>
           <p className="card-sub">
@@ -230,7 +230,7 @@ export default function DuplicateMediaCard() {
             </>
           ) : (
             <>
-              <p>Deep scan also finds copies that were re-saved or resized, by comparing how {plural(unscanned, 'picture')} look. It runs on this device, once per picture.</p>
+              <p>Deep scan also finds copies that were re-saved or resized (not separate shots of the same scene), by comparing how {plural(unscanned, 'picture')} look. It runs on this device, once per picture.</p>
               <button type="button" className="btn btn-ghost btn-xs" onClick={startScan}>
                 <Icon name="sparkle" size={13} />
                 <span>Deep scan {unscanned}</span>
