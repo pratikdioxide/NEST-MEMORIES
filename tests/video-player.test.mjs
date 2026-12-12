@@ -124,3 +124,55 @@ test('mediaCache caches chunks, deduplicates concurrent fetches, and bypasses ca
   assert.equal(getCachedChunk(303, 0), null);
   clearMediaCache();
 });
+
+import { VIDEO_MAX_WINDOW_BYTES, videoWindowBytes } from '../src/core/videoRange.mjs';
+import { pipelineChunks } from '../src/core/chunkPipeline.mjs';
+
+test('videoWindowBytes follows the bitrate so a request covers ~10 s of video', () => {
+  const MB = 1024 * 1024;
+  // 1.2 GB over 8 minutes (~2.6 MB/s): the old flat 2 MB was under 1 second of video
+  const big = videoWindowBytes(1.2 * 1024 * MB, 480);
+  assert.ok(big >= 24 * MB && big <= VIDEO_MAX_WINDOW_BYTES, `got ${big}`);
+  assert.equal(big % (512 * 1024), 0);
+  // low bitrate stays at the 2 MB floor; absurd bitrate is capped; unknown length still gets a sensible window
+  assert.equal(videoWindowBytes(20 * MB, 120), VIDEO_CHUNK_BYTES);
+  assert.equal(videoWindowBytes(50 * 1024 * MB, 60), VIDEO_MAX_WINDOW_BYTES);
+  assert.ok(videoWindowBytes(1.2 * 1024 * MB, null) > VIDEO_CHUNK_BYTES);
+  assert.equal(videoWindowBytes(0, 10), VIDEO_CHUNK_BYTES);
+});
+
+test('parseMediaRange honours a bigger window for high-bitrate video', () => {
+  const total = 1.2 * 1024 * 1024 * 1024;
+  const win = videoWindowBytes(total, 480);
+  const r = parseMediaRange(`bytes=${5 * 1024 * 1024}-`, total, { isVideo: true, maxBytes: win });
+  assert.equal(r.end - r.start + 1, win);
+  assert.equal(r.capped, true);
+});
+
+test('pipelineChunks yields in order while keeping several downloads in flight', async () => {
+  let inFlight = 0;
+  let peak = 0;
+  const fetchAt = async (i) => {
+    inFlight += 1;
+    peak = Math.max(peak, inFlight);
+    await new Promise((r) => setTimeout(r, 25 - i * 2 > 1 ? 25 - i * 2 : 1)); // later pieces finish sooner: order must still hold
+    inFlight -= 1;
+    return Buffer.from([i]);
+  };
+  const seen = [];
+  for await (const { index, buf } of pipelineChunks(10, fetchAt, { prefetch: 4 })) seen.push([index, buf[0]]);
+  assert.deepEqual(seen, Array.from({ length: 10 }, (_, i) => [i, i]));
+  assert.ok(peak >= 3 && peak <= 4, `peak ${peak}`);
+});
+
+test('pipelineChunks stops cleanly when the viewer leaves, and surfaces real errors', async () => {
+  let started = 0;
+  const gen = pipelineChunks(100, async (i) => { started += 1; return Buffer.from([i]); }, { prefetch: 5 });
+  await gen.next();
+  await gen.return();
+  assert.ok(started <= 6, `started ${started}`); // never ran ahead of the whole file
+
+  const failing = pipelineChunks(3, async (i) => { if (i === 1) throw new Error('boom'); return Buffer.from([i]); }, { prefetch: 3 });
+  await failing.next();
+  await assert.rejects(() => failing.next(), /boom/);
+});

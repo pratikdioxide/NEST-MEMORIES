@@ -2,7 +2,7 @@
    ETag revalidation, HEAD metadata support, and bounded server chunk caching.
    Strictly enforces session auth and Private Vault isolation (owner + active vault cookie). */
 import { COOKIE } from '../../../../core/auth';
-import { parseMediaRange } from '../../../../core/videoRange.mjs';
+import { parseMediaRange, videoWindowBytes } from '../../../../core/videoRange.mjs';
 import { dbConfigured } from '../../../../server/db';
 import { photoAccess } from '../../../../server/library';
 import { getDocInfo, streamRange, telegramConfigured } from '../../../../server/telegram';
@@ -108,7 +108,7 @@ export async function GET(req, { params }) {
   }
 
   const isVideo = row.kind === 'video' && !useThumb;
-  const range = parseMediaRange(rangeHeader, total, { isVideo, download: wantDownload });
+  const range = parseMediaRange(rangeHeader, total, { isVideo, download: wantDownload, maxBytes: isVideo ? videoWindowBytes(total, row.duration) : undefined });
   if (range?.invalid) {
     return new Response('Range Not Satisfiable', {
       status: 416,

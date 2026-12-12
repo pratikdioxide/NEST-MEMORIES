@@ -6,7 +6,8 @@ import { TelegramClient, Api } from 'telegram';
 import { StringSession } from 'telegram/sessions/StringSession';
 import { CustomFile } from 'telegram/client/uploads';
 import bigInt from 'big-integer'; // GramJS wants this type for offsets, not native BigInt
-import { getCachedChunk, getOrFetchChunk, setCachedChunk } from './mediaCache';
+import { getOrFetchChunk } from './mediaCache';
+import { pipelineChunks } from '../core/chunkPipeline.mjs';
 
 const g = globalThis;
 const S = (g.__nestTg = g.__nestTg || { client: null, channel: null, connecting: null, booted: false, docs: new Map() });
@@ -170,6 +171,7 @@ export async function getDocInfo(msgId) {
 }
 
 const CHUNK = 512 * 1024; // Telegram wants offsets aligned to the request size, so we align and skip
+const PREFETCH = 6; // pieces requested ahead of the one being sent (about 3 MB in flight per viewer)
 
 async function* iterate(doc, start, end, { msgId = 0, cacheable = true } = {}) {
   const length = end - start + 1;
@@ -189,64 +191,32 @@ async function* iterate(doc, start, end, { msgId = 0, cacheable = true } = {}) {
     return sliceStart < sliceEnd ? buf.subarray(sliceStart, sliceEnd) : null;
   };
 
+  const downloadChunk = async (chunkOffset) => {
+    for await (const raw of client.iterDownload({ file: loc, requestSize: CHUNK, offset: bigInt(chunkOffset), limit: 1, dcId })) {
+      return Buffer.from(raw);
+    }
+    return Buffer.alloc(0);
+  };
+  // Cached pieces come straight from RAM; the rest are fetched PREFETCH at a time (in order), and concurrent viewers of the same piece share one download.
+  const useCache = cacheable && Boolean(msgId);
+  const chunks = pipelineChunks(
+    totalChunks,
+    (i) => {
+      const chunkOffset = alignedStart + i * CHUNK;
+      return getOrFetchChunk(msgId, chunkOffset, () => downloadChunk(chunkOffset), { cacheable: useCache });
+    },
+    { prefetch: PREFETCH },
+  );
+
   let sent = 0;
-  let idx = 0;
-  while (idx < totalChunks && sent < length) {
-    const chunkOffset = alignedStart + idx * CHUNK;
-    // Fast path: serve contiguous cached chunks directly from RAM (0ms, zero Telegram traffic)
-    if (cacheable && msgId) {
-      const hit = getCachedChunk(msgId, chunkOffset);
-      if (hit) {
-        const piece = sliceFor(hit, chunkOffset);
-        if (piece && piece.length) {
-          sent += piece.length;
-          yield piece;
-        }
-        idx += 1;
-        continue;
-      }
+  for await (const { index, buf } of chunks) {
+    if (!buf || !buf.length) break;
+    const piece = sliceFor(buf, alignedStart + index * CHUNK);
+    if (piece && piece.length) {
+      sent += piece.length;
+      yield piece;
     }
-
-    // Count contiguous uncached chunks so we issue one clean sequential Telegram run
-    let runCount = 1;
-    while (idx + runCount < totalChunks) {
-      const nextOffset = alignedStart + (idx + runCount) * CHUNK;
-      if (cacheable && msgId && getCachedChunk(msgId, nextOffset)) break;
-      runCount += 1;
-    }
-
-    if (runCount === 1 && cacheable && msgId) {
-      // Single chunk probe (e.g. MP4 moov header/tail): deduplicate concurrent requests
-      const buf = await getOrFetchChunk(msgId, chunkOffset, async () => {
-        for await (const raw of client.iterDownload({ file: loc, requestSize: CHUNK, offset: bigInt(chunkOffset), limit: 1, dcId })) {
-          return Buffer.from(raw);
-        }
-        return Buffer.alloc(0);
-      }, { cacheable: true });
-      if (!buf || !buf.length) break;
-      const piece = sliceFor(buf, chunkOffset);
-      if (piece && piece.length) {
-        sent += piece.length;
-        yield piece;
-      }
-      idx += 1;
-    } else {
-      let fetched = 0;
-      for await (const raw of client.iterDownload({ file: loc, requestSize: CHUNK, offset: bigInt(chunkOffset), limit: runCount, dcId })) {
-        if (sent >= length) break;
-        const buf = Buffer.from(raw);
-        const curOffset = chunkOffset + fetched * CHUNK;
-        if (cacheable && msgId && buf.length) setCachedChunk(msgId, curOffset, buf);
-        const piece = sliceFor(buf, curOffset);
-        if (piece && piece.length) {
-          sent += piece.length;
-          yield piece;
-        }
-        fetched += 1;
-      }
-      if (fetched === 0) break;
-      idx += fetched;
-    }
+    if (sent >= length) break;
   }
 }
 
