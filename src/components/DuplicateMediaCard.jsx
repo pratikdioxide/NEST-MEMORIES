@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import Icon from './Icon';
 import InfoTip from './InfoTip';
 import PhotoImg from './PhotoImg';
@@ -11,7 +11,6 @@ import { confirmDialog } from '../core/confirm';
 import { notify } from '../core/toast';
 import { fmtBytes, fmtDate, fmtDur, plural } from '../core/utils';
 import { findDuplicateGroups } from '../core/duplicates.mjs';
-import { hashKey, readHashCache, scanFingerprints } from '../core/visualHash';
 
 const IGNORE_KEY = 'nest:dup-ignored:v1';
 
@@ -33,11 +32,14 @@ function writeIgnored(keys) {
 }
 
 const PAGE = 12; // groups drawn at first, and added per "Show more"
-const MATCH_LABEL = { exact: 'Exact duplicate', likely: 'Likely duplicate', similar: 'Look-alike (may be different shots)' };
+const MATCH_LABEL = { exact: 'Exact duplicate', likely: 'Likely duplicate' };
+
+/* Old versions kept picture fingerprints on this device. Pictures are never compared any more, so remove them. */
+const OLD_FINGERPRINT_KEYS = ['nest:dup-hash:v1', 'nest:dup-hash:v2'];
 
 /* Settings → Storage → Duplicate photos & videos box.
-   Each group is ONE line of small copies with "=" between them (exact) or "≈" (look alike). Tap the copy you want to keep; the rest move to
-   Recently deleted for 30 days. Exact = same file. "Deep scan" (optional) also finds re-saved / resized copies by comparing how pictures look. */
+   Each group is ONE line of small copies with "=" between them. Tap the copy you want to keep; the rest move to
+   Recently deleted for 30 days. Duplicates are found from file details only (size, dimensions, name, capture time, video length). Preview pictures are never compared. */
 export default function DuplicateMediaCard() {
   const { photos, albums, albumMap, favPhotos, commentCount, actions } = useLibrary();
   const { openViewer } = useUI();
@@ -48,53 +50,20 @@ export default function DuplicateMediaCard() {
   const [keepByGroup, setKeepByGroup] = useState({}); // groupKey -> photoId
   const [ignoredList, setIgnoredList] = useState([]);
   const [shown, setShown] = useState(PAGE);
-  const hashCache = useRef(null); // Map(hashKey -> fingerprint), kept on this device
-  const [hashVersion, setHashVersion] = useState(0);
-  const [scan, setScan] = useState(null); // { done, total } while the deep scan runs
-  const abortRef = useRef(null);
 
   useEffect(() => {
     setIgnoredList(readIgnored());
-    hashCache.current = readHashCache();
-    setHashVersion((v) => v + 1);
-    return () => abortRef.current?.abort();
+    try { OLD_FINGERPRINT_KEYS.forEach((k) => localStorage.removeItem(k)); } catch { /* storage unavailable: nothing to clean */ }
   }, []);
 
   const canDelete = useMemo(() => (p) => admin || ownerOf(p) === me?.id, [admin, me?.id]);
   const favSet = useMemo(() => new Set(favPhotos || []), [favPhotos]);
   const ignoredSet = useMemo(() => new Set(ignoredList), [ignoredList]);
 
-  // id -> fingerprint, for the photos that have been deep-scanned on this device
-  const visualHashes = useMemo(() => {
-    const m = new Map();
-    const cache = hashCache.current;
-    if (cache && cache.size) for (const p of photos) { const h = cache.get(hashKey(p)); if (h) m.set(p.id, h); }
-    return m;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photos, hashVersion]);
-
   const { groups, ignoredCount, summary } = useMemo(
-    () => findDuplicateGroups(photos, { albums, albumMap, favPhotos: favSet, commentCount, canDelete, ignoredKeys: ignoredSet, visualHashes }),
-    [photos, albums, albumMap, favSet, commentCount, canDelete, ignoredSet, visualHashes]
+    () => findDuplicateGroups(photos, { albums, albumMap, favPhotos: favSet, commentCount, canDelete, ignoredKeys: ignoredSet }),
+    [photos, albums, albumMap, favSet, commentCount, canDelete, ignoredSet]
   );
-
-  const unscanned = useMemo(() => {
-    const cache = hashCache.current;
-    return photos.filter((p) => (p.thumb || p.kind !== 'video') && !(cache && cache.has(hashKey(p)))).length;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photos, hashVersion]);
-
-  const startScan = async () => {
-    if (scan || !hashCache.current) return;
-    const ctl = new AbortController();
-    abortRef.current = ctl;
-    setScan({ done: 0, total: unscanned });
-    await scanFingerprints(photos, hashCache.current, { signal: ctl.signal, onProgress: (done, total) => setScan({ done, total }) });
-    setScan(null);
-    setHashVersion((v) => v + 1);
-    if (!ctl.signal.aborted) notify({ key: 'dup-scan', type: 'info', title: 'Deep scan finished' });
-  };
-  const stopScan = () => abortRef.current?.abort();
 
   useEffect(() => { setShown(PAGE); }, [filter]);
 
@@ -201,7 +170,7 @@ export default function DuplicateMediaCard() {
           <h2 className="vp-title">
             Duplicate photos &amp; videos
             <InfoTip label="About duplicate detection">
-              Exact = the very same file (identical size and dimensions, or same name and size). Likely = same capture time and name. Deep scan also finds re-saved or resized copies by comparing how pictures look, on this device only; photos of the same size must be near-identical, so separate shots from one burst are not matched. Tap the 1 copy to keep in each group — extra copies move safely to Recently deleted for 30 days.
+              Exact = the very same file (identical size and dimensions, or same name and size). Likely = same capture time and name. Pictures are never compared, only file details, so separate shots of the same scene are never grouped. Tap the 1 copy to keep in each group — extra copies move safely to Recently deleted for 30 days.
             </InfoTip>
           </h2>
           <p className="card-sub">
@@ -217,28 +186,6 @@ export default function DuplicateMediaCard() {
           </div>
         )}
       </div>
-
-      {(unscanned > 0 || scan) && (
-        <div className="dup-scan">
-          {scan ? (
-            <>
-              <p>Scanning how pictures look… {scan.done} / {scan.total}. You can leave this page open and keep browsing.</p>
-              <div className="dup-scan-bar" role="progressbar" aria-valuemin={0} aria-valuemax={scan.total} aria-valuenow={scan.done}>
-                <i style={{ width: `${scan.total ? Math.round((scan.done / scan.total) * 100) : 0}%` }} />
-              </div>
-              <button type="button" className="btn btn-ghost btn-xs" onClick={stopScan}>Stop</button>
-            </>
-          ) : (
-            <>
-              <p>Deep scan also finds copies that were re-saved or resized (not separate shots of the same scene), by comparing how {plural(unscanned, 'picture')} look. It runs on this device, once per picture.</p>
-              <button type="button" className="btn btn-ghost btn-xs" onClick={startScan}>
-                <Icon name="sparkle" size={13} />
-                <span>Deep scan {unscanned}</span>
-              </button>
-            </>
-          )}
-        </div>
-      )}
 
       {summary.totalGroups === 0 ? (
         <div className="ss-thumbs done dup-empty" role="status">

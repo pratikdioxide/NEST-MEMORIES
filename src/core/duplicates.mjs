@@ -1,25 +1,16 @@
 /* Duplicate photo & video detection for Settings → Storage.
    Pure, deterministic, works directly on the already-loaded library (so Private Vault items are never included).
 
-   Three strict tiers, and a copy is never in more than one group:
+   Pictures / previews are NEVER compared: only file details (size, dimensions, name, capture time, video length).
+   Two strict tiers, and a copy is never in more than one group:
      exact   – byte-for-byte the same file: identical size + resolution (+ length for videos), or same filename + identical size.
      likely  – same capture second AND same filename (a re-encoded / re-sized copy).
-     similar – (optional "deep scan") the pictures LOOK the same, by visual fingerprint.
-   Groups are never chained: every member of an exact group shares the very same file size, and a likely / similar group is only formed
+   Groups are never chained: every member of an exact group shares the very same file size, and a likely group is only formed
    from copies that are all close to each other. Same capture time or same resolution alone is NOT a duplicate — batch uploads share both. */
-import { hammingFine, hammingParsed, isInformative, parseFine, parseHash } from './similarity.mjs';
 
 const GENERIC_STEMS = new Set([
   'image', 'img', 'photo', 'pic', 'picture', 'video', 'vid', 'clip', 'movie', 'media', 'file', 'untitled', 'download',
 ]);
-
-/* "Similar" is deliberately strict: it needs the fine 256-bit fingerprint, and photos with the very same pixel size
-   (a burst of shots from one phone) must be almost bit-for-bit alike, because they are far more likely different shots than copies. */
-export const SIMILAR_SAME_SIZE = { coarse: 1, fine: 3 }; // max differing bits (of 64 / of 256) when both have the same pixel size
-export const SIMILAR_RESIZED = { coarse: 3, fine: 10 }; // when the pixel sizes differ (a resized copy)
-export const SIMILAR_MAX_TIME_GAP_S = 2; // copies keep their capture time; shots taken further apart are different photos
-const VETO_EXACT_BITS = 14; // if two "exact" candidates were fingerprinted and look clearly different, they are not duplicates
-const VETO_LIKELY_BITS = 18;
 
 /* Normalizes a filename so copies like "IMG_1234 (1).JPG" and "img_1234 - copy.jpeg" produce the same stem+ext. */
 export function normalizeMediaName(raw) {
@@ -66,13 +57,6 @@ function durationsCompatible(a, b, tol = 1.5) {
   const db = Number(b.duration) || 0;
   if (da <= 0 || db <= 0) return true;
   return Math.abs(da - db) <= tol;
-}
-
-function aspectCompatible(a, b, tol = 0.06) {
-  const ra = (Number(a.w) || 0) / (Number(a.h) || 1);
-  const rb = (Number(b.w) || 0) / (Number(b.h) || 1);
-  if (!(ra > 0) || !(rb > 0)) return true;
-  return Math.abs(ra - rb) / Math.max(ra, rb) <= tol;
 }
 
 /* Score each copy in a duplicate group to recommend the best single copy to keep. */
@@ -144,14 +128,12 @@ const EMPTY = () => ({
   ignoredCount: 0,
   summary: {
     totalGroups: 0, totalExtraCopies: 0, photoGroups: 0, videoGroups: 0, totalReclaimableBytes: 0,
-    exactGroups: 0, likelyGroups: 0, similarGroups: 0,
+    exactGroups: 0, likelyGroups: 0,
   },
 });
 
 /* Finds duplicate photo and video groups across the library.
-   opts.visualHashes: optional Map(photoId -> 16-hex fingerprint) from the deep scan. Used to (a) reject metadata matches whose pictures look
-   clearly different and (b) find "similar" copies that metadata cannot see.
-   Returns { groups, ignoredCount, summary }. Each group: { key, kind, matchType: 'exact'|'likely'|'similar', reason, items, recommendedId, reclaimableBytes }. */
+   Returns { groups, ignoredCount, summary }. Each group: { key, kind, matchType: 'exact'|'likely', reason, items, recommendedId, reclaimableBytes }. */
 export function findDuplicateGroups(photos = [], opts = {}) {
   const { albums = [], favPhotos = [], commentCount = null, canDelete = null, ignoredKeys = null } = opts;
   const list = Array.isArray(photos) ? photos : [];
@@ -160,16 +142,6 @@ export function findDuplicateGroups(photos = [], opts = {}) {
   const albumMap = opts.albumMap instanceof Map ? opts.albumMap : new Map(albums.map((a) => [a.id, a]));
   const favSet = favPhotos instanceof Set ? favPhotos : new Set(favPhotos || []);
   const ignored = ignoredKeys instanceof Set ? ignoredKeys : new Set(ignoredKeys || []);
-  const hashMap = opts.visualHashes instanceof Map ? opts.visualHashes : null;
-
-  // Parsed fingerprints, by list index
-  const fp = new Array(list.length).fill(null);
-  if (hashMap) {
-    for (let i = 0; i < list.length; i += 1) fp[i] = parseHash(hashMap.get(list[i].id));
-  }
-  const fine = new Array(list.length).fill(null);
-  if (hashMap) for (let i = 0; i < list.length; i += 1) fine[i] = parseFine(hashMap.get(list[i].id));
-  const looksDifferent = (i, j, limit) => Boolean(fp[i] && fp[j] && hammingParsed(fp[i], fp[j]) > limit);
 
   const addBucket = (map, key, idx) => {
     let arr = map.get(key);
@@ -181,7 +153,7 @@ export function findDuplicateGroups(photos = [], opts = {}) {
   const rawGroups = []; // { idxs, matchType, reason }
 
   /* Turns buckets of mutually-matching items into groups. Every bucket member shares the same key, so nothing is chained. */
-  const flushBuckets = (buckets, matchType, reasonFor, veto, durTol) => {
+  const flushBuckets = (buckets, matchType, reasonFor, durTol) => {
     for (const idxsAll of buckets.values()) {
       if (idxsAll.length < 2) continue;
       const uf = createUnionFind(list.length);
@@ -192,7 +164,6 @@ export function findDuplicateGroups(photos = [], opts = {}) {
           const j = idxsAll[b];
           if (taken.has(i) || taken.has(j)) continue;
           if (list[i].kind === 'video' && !durationsCompatible(list[i], list[j], durTol)) continue;
-          if (looksDifferent(i, j, veto)) continue;
           uf.union(i, j);
           any = true;
         }
@@ -230,9 +201,9 @@ export function findDuplicateGroups(photos = [], opts = {}) {
   flushBuckets(
     bySizeDims, 'exact',
     (p) => (p.kind === 'video' ? 'Identical file size, resolution & length' : 'Identical file size and resolution'),
-    VETO_EXACT_BITS, 1.5,
+    1.5,
   );
-  flushBuckets(byNameSize, 'exact', () => 'Same filename and exact file size', VETO_EXACT_BITS, 1.5);
+  flushBuckets(byNameSize, 'exact', () => 'Same filename and exact file size', 1.5);
 
   /* ---- Tier 2: likely (same capture second + same filename) ---- */
   const byTimeName = new Map();
@@ -245,52 +216,7 @@ export function findDuplicateGroups(photos = [], opts = {}) {
     const sec = exactSecondOf(p.takenAt);
     if (sec && norm && stem.length >= 4 && !GENERIC_STEMS.has(stem)) addBucket(byTimeName, `${kind}|${sec}|${norm}`, i);
   }
-  flushBuckets(byTimeName, 'likely', () => 'Same capture time and filename', VETO_LIKELY_BITS, 1.5);
-
-  const similarPair = (p, q, i, j) => {
-    if (!aspectCompatible(p, q, 0.02)) return false;
-    if (p.kind === 'video' && !durationsCompatible(p, q, 1.5)) return false;
-    const ta = Date.parse(p.takenAt);
-    const tb = Date.parse(q.takenAt);
-    if (Number.isFinite(ta) && Number.isFinite(tb) && Math.abs(ta - tb) / 1000 > SIMILAR_MAX_TIME_GAP_S) return false;
-    const sameSize = Number(p.w) === Number(q.w) && Number(p.h) === Number(q.h);
-    const lim = sameSize ? SIMILAR_SAME_SIZE : SIMILAR_RESIZED;
-    return hammingParsed(fp[i], fp[j]) <= lim.coarse && hammingFine(fine[i], fine[j]) <= lim.fine;
-  };
-
-  /* ---- Tier 3: similar (deep scan; complete-linkage so one odd member can never drag in unrelated pictures) ---- */
-  if (hashMap) {
-    const clusters = []; // { idxs, kind }
-    const order = [];
-    for (let i = 0; i < list.length; i += 1) {
-      if (taken.has(i) || !fp[i] || !fine[i] || !isInformative(hashMap.get(list[i].id))) continue;
-      order.push(i);
-    }
-    order.sort((a, b) => String(list[a].id).localeCompare(String(list[b].id)));
-    for (const i of order) {
-      const p = list[i];
-      const kind = p.kind === 'video' ? 'video' : 'image';
-      let placed = false;
-      for (const c of clusters) {
-        if (c.kind !== kind) continue;
-        let ok = true;
-        for (const j of c.idxs) {
-          const q = list[j];
-          if (!similarPair(p, q, i, j)) {
-            ok = false;
-            break;
-          }
-        }
-        if (ok) { c.idxs.push(i); placed = true; break; }
-      }
-      if (!placed) clusters.push({ idxs: [i], kind });
-    }
-    for (const c of clusters) {
-      if (c.idxs.length < 2) continue;
-      c.idxs.forEach((i) => taken.add(i));
-      rawGroups.push({ idxs: c.idxs, matchType: 'similar', reason: 'Pictures look the same (re-saved or resized copy)' });
-    }
-  }
+  flushBuckets(byTimeName, 'likely', () => 'Same capture time and filename', 1.5);
 
   /* ---- Build the result ---- */
   const groups = [];
@@ -332,7 +258,7 @@ export function findDuplicateGroups(photos = [], opts = {}) {
     });
   }
 
-  const rank = { exact: 0, likely: 1, similar: 2 };
+  const rank = { exact: 0, likely: 1 };
   groups.sort((a, b) => {
     if (a.matchType !== b.matchType) return rank[a.matchType] - rank[b.matchType];
     if (b.reclaimableBytes !== a.reclaimableBytes) return b.reclaimableBytes - a.reclaimableBytes;
@@ -347,7 +273,6 @@ export function findDuplicateGroups(photos = [], opts = {}) {
     totalReclaimableBytes: groups.reduce((s, g) => s + g.reclaimableBytes, 0),
     exactGroups: groups.filter((g) => g.matchType === 'exact').length,
     likelyGroups: groups.filter((g) => g.matchType === 'likely').length,
-    similarGroups: groups.filter((g) => g.matchType === 'similar').length,
   };
 
   return { groups, ignoredCount, summary };

@@ -377,27 +377,6 @@
   vertical-align: 1px;
 }
 
-.dup-scan {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-bottom: 14px;
-  padding: 10px 12px;
-  border: 1px dashed var(--line-strong, var(--line));
-  border-radius: 13px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.dup-scan p { margin: 0; flex: 1 1 220px; line-height: 1.4; }
-.dup-scan-bar {
-  flex: 1 1 140px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--surface-3);
-  overflow: hidden;
-}
-.dup-scan-bar i { display: block; height: 100%; background: var(--accent); transition: width 0.2s ease; }
 .dup-more {
   margin-top: 12px;
   display: flex;
