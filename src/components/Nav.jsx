@@ -9,6 +9,7 @@ import { useLibrary } from '../core/store';
 import { useSession, signOut } from '../core/session';
 import { useProfiles } from '../core/profiles';
 import { useTheme } from '../core/theme';
+import { originFromEvent } from '../core/inkTransition';
 import { useUI } from '../core/ui';
 import { useBinCount, binLabel } from '../core/binCount';
 import NestBird, { releaseBird, callBirdHome } from './NestBird';
@@ -25,7 +26,7 @@ function ThemeButton() {
   const dark = theme === 'dark';
   const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
   return (
-    <button type="button" className={`sb-theme ${dark ? 'is-dark' : ''}`} onClick={toggle} aria-label={label} title={label}>
+    <button type="button" className={`sb-theme ${dark ? 'is-dark' : ''}`} onClick={(e) => toggle(originFromEvent(e))} aria-label={label} title={label}>
       <span className="sb-theme-ico sb-theme-moon" aria-hidden="true"><Icon name="moon" size={19} strokeWidth={1.9} /></span>
       <span className="sb-theme-ico sb-theme-sun" aria-hidden="true"><Icon name="sun" size={19} strokeWidth={1.9} /></span>
     </button>

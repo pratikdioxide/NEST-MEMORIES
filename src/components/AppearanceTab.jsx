@@ -1,6 +1,7 @@
 'use client';
 import Icon from './Icon';
 import { useTheme } from '../core/theme';
+import { originFromEvent } from '../core/inkTransition';
 import PWAInstallButton from './PWAInstallButton';
 
 export default function AppearanceTab() {
@@ -19,7 +20,7 @@ export default function AppearanceTab() {
           role="radio"
           aria-checked={theme === 'light'}
           className={`ap-theme-opt ${theme === 'light' ? 'on' : ''}`}
-          onClick={() => setTheme('light')}
+          onClick={(e) => setTheme('light', originFromEvent(e))}
         >
           <span className="ap-theme-preview is-light" aria-hidden="true">
             <span className="ap-tp-rail" />
@@ -41,7 +42,7 @@ export default function AppearanceTab() {
           role="radio"
           aria-checked={theme === 'dark'}
           className={`ap-theme-opt ${theme === 'dark' ? 'on' : ''}`}
-          onClick={() => setTheme('dark')}
+          onClick={(e) => setTheme('dark', originFromEvent(e))}
         >
           <span className="ap-theme-preview is-dark" aria-hidden="true">
             <span className="ap-tp-rail" />

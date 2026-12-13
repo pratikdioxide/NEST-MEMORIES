@@ -8,6 +8,7 @@ import { useLibrary } from '../core/store';
 import { useSession, signOut } from '../core/session';
 import { useProfiles } from '../core/profiles';
 import { useTheme } from '../core/theme';
+import { originFromEvent } from '../core/inkTransition';
 import { useBinCount, binLabel } from '../core/binCount';
 import PWAInstallButton from './PWAInstallButton';
 
@@ -60,7 +61,7 @@ export default function UserMenu() {
             <Icon name="settings" size={19} /><span>Settings</span>
           </Link>
           <PWAInstallButton variant="menu" onDone={() => setOpen(false)} />
-          <button type="button" role="menuitem" className="umenu-item" onClick={toggle}>
+          <button type="button" role="menuitem" className="umenu-item" onClick={(e) => toggle(originFromEvent(e))}>
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={19} /><span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
           </button>
           <button type="button" role="menuitem" className="umenu-item danger" onClick={signOut}>

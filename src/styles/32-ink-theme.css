@@ -1,0 +1,11 @@
+/* Ink-bleed theme transition (see core/inkTransition.js).
+   The old page stays underneath; the new theme is revealed through --ink-clip, a polygon updated every frame. */
+::view-transition-group(root) { animation: none; }
+::view-transition-image-pair(root) { isolation: auto; }
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; clip-path: var(--ink-clip, none); }
+
+/* The flip must be instant so the "after" snapshot holds final colours, not half-finished transitions. */
+html.ink-running *, html.ink-running *::before, html.ink-running *::after { transition: none !important; }

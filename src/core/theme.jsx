@@ -1,5 +1,7 @@
 'use client';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { inkTransition } from './inkTransition';
 import { THEME_COOKIE, THEME_MAX_AGE, cleanTheme } from './themeCookie';
 
 const ThemeCtx = createContext({ theme: 'light', setTheme() {}, toggle() {} });
@@ -29,14 +31,16 @@ export function ThemeProvider({ children }) {
     return () => { live = false; };
   }, [apply]);
 
-  const setTheme = useCallback((t) => {
+  /* `origin` {x,y} (viewport px) is where the ink spreads from; without it the ink starts at the screen centre. */
+  const setTheme = useCallback((t, origin) => {
     const next = cleanTheme(t);
     touched.current = true;
-    apply(next);
+    if (next !== document.documentElement.dataset.theme) inkTransition(() => flushSync(() => apply(next)), origin);
+    else apply(next);
     fetch('/api/theme', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ theme: next }) }).catch(() => {});
   }, [apply]);
 
-  const toggle = useCallback(() => setTheme(theme === 'dark' ? 'light' : 'dark'), [theme, setTheme]);
+  const toggle = useCallback((origin) => setTheme(theme === 'dark' ? 'light' : 'dark', origin && typeof origin.x === 'number' ? origin : undefined), [theme, setTheme]);
   const value = useMemo(() => ({ theme, setTheme, toggle }), [theme, setTheme, toggle]);
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
 }
