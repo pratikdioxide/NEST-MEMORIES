@@ -28,6 +28,7 @@ import '../styles/29-settings-hub.css';
 import '../styles/30-pwa-vault-alerts.css';
 import '../styles/31-option-picker.css';
 import '../styles/32-ink-theme.css';
+import '../styles/33-fly-to-bin.css';
 import '../components/skeletons/skeleton.css';
 import { cookies } from 'next/headers';
 import Shell from '../components/Shell';

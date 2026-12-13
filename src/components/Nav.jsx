@@ -146,7 +146,7 @@ export default function Nav() {
               <Icon name="settings" size={21} /><span>Settings</span>
             </Link>
             {/* PC only (the sidebar is hidden on phones): Recently deleted, a trash icon that turns red on hover */}
-            <Link href="/settings/deleted" className={`sb-trash ${deletedActive ? 'is-active' : ''}`} aria-label={binCount > 0 ? `Recently deleted, ${binCount} ${binCount === 1 ? 'item' : 'items'}` : 'Recently deleted'} aria-current={deletedActive ? 'page' : undefined} title={binCount > 0 ? `Recently deleted (${binCount})` : 'Recently deleted'}>
+            <Link href="/settings/deleted" data-bin-target className={`sb-trash ${deletedActive ? 'is-active' : ''}`} aria-label={binCount > 0 ? `Recently deleted, ${binCount} ${binCount === 1 ? 'item' : 'items'}` : 'Recently deleted'} aria-current={deletedActive ? 'page' : undefined} title={binCount > 0 ? `Recently deleted (${binCount})` : 'Recently deleted'}>
               <Icon name="trash" size={19} strokeWidth={1.9} />
               {binCount > 0 && <b className="sb-trash-count" aria-hidden="true">{binLabel(binCount)}</b>}
             </Link>

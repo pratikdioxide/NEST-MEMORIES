@@ -34,7 +34,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
     const b = FALL[(hash(photo.id) >> 3) % FALL.length];
     return (
       <>
-        <div className={`ph-fallback vid-ph ${className}`} style={{ ...style, background: `linear-gradient(135deg, ${a}, ${b})` }} role="img" aria-label={alt ?? (photo.caption || 'Video')}>
+        <div data-photo-id={photo.id} className={`ph-fallback vid-ph ${className}`} style={{ ...style, background: `linear-gradient(135deg, ${a}, ${b})` }} role="img" aria-label={alt ?? (photo.caption || 'Video')}>
           <Icon name="play" size={22} />
         </div>
         {tag}
@@ -47,7 +47,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
     const b = FALL[(hash(photo.id) >> 3) % FALL.length];
     return (
       <>
-        <div className={`ph-fallback ${className}`} style={{ ...style, background: `linear-gradient(135deg, ${a}, ${b})` }} role="img" aria-label={alt || photo.caption || 'Photo'} />
+        <div data-photo-id={photo.id} className={`ph-fallback ${className}`} style={{ ...style, background: `linear-gradient(135deg, ${a}, ${b})` }} role="img" aria-label={alt || photo.caption || 'Photo'} />
         {tag}
         {sizeTag}
       </>
@@ -56,7 +56,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={holdImg} src={src} alt={alt ?? (photo.caption || 'Photo')} className={className} style={style}
+      <img ref={holdImg} data-photo-id={photo.id} src={src} alt={alt ?? (photo.caption || 'Photo')} className={className} style={style}
         loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false" onError={() => setFailed(true)} />
       {tag}
       {sizeTag}

@@ -7,6 +7,7 @@ import { useProfiles } from './profiles';
 import { USERS, isAdmin, ownerOf } from './users';
 import { notify, dismissToast } from './toast';
 import { pingBin } from './binCount';
+import { flyPhotosToBin } from './flyToBin';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const Ctx = createContext(null);
@@ -501,6 +502,7 @@ export function StoreProvider({ children }) {
     deleteAlbum: (id, keepPhotos) => { act({ type: 'deleteAlbum', id, keepPhotos }); binToast('album', [id], 'Event moved to Recently deleted'); },
     movePhotos: (ids, albumId) => act({ type: 'movePhotos', ids, albumId }),
     deletePhotos: (ids) => {
+      flyPhotosToBin(ids); // measured + cloned now, before the tiles leave the page
       const gone = new Set(ids);
       const wasCover = ref.current.albums.filter((al) => gone.has(al.cover)).map((al) => ({ id: al.id, cover: al.cover })); // events whose cover is about to go
       act({ type: 'deletePhotos', ids }); // each of those events takes another photo as its cover straight away

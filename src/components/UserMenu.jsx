@@ -37,7 +37,7 @@ export default function UserMenu() {
 
   return (
     <div className="umenu" ref={ref}>
-      <button type="button" className={`umenu-btn ${open || here ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={open} aria-label={`${user.name}, open menu`} onClick={() => setOpen((o) => !o)}>
+      <button type="button" data-bin-target className={`umenu-btn ${open || here ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={open} aria-label={`${user.name}, open menu`} onClick={() => setOpen((o) => !o)}>
         <UserCircle user={user} size="md" />
         <Icon name="down" size={15} strokeWidth={2.4} className="umenu-chev" />
         {lobby.length > 0 && <i className="umenu-dot" aria-hidden="true" />}
