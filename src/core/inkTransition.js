@@ -4,7 +4,7 @@
    every colour are pixel-perfect. The NEW theme is revealed through an organic, noise-edged blob that spreads
    from the click point. Browsers without the API (or with reduced motion) just switch instantly. */
 
-export const INK = { duration: 1400, tendril: 1, growth: 0.7, cleanupFrom: 0.45, cleanupReach: 0.4, points: 220 };
+export const INK = { duration: 2000, tendril: 1, growth: 0.7, cleanupFrom: 0.45, cleanupReach: 0.4, points: 220 };
 
 const easeOut3 = (t) => 1 - Math.pow(1 - t, 3);
 let running = null;
