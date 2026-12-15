@@ -10,6 +10,7 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { query } from './db';
+import { clearAccessCache } from './library';
 import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
 import { probe } from './spriteBuild.mjs';
 import { makeThumb, THUMB_VERSION } from './thumbBuild.mjs';
@@ -158,6 +159,7 @@ async function processVideo(v) {
     await query(
       `update photos set thumb_msg_id = $2, edited_v = $3, thumb_ver = ${THUMB_VERSION}, thumb_error = null where id = $1 and ${ELIGIBLE}`,
       [v.id, Number(msgId), Date.now()]);
+    clearAccessCache();
     return { ok: true };
   } finally {
     fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});

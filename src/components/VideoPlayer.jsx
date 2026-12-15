@@ -124,6 +124,7 @@ export default function VideoPlayer({
   }, [isVaulted]);
 
   // Build / load 2-second 5x5 sprite sheets after initial metadata delay so main video starts first
+  const photoVersion = Number(photo?.ev) || 0;
   useEffect(() => {
     if (!videoSrc || failed) return undefined;
     const ac = new AbortController();
@@ -131,6 +132,7 @@ export default function VideoPlayer({
       loadOrBuildSprites({
         photoId,
         src: videoSrc,
+        version: photoVersion,
         durationHint: duration || durationHint,
         isVaulted,
         signal: ac.signal,
@@ -150,7 +152,7 @@ export default function VideoPlayer({
         vaultSpritesRef.current = null;
       }
     };
-  }, [photoId, videoSrc, isVaulted, failed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [photoId, videoSrc, photoVersion, isVaulted, failed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Track fullscreen changes
   useEffect(() => {

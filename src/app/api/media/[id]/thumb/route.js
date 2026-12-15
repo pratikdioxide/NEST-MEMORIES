@@ -6,7 +6,7 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { dbConfigured, query } from '../../../../../server/db';
-import { bumpVersion } from '../../../../../server/library';
+import { bumpVersion, clearAccessCache } from '../../../../../server/library';
 import { requireApiUser, unauthorizedResponse } from '../../../../../server/sessions';
 import { telegramConfigured, uploadFromDisk } from '../../../../../server/telegram';
 import { THUMB_VERSION } from '../../../../../server/thumbBuild.mjs';
@@ -88,6 +88,7 @@ export async function POST(req, { params }) {
        where id = $1 and kind = 'video' and deleted_at is null and vault_owner is null`,
       [id, Number(msgId), editedV]
     );
+    clearAccessCache();
     bumpVersion().catch(() => {});
     return NextResponse.json({ saved: true, thumbMsgId: Number(msgId), editedV });
   } catch (e) {

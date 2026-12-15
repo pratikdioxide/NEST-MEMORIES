@@ -353,7 +353,7 @@ export function describeMessage(m) {
     const isImage = mime.startsWith('image/');
     if (!isVideo && !isImage) return null;
     if (has('DocumentAttributeSticker') || has('DocumentAttributeCustomEmoji')) return null;
-    if (/^(preview\.jpg|nest-preview-|nest-sprite-)/i.test(fileName)) return null; // previews & video sprite sheets this app stores itself
+    if (/^(preview\.jpg|nest-preview-|nest-thumb-|nest-sprite-)/i.test(fileName)) return null; // previews, thumbnails & video sprite sheets this app stores itself
     const vid = has('DocumentAttributeVideo');
     const img = has('DocumentAttributeImageSize');
     const t = (d.thumbs || []).filter((x) => x.w && x.h).sort((a, b) => b.w * b.h - a.w * a.h)[0];

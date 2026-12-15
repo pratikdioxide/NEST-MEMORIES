@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
-import { runFfmpeg } from '../src/server/spriteBuild.mjs';
+import { buildSheets, runFfmpeg } from '../src/server/spriteBuild.mjs';
+import { loadOrBuildSprites } from '../src/core/spriteGenerator.js';
 import {
   normalizeRotateDegrees,
   parseVideoMeta,
@@ -174,7 +175,61 @@ test('rotateVideoFile rotates MP4 losslessly, chains 90+90=180, builds rotated t
     const mkvRight = await readPixel(r270.outputPath, 80, 120, 72, 60, d3);
     assert.ok(mkvLeft[0] > 180 && mkvLeft[2] < 80, `expected red at left edge after 270° CW, got rgb(${mkvLeft})`);
     assert.ok(mkvRight[2] > 180 && mkvRight[0] < 80, `expected blue at right edge after 270° CW, got rgb(${mkvRight})`);
+
+    // 4. Rotated MP4 builds portrait-oriented sprite sheets cleanly
+    const src5s = path.join(tmp, 'src5s.mp4');
+    const g5 = await runFfmpeg(ffmpegPath, [
+      '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=160x90:d=6:r=10',
+      '-vf', 'drawbox=x=0:y=0:w=160:h=30:color=red:t=fill',
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', src5s,
+    ]);
+    assert.equal(g5.code, 0);
+    const d4 = path.join(tmp, 'r90_spr');
+    fs.mkdirSync(d4);
+    const r5 = await rotateVideoFile({ bin: ffmpegPath, inputPath: src5s, dir: d4, deltaCw: 90, mime: 'video/mp4', name: 'long.mp4' });
+    const spr = await buildSheets({ bin: ffmpegPath, file: r5.outputPath, dir: d4, duration: r5.duration, w: r5.w, h: r5.h });
+    assert.ok(spr.files.length >= 1, 'expected at least 1 rotated sprite sheet');
+    assert.ok(spr.index.tileH > spr.index.tileW, `expected portrait sprite tiles, got ${spr.index.tileW}x${spr.index.tileH}`);
+    assert.ok(fs.existsSync(spr.files[0]), 'rotated sprite sheet file should exist');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('loadOrBuildSprites isolates cache by edited version so rotated video never serves old sprites', async () => {
+  const prevDoc = globalThis.document;
+  const prevFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.document = { createElement: () => { throw new Error('should not build'); } };
+  globalThis.fetch = async (url) => {
+    calls.push(String(url));
+    const isNew = String(url).includes('v=2002');
+    return {
+      ok: true,
+      json: async () => ({
+        ready: true,
+        index: {
+          version: 1, interval: 2, cols: 5, rows: 5, perSheet: 25,
+          tileW: isNew ? 90 : 160,
+          tileH: isNew ? 160 : 90,
+          duration: 10, frameCount: 5,
+          sheets: [{ index: 0, url: isNew ? '/api/media/v-cache/sprites?sheet=0&m=999' : '/api/media/v-cache/sprites?sheet=0&m=111' }],
+          cues: [{ index: 0, start: 0, end: 2, sheet: 0, col: 0, row: 0, x: 0, y: 0 }],
+        },
+      }),
+    };
+  };
+  try {
+    const oldIdx = await loadOrBuildSprites({ photoId: 'v-cache', src: '/api/media/v-cache', version: 0 });
+    assert.equal(oldIdx.tileW, 160);
+    assert.equal(oldIdx.tileH, 90);
+
+    const newIdx = await loadOrBuildSprites({ photoId: 'v-cache', src: '/api/media/v-cache?v=2002', version: 2002 });
+    assert.equal(newIdx.tileW, 90);
+    assert.equal(newIdx.tileH, 160);
+    assert.equal(calls.length, 2);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.fetch = prevFetch;
   }
 });

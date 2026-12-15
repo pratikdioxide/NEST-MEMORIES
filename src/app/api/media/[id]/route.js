@@ -67,20 +67,27 @@ async function resolveMedia(req, params) {
   const total = Number(info.size);
   const contentType = useThumb ? 'image/jpeg' : (row.mime || info.mime || 'application/octet-stream');
   const etag = `"nest-${row.id}-${msgId}-${total}"`;
-  return { row, msgId, total, contentType, etag, useThumb, wantDownload, isVaulted };
+  const reqV = url.searchParams.get('v') || '';
+  const rowV = row.edited_v ? String(row.edited_v) : '';
+  const cacheControl = isVaulted
+    ? 'no-store, private'
+    : (reqV && rowV && reqV === rowV) || (!reqV && !rowV)
+      ? 'private, max-age=31536000, immutable'
+      : 'private, no-cache';
+  return { row, msgId, total, contentType, etag, useThumb, wantDownload, isVaulted, cacheControl };
 }
 
 export async function HEAD(req, { params }) {
   const ctx = await resolveMedia(req, params);
   if (ctx.error) return ctx.error;
 
-  const { total, contentType, etag, isVaulted } = ctx;
+  const { total, contentType, etag, isVaulted, cacheControl } = ctx;
   const headers = {
     'Content-Type': contentType,
     'Content-Length': String(total),
     'Accept-Ranges': 'bytes',
     'X-Content-Type-Options': 'nosniff',
-    'Cache-Control': isVaulted ? 'no-store, private' : 'private, max-age=31536000, immutable',
+    'Cache-Control': cacheControl,
     ...(isVaulted ? { 'X-Nest-Vault': '1' } : { ETag: etag }),
   };
   return new Response(null, { status: 200, headers });
@@ -90,7 +97,7 @@ export async function GET(req, { params }) {
   const ctx = await resolveMedia(req, params);
   if (ctx.error) return ctx.error;
 
-  const { row, msgId, total, contentType, etag, useThumb, wantDownload, isVaulted } = ctx;
+  const { row, msgId, total, contentType, etag, useThumb, wantDownload, isVaulted, cacheControl } = ctx;
   const rangeHeader = req.headers.get('range');
 
   if (!isVaulted && !rangeHeader && !wantDownload) {
@@ -100,7 +107,7 @@ export async function GET(req, { params }) {
         status: 304,
         headers: {
           ETag: etag,
-          'Cache-Control': 'private, max-age=31536000, immutable',
+          'Cache-Control': cacheControl,
           'Accept-Ranges': 'bytes',
         },
       });
@@ -147,7 +154,7 @@ export async function GET(req, { params }) {
     'Content-Length': String(length),
     'Accept-Ranges': 'bytes',
     'X-Content-Type-Options': 'nosniff',
-    'Cache-Control': isVaulted ? 'no-store, private' : 'private, max-age=31536000, immutable',
+    'Cache-Control': cacheControl,
   };
   if (isVaulted) headers['X-Nest-Vault'] = '1';
   else headers.ETag = etag;

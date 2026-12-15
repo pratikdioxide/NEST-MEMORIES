@@ -8,7 +8,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { COOKIE } from '../../../../../core/auth';
 import { dbConfigured, query } from '../../../../../server/db';
-import { photoAccess } from '../../../../../server/library';
+import { clearAccessCache, photoAccess } from '../../../../../server/library';
 import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from '../../../../../server/telegram';
 import { unauthorizedResponse, verifyServerSession } from '../../../../../server/sessions';
 import { getSpritesEnabled } from '../../../../../server/spriteSetting';
@@ -63,12 +63,13 @@ export async function GET(req, { params }) {
     if (sheetParam !== null) return new Response('Not found', { status: 404 });
     return NextResponse.json(
       { ready: true, mode: 'poster', reason: meta.reason || 'short' },
-      { headers: { 'Cache-Control': 'private, max-age=300' } }
+      { headers: { 'Cache-Control': 'no-store' } }
     );
   }
   if (!meta || !Array.isArray(meta.sheets) || !meta.sheets.length || !Array.isArray(meta.cues)) {
-    // not cached: flipping the switch must take effect on the very next video that is opened
-    return NextResponse.json({ ready: false, enabled: await getSpritesEnabled() }, { headers: { 'Cache-Control': 'no-store' } });
+    const building = Boolean(globalThis.__nestSpriteBuilding?.has(id));
+    // not cached: flipping the switch or rotating a video must take effect immediately
+    return NextResponse.json({ ready: false, building, enabled: await getSpritesEnabled() }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (sheetParam !== null) {
     const idx = parseInt(sheetParam, 10);
@@ -122,7 +123,7 @@ export async function GET(req, { params }) {
     count: s.count,
     startIdx: s.startIdx,
     endIdx: s.endIdx,
-    url: `/api/media/${encodeURIComponent(id)}/sprites?sheet=${i}`,
+    url: `/api/media/${encodeURIComponent(id)}/sprites?sheet=${i}${s.msgId ? `&m=${encodeURIComponent(s.msgId)}` : ''}`,
   }));
 
   return NextResponse.json(
@@ -142,7 +143,7 @@ export async function GET(req, { params }) {
         cues: meta.cues,
       },
     },
-    { headers: { 'Cache-Control': 'private, max-age=300' } }
+    { headers: { 'Cache-Control': 'no-store' } }
   );
 }
 
@@ -253,6 +254,7 @@ export async function POST(req, { params }) {
     };
 
     await query('update photos set sprite_meta = $2::jsonb, sprite_auto = false, sprite_error = null, sprite_tries = 0 where id = $1', [id, JSON.stringify(sanitizedMeta)]);
+    clearAccessCache();
     return NextResponse.json({ saved: true, sheets: savedSheets.length });
   } catch (e) {
     console.error('[sprites] save failed:', e?.message || e);

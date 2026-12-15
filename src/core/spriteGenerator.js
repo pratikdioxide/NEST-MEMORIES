@@ -130,18 +130,24 @@ function canvasToJpeg(canvas, quality = 0.72) {
 }
 
 /* Asks the server for this video's sheets AND whether the Video previews switch is ON.
-   Returns { index, enabled }: index is the sheets (or { mode: 'poster' }) when they exist; enabled is true / false, or null when the server could not be asked. */
-async function fetchServerSprites(photoId, signal) {
-  if (!photoId) return { index: null, enabled: null };
+   Returns { index, enabled, building }: index is the sheets (or { mode: 'poster' }) when they exist;
+   enabled is true / false, or null when the server could not be asked; building is true while the server is actively rebuilding rotated sprites. */
+async function fetchServerSprites(photoId, version, signal) {
+  if (!photoId) return { index: null, enabled: null, building: false };
   try {
-    const res = await fetch(`/api/media/${encodeURIComponent(photoId)}/sprites`, { signal });
-    if (!res.ok) return { index: null, enabled: null };
+    const q = version ? `?v=${encodeURIComponent(version)}` : '';
+    const res = await fetch(`/api/media/${encodeURIComponent(photoId)}/sprites${q}`, { signal, cache: 'no-store' });
+    if (!res.ok) return { index: null, enabled: null, building: false };
     const data = await res.json();
-    if (data?.ready && data.mode === 'poster') return { index: { mode: 'poster', reason: data.reason || 'short' }, enabled: true };
-    if (data?.ready && data.index?.sheets?.length && data.index?.cues?.length) return { index: data.index, enabled: true };
-    return { index: null, enabled: typeof data?.enabled === 'boolean' ? data.enabled : null };
+    if (data?.ready && data.mode === 'poster') return { index: { mode: 'poster', reason: data.reason || 'short' }, enabled: true, building: false };
+    if (data?.ready && data.index?.sheets?.length && data.index?.cues?.length) return { index: data.index, enabled: true, building: false };
+    return {
+      index: null,
+      enabled: typeof data?.enabled === 'boolean' ? data.enabled : null,
+      building: Boolean(data?.building),
+    };
   } catch {
-    return { index: null, enabled: null };
+    return { index: null, enabled: null, building: false };
   }
 }
 
@@ -169,9 +175,10 @@ async function uploadSpritesToServer(photoId, index, blobs) {
  * Calls `onUpdate({ index, progress, ready })` as each sheet finishes so hover previews
  * light up progressively without ever blocking playback or overloading the server.
  */
-export async function loadOrBuildSprites({ photoId, src, durationHint, isVaulted = false, signal, onUpdate }) {
+export async function loadOrBuildSprites({ photoId, src, version = 0, durationHint, isVaulted = false, signal, onUpdate }) {
   if (!src || typeof document === 'undefined') return null;
-  const cacheKey = photoId ? `v1:${photoId}` : `url:${src}`;
+  const verSuffix = version ? `:e${version}` : '';
+  const cacheKey = photoId ? `v1:${photoId}${verSuffix}` : `url:${src}`;
 
   // 1. Instant hit from active memory cache
   const memHit = memCache.get(cacheKey);
@@ -195,8 +202,15 @@ export async function loadOrBuildSprites({ photoId, src, durationHint, isVaulted
   // 3. Existing sheets on the server (made by the server or another device), and the state of the Video previews switch
   let enabled = null;
   if (photoId) {
-    const server = await fetchServerSprites(photoId, signal);
+    let server = await fetchServerSprites(photoId, version, signal);
     if (signal?.aborted) return null;
+    // If the server is actively rebuilding rotated sprites right now, wait briefly and pick them up live instead of duplicating work
+    for (let attempt = 0; !server.index && server.building && attempt < 12; attempt += 1) {
+      await new Promise((r) => setTimeout(r, 2500));
+      if (signal?.aborted) return null;
+      server = await fetchServerSprites(photoId, version, signal);
+      if (signal?.aborted) return null;
+    }
     enabled = server.enabled;
     if (server.index) {
       if (!isVaulted) memCache.set(cacheKey, { index: server.index, objectUrls: [], complete: true });

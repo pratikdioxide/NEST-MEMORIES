@@ -12,6 +12,7 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { query } from './db';
+import { clearAccessCache } from './library';
 import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
 import { buildSheets, probe } from './spriteBuild.mjs';
 import { getSpritesEnabled, setSpritesEnabled } from './spriteSetting';
@@ -102,6 +103,7 @@ export async function usePosterOne(id) {
      where id = $1 and ${ELIGIBLE} and sprite_meta is null`,
     [String(id).slice(0, 80), meta]
   );
+  clearAccessCache();
 }
 
 /* "Use image preview" on all currently failed videos */
@@ -112,6 +114,7 @@ export async function usePosterFailed() {
      where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) >= ${MAX_TRIES}`,
     [meta]
   );
+  clearAccessCache();
 }
 
 /* ---------- one video ---------- */
@@ -166,6 +169,7 @@ async function processVideo(v) {
         'update photos set sprite_meta = $2::jsonb, sprite_auto = false, sprite_error = null where id = $1 and sprite_meta is null',
         [v.id, JSON.stringify(posterMeta)]
       );
+      clearAccessCache();
       return { posterFallback: true };
     }
 
@@ -190,6 +194,7 @@ async function processVideo(v) {
         'update photos set sprite_meta = $2::jsonb, sprite_auto = false, sprite_error = null where id = $1 and sprite_meta is null',
         [v.id, JSON.stringify(posterMeta)]
       );
+      clearAccessCache();
       return { posterFallback: true };
     }
 
@@ -211,6 +216,7 @@ async function processVideo(v) {
     };
     // `sprite_meta is null`: if someone's browser saved sprites while we worked, keep theirs
     await query('update photos set sprite_meta = $2::jsonb, sprite_auto = false, sprite_error = null where id = $1 and sprite_meta is null', [v.id, JSON.stringify(meta)]);
+    clearAccessCache();
     return { ok: true };
   } finally {
     fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});

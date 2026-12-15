@@ -1,17 +1,20 @@
 /* Rotates an existing video by 90°, 180°, or 270° clockwise on the server using ffmpeg,
    rebuilds its rotated poster thumbnail, uploads the new rotated files to Telegram,
-   updates the database row (and resets stale sprite sheets), and returns the updated metadata. */
+   updates the database row, clears server caches immediately, and rebuilds the rotated
+   sprite sheet in the background from the local rotated file (zero re-download). */
 import { NextResponse } from 'next/server';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { dbConfigured, query } from '../../../../../server/db';
-import { bumpVersion } from '../../../../../server/library';
+import { bumpVersion, clearAccessCache } from '../../../../../server/library';
 import { requireApiUser, unauthorizedResponse } from '../../../../../server/sessions';
-import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from '../../../../../server/telegram';
+import { getDocInfo, ignoreMessages, streamRange, telegramConfigured, uploadFromDisk } from '../../../../../server/telegram';
 import { normalizeRotateDegrees, rotateVideoFile } from '../../../../../server/videoRotate.mjs';
+import { buildSheets } from '../../../../../server/spriteBuild.mjs';
 import { THUMB_VERSION } from '../../../../../server/thumbBuild.mjs';
+import { getSpritesEnabled } from '../../../../../server/spriteSetting';
 import { SPRITE_MAX_BYTES, wakeSpriteWorkerForNew } from '../../../../../server/spriteWorker';
 import { USERS } from '../../../../../core/users';
 
@@ -21,6 +24,7 @@ export const maxDuration = 600;
 
 const ROTATE_MAX_BYTES = Number(process.env.ROTATE_MAX_MB || process.env.SPRITE_MAX_MB || 500) * 1024 * 1024;
 const ACTIVE = (globalThis.__nestVideoRotateActive = globalThis.__nestVideoRotateActive || new Set());
+const SPRITE_BUILDING = (globalThis.__nestSpriteBuilding = globalThis.__nestSpriteBuilding || new Set());
 
 function isSameOrigin(req) {
   const origin = req.headers.get('origin');
@@ -44,6 +48,88 @@ async function downloadToDisk(msgId, dest, total) {
   if (written < total) throw new Error('download-incomplete');
 }
 
+/* Rebuilds the rotated video's hover sprite sheet immediately in the background using the
+   rotated file already on local temp disk (zero Telegram re-download, zero delay on Save). */
+async function rebuildRotatedSpritesInBackground({ id, ev, bin, filePath, dir, duration, w, h }) {
+  SPRITE_BUILDING.add(id);
+  try {
+    const built = await buildSheets({ bin, file: filePath, dir, duration, w, h });
+    fs.unlink(filePath, () => {});
+
+    if (built.mode === 'poster') {
+      const posterMeta = { version: 1, mode: 'poster', reason: built.reason || 'short', duration: built.duration || duration };
+      await query(
+        'update photos set sprite_meta = $3::jsonb, sprite_auto = false, sprite_error = null, sprite_tries = 0 where id = $1 and edited_v = $2',
+        [id, ev, JSON.stringify(posterMeta)]
+      );
+      clearAccessCache();
+      return;
+    }
+
+    const { index, files } = built;
+    const safeId = String(id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+    const sheets = [];
+    for (let i = 0; i < files.length; i += 1) {
+      const size = (await fs.promises.stat(files[i])).size;
+      const msgId = await uploadFromDisk({
+        path: files[i],
+        name: `nest-sprite-${safeId}-${i}.jpg`,
+        size,
+        uploadId: null,
+        video: null,
+      });
+      const s = index.sheets[i];
+      sheets.push({
+        index: i,
+        cols: s.cols,
+        rows: s.rows,
+        width: s.width,
+        height: s.height,
+        count: s.count,
+        startIdx: s.startIdx,
+        endIdx: s.endIdx,
+        msgId: Number(msgId),
+      });
+    }
+
+    const meta = {
+      version: 1,
+      interval: index.interval,
+      cols: index.cols,
+      rows: index.rows,
+      perSheet: index.perSheet,
+      tileW: index.tileW,
+      tileH: index.tileH,
+      duration: index.duration,
+      frameCount: index.frameCount,
+      sheets,
+      cues: index.cues.map((c, i) => ({
+        index: i,
+        start: c.start,
+        end: c.end,
+        sheet: c.sheet,
+        col: c.col,
+        row: c.row,
+        x: c.x,
+        y: c.y,
+      })),
+    };
+
+    await query(
+      'update photos set sprite_meta = $3::jsonb, sprite_auto = false, sprite_error = null, sprite_tries = 0 where id = $1 and edited_v = $2',
+      [id, ev, JSON.stringify(meta)]
+    );
+    clearAccessCache();
+    console.log(`[videoRotate] rebuilt rotated sprites for ${id} (${sheets.length} sheet${sheets.length === 1 ? '' : 's'})`);
+  } catch (e) {
+    console.warn('[videoRotate] background sprite rebuild failed, falling back to worker:', e?.message || e);
+    wakeSpriteWorkerForNew();
+  } finally {
+    SPRITE_BUILDING.delete(id);
+    fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 export async function POST(req, { params }) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: 'Invalid origin.' }, { status: 403 });
 
@@ -61,7 +147,7 @@ export async function POST(req, { params }) {
   if (!degrees) return NextResponse.json({ error: 'Pick a rotation (90°, 180°, or 270°).' }, { status: 400 });
 
   const { rows } = await query(
-    `select id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, owner, vault_owner, deleted_at
+    `select id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, sprite_meta, owner, vault_owner, deleted_at
      from photos where id = $1 limit 1`,
     [id]
   );
@@ -90,6 +176,7 @@ export async function POST(req, { params }) {
 
   ACTIVE.add(id);
   const dir = path.join(os.tmpdir(), `nest_vrot_${crypto.randomBytes(6).toString('hex')}`);
+  let handOffDirToSpriteJob = false;
 
   try {
     const bin = (await import('ffmpeg-static')).default;
@@ -120,12 +207,16 @@ export async function POST(req, { params }) {
     // Free input copy immediately before uploading to keep temp disk usage low
     fs.unlink(inputPath, () => {});
 
+    const finalW = Math.max(1, Math.round(rotated.w || 1));
+    const finalH = Math.max(1, Math.round(rotated.h || 1));
+    const finalDuration = rotated.duration || Number(row.duration) || 0;
+
     const newTgMsgId = await uploadFromDisk({
       path: rotated.outputPath,
       name: rotated.name,
       size: rotated.size,
       uploadId: null,
-      video: { w: rotated.w, h: rotated.h, duration: rotated.duration },
+      video: { w: finalW, h: finalH, duration: finalDuration },
     });
 
     let newThumbMsgId = null;
@@ -138,11 +229,16 @@ export async function POST(req, { params }) {
         uploadId: null,
         video: null,
       });
+      fs.unlink(rotated.thumbPath, () => {});
     }
 
     const ev = Date.now();
+    const hadSprites = Boolean(row.sprite_meta);
+    const spritesEnabled = await getSpritesEnabled().catch(() => false);
     const autoSprite = rotated.size <= SPRITE_MAX_BYTES;
-    await query(
+    const shouldRebuildSpritesNow = autoSprite && (spritesEnabled || hadSprites);
+
+    const upd = await query(
       `update photos
        set tg_msg_id = $2,
            thumb_msg_id = coalesce($3, thumb_msg_id),
@@ -166,18 +262,39 @@ export async function POST(req, { params }) {
         Number(newTgMsgId),
         newThumbMsgId ? Number(newThumbMsgId) : null,
         rotated.size,
-        Math.max(1, Math.round(rotated.w || 1)),
-        Math.max(1, Math.round(rotated.h || 1)),
-        rotated.duration > 0 ? rotated.duration : null,
+        finalW,
+        finalH,
+        finalDuration > 0 ? finalDuration : null,
         rotated.mime,
         rotated.name,
         ev,
         autoSprite,
       ]
     );
+    if (!upd.rowCount) {
+      return NextResponse.json({ error: 'Video could not be updated.' }, { status: 404 });
+    }
 
-    bumpVersion().catch(() => {});
-    if (autoSprite) wakeSpriteWorkerForNew();
+    // CRITICAL: clear server photoAccess cache BEFORE returning so the browser immediately fetches the new rotated video & thumbnail
+    clearAccessCache();
+    ignoreMessages([msgId, row.thumb_msg_id ? Number(row.thumb_msg_id) : 0]);
+    await bumpVersion().catch(() => {});
+
+    if (shouldRebuildSpritesNow) {
+      handOffDirToSpriteJob = true;
+      rebuildRotatedSpritesInBackground({
+        id,
+        ev,
+        bin,
+        filePath: rotated.outputPath,
+        dir,
+        duration: finalDuration,
+        w: finalW,
+        h: finalH,
+      }).catch(() => {});
+    } else if (autoSprite) {
+      wakeSpriteWorkerForNew();
+    }
 
     return NextResponse.json({
       ok: true,
@@ -185,19 +302,22 @@ export async function POST(req, { params }) {
       tgMsgId: Number(newTgMsgId),
       thumbMsgId: newThumbMsgId ? Number(newThumbMsgId) : (Number(row.thumb_msg_id) || null),
       size: rotated.size,
-      w: Math.max(1, Math.round(rotated.w || 1)),
-      h: Math.max(1, Math.round(rotated.h || 1)),
-      duration: rotated.duration || Number(row.duration) || 0,
+      w: finalW,
+      h: finalH,
+      duration: finalDuration,
       mime: rotated.mime,
       name: rotated.name,
       ev,
       method: rotated.method,
+      spritesRebuilding: shouldRebuildSpritesNow,
     });
   } catch (e) {
     console.error('[videoRotate] failed:', e?.message || e);
     return NextResponse.json({ error: 'Could not rotate this video. Try again.' }, { status: 500 });
   } finally {
     ACTIVE.delete(id);
-    fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+    if (!handOffDirToSpriteJob) {
+      fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+    }
   }
 }
