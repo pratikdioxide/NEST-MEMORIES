@@ -944,6 +944,14 @@
   right: 0;
   min-width: 176px;
 }
+.pv-folder-menu-smart {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  z-index: 95;
+  min-width: 184px;
+  max-width: calc(100vw - 24px);
+}
 
 /* Vault Modals & Portaled Lightbox (strictly above left sidebar z:60 and rails) */
 .pv-lb-portal {
@@ -1195,6 +1203,116 @@
   color: var(--ink);
 }
 
+/* Bottom-floating Private Vault selection bar */
+.page:has(.pv-has-sel) {
+  padding-bottom: 112px;
+}
+.pv-sel-dock {
+  position: fixed;
+  z-index: 80;
+  left: 256px;
+  right: 112px;
+  bottom: 22px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition: right 0.28s cubic-bezier(0.22, 1, 0.36, 1), left 0.24s var(--ease);
+}
+.pv-sel-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  padding: 8px 10px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-lg);
+  animation: pv-sel-rise 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes pv-sel-rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.pv-sel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.pv-sel-x {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 0.14s, border-color 0.14s;
+}
+.pv-sel-x:hover {
+  background: var(--surface-3);
+  border-color: var(--line-strong);
+}
+.pv-sel-count {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+.pv-sel-all {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.pv-sel-sep {
+  width: 1px;
+  height: 24px;
+  background: var(--line);
+  flex: none;
+}
+.pv-sel-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pv-sel-act {
+  white-space: nowrap;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.pv-sel-danger,
+.pv-sel-danger .icon {
+  color: #c0392b;
+}
+[data-theme='dark'] .pv-sel-danger,
+[data-theme='dark'] .pv-sel-danger .icon {
+  color: #f87171;
+}
+.pv-sel-danger:hover:not(:disabled) {
+  background: rgba(192, 57, 43, 0.1);
+  border-color: rgba(192, 57, 43, 0.28);
+}
+
+@media (max-width: 1120px) and (min-width: 901px) {
+  .pv-sel-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 8px;
+  }
+  .pv-sel-sep {
+    display: none;
+  }
+}
+
 /* Change PIN / Folder Name Modal */
 .pv-pin-modal {
   position: relative;
@@ -1223,6 +1341,72 @@
 }
 
 @media (max-width: 900px) {
+  .page:has(.pv-has-sel) {
+    padding-bottom: 220px;
+  }
+  .pv-sel-dock {
+    left: 12px;
+    right: 12px;
+    bottom: calc(92px + env(safe-area-inset-bottom));
+  }
+  .pv-sel-bar {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px 8px 6px;
+    border-radius: 22px;
+  }
+  .pv-sel-head {
+    padding: 0 2px 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .pv-sel-count {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+  }
+  .pv-sel-sep {
+    display: none;
+  }
+  .pv-sel-acts {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .pv-sel-act,
+  .pv-sel-act.btn-primary,
+  .pv-sel-act.btn-ghost {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 54px;
+    padding: 7px 2px 6px;
+    border: 0;
+    border-radius: 14px;
+    box-shadow: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: center;
+  }
+  .pv-sel-act .icon {
+    width: 20px;
+    height: 20px;
+  }
+  .pv-sel-act.pv-sel-primary .icon {
+    color: var(--terra);
+  }
+  .pv-sel-act:active:not(:disabled) {
+    background: var(--surface-3);
+  }
   .sh-vault-mobile-slot .pv-head-icon-btn {
     width: 36px;
     height: 36px;

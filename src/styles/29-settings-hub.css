@@ -35,13 +35,9 @@
   .page:has(.sh-page.is-rail-open) {
     padding-right: 312px;
   }
-  /* When Vault selection bar is open on desktop, it owns the right rail slot cleanly */
-  .page:has(.sh-page):has(.selbar) {
-    padding-right: 270px;
-  }
-  .page:has(.sh-page):has(.selbar) .sh-rail {
-    opacity: 0;
-    pointer-events: none;
+  /* Keep bottom-floating Vault selection dock centered inside the visible content area as the right rail expands */
+  body:has(.sh-page.is-rail-open) .pv-sel-dock {
+    right: 308px;
   }
 }
 

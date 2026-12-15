@@ -1,10 +1,9 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import Icon from './Icon';
 import PhotoImg from './PhotoImg';
-import SelBar from './SelBar';
 import { QuickMenu, useQuickMenu } from './QuickMenu';
 import VaultLightbox, { VaultDateModal } from './VaultLightbox';
 import { useLibrary } from '../core/store';
@@ -459,6 +458,215 @@ function FolderCover({ covers }) {
   );
 }
 
+/* Smart viewport-aware folder 3-dot dropdown: measures open space around the trigger
+   and opens on whichever vertical & horizontal side has more room, clamped inside the viewport. */
+function VaultFolderSmartMenu({
+  folder,
+  anchorEl,
+  onClose,
+  onNewSubfolder,
+  onRename,
+  onMove,
+  onDelete,
+}) {
+  const menuRef = useRef(null);
+  const [pos, setPos] = useState(null);
+
+  useLayoutEffect(() => {
+    if (!anchorEl) return undefined;
+    const place = () => {
+      const anchor = anchorEl.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (anchor.width === 0 && anchor.height === 0) {
+        onClose();
+        return;
+      }
+      if (anchor.bottom < 0 || anchor.top > vh) {
+        onClose();
+        return;
+      }
+      const el = menuRef.current;
+      const mw = el?.offsetWidth || 184;
+      const mh = el?.offsetHeight || 196;
+      const pad = 12;
+      const gap = 6;
+
+      const leftBound = vw >= 901 ? 256 : pad;
+      const rightBound = vw >= 901 ? vw - 104 : vw - pad;
+      const topBound = vw <= 900 ? 64 : pad;
+      const bottomBound = vw <= 900 ? vh - 96 : vh - pad;
+
+      const spaceBelow = bottomBound - anchor.bottom - gap;
+      const spaceAbove = anchor.top - topBound - gap;
+      const openUp = spaceAbove > spaceBelow;
+
+      const spaceRight = rightBound - anchor.left;
+      const spaceLeft = anchor.right - leftBound;
+      const openRight = spaceRight >= spaceLeft;
+
+      let top = openUp ? anchor.top - mh - gap : anchor.bottom + gap;
+      let left = openRight ? anchor.left : anchor.right - mw;
+
+      top = Math.max(pad, Math.min(Math.max(pad, vh - mh - pad), top));
+      left = Math.max(pad, Math.min(Math.max(pad, vw - mw - pad), left));
+
+      setPos({
+        top: Math.round(top),
+        left: Math.round(left),
+        sideY: openUp ? 'top' : 'bottom',
+        sideX: openRight ? 'right' : 'left',
+        origin: `${openUp ? 'bottom' : 'top'} ${openRight ? 'left' : 'right'}`,
+      });
+    };
+
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [anchorEl, onClose]);
+
+  if (typeof document === 'undefined' || !folder || !anchorEl) return null;
+
+  return createPortal(
+    <div
+      ref={menuRef}
+      className="pv-more-menu pv-folder-menu pv-folder-menu-smart"
+      role="menu"
+      aria-label={`Options for ${folder.name}`}
+      data-side-y={pos?.sideY || 'bottom'}
+      data-side-x={pos?.sideX || 'left'}
+      style={pos
+        ? { top: `${pos.top}px`, left: `${pos.left}px`, transformOrigin: pos.origin }
+        : { top: '-9999px', left: '-9999px', visibility: 'hidden' }}
+    >
+      <button
+        type="button"
+        role="menuitem"
+        className="pv-menu-item"
+        onClick={() => onNewSubfolder(folder)}
+      >
+        <Icon name="plus" size={15} /><span>New subfolder</span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className="pv-menu-item"
+        onClick={() => onRename(folder)}
+      >
+        <Icon name="edit" size={15} /><span>Rename</span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className="pv-menu-item"
+        onClick={() => onMove(folder)}
+      >
+        <Icon name="folder" size={15} /><span>Move to…</span>
+      </button>
+      <hr className="pv-menu-sep" />
+      <button
+        type="button"
+        role="menuitem"
+        className="pv-menu-item is-danger"
+        onClick={() => onDelete(folder)}
+      >
+        <Icon name="trash" size={15} /><span>Delete folder</span>
+      </button>
+    </div>,
+    document.body,
+  );
+}
+
+/* Bottom-floating selection bar for Private Vault (desktop & mobile) */
+function VaultSelDock({
+  count,
+  allOn,
+  busy,
+  onToggleAll,
+  onClose,
+  onMove,
+  onDate,
+  onDownload,
+  onRestore,
+  onDelete,
+}) {
+  if (typeof document === 'undefined' || !count) return null;
+
+  return createPortal(
+    <div className="pv-sel-dock" role="region" aria-label="Vault selection actions">
+      <div className="pv-sel-bar">
+        <div className="pv-sel-head">
+          <button
+            type="button"
+            className="pv-sel-x"
+            onClick={onClose}
+            aria-label="Cancel selection"
+          >
+            <Icon name="close" size={16} strokeWidth={2.3} />
+          </button>
+          <strong className="pv-sel-count">{count} selected</strong>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs pv-sel-all"
+            onClick={onToggleAll}
+          >
+            {allOn ? 'Clear' : 'Select all'}
+          </button>
+        </div>
+
+        <span className="pv-sel-sep" aria-hidden="true" />
+
+        <div className="pv-sel-acts">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm pv-sel-act pv-sel-primary"
+            disabled={busy}
+            onClick={onMove}
+          >
+            <Icon name="folder" size={16} /><span>Move to</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm pv-sel-act"
+            disabled={busy}
+            onClick={onDate}
+          >
+            <Icon name="calendar" size={16} /><span>Date</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm pv-sel-act"
+            onClick={onDownload}
+          >
+            <Icon name="download" size={16} /><span>Download</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm pv-sel-act"
+            disabled={busy}
+            onClick={onRestore}
+          >
+            <Icon name="unlock" size={16} /><span>Unvault</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm pv-sel-act pv-sel-danger"
+            disabled={busy}
+            onClick={onDelete}
+          >
+            <Icon name="trash" size={16} /><span>Delete</span>
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export default function VaultTab({ embedded = false, onCountChange, headerSlotEl = null, mobileHeaderSlotEl = null }) {
   const me = useSession();
   const { refresh } = useLibrary();
@@ -481,7 +689,7 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
   const [changePinOpen, setChangePinOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [openFolderMenuId, setOpenFolderMenuId] = useState(null);
+  const [openFolderMenu, setOpenFolderMenu] = useState(null); // { folder, anchorEl } | null
   const [folderModal, setFolderModal] = useState(null); // { mode: 'create'|'rename', parentId, parentName, folder? }
   const [moveTarget, setMoveTarget] = useState(null); // { kind: 'photos', ids, currentFolderId } | { kind: 'folder', folder }
   const [dateModalIds, setDateModalIds] = useState(null);
@@ -517,21 +725,25 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
 
   // Close popovers & dropdowns on outside click or Escape
   useEffect(() => {
-    if (!infoOpen && !menuOpen && !openFolderMenuId) return undefined;
+    if (!infoOpen && !menuOpen && !openFolderMenu) return undefined;
     const onDown = (e) => {
       if (headerActionsRef.current && !headerActionsRef.current.contains(e.target)) {
         setInfoOpen(false);
         setMenuOpen(false);
       }
-      if (openFolderMenuId && !e.target.closest?.('.pv-folder-menu-wrap')) {
-        setOpenFolderMenuId(null);
+      if (
+        openFolderMenu
+        && !e.target.closest?.('.pv-folder-menu-wrap')
+        && !e.target.closest?.('.pv-folder-menu-smart')
+      ) {
+        setOpenFolderMenu(null);
       }
     };
     const onKey = (e) => {
       if (e.key === 'Escape') {
         setInfoOpen(false);
         setMenuOpen(false);
-        setOpenFolderMenuId(null);
+        setOpenFolderMenu(null);
       }
     };
     document.addEventListener('pointerdown', onDown);
@@ -540,7 +752,7 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
       document.removeEventListener('pointerdown', onDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [infoOpen, menuOpen, openFolderMenuId]);
+  }, [infoOpen, menuOpen, openFolderMenu]);
 
   // Auto-lock right when the 15-minute unlock cookie expires.
   useEffect(() => {
@@ -739,7 +951,7 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
     setCurrentFolderId(folderId || null);
     stopSelecting();
     setViewerIndex(null);
-    setOpenFolderMenuId(null);
+    setOpenFolderMenu(null);
   };
 
   const lockNow = async () => {
@@ -884,7 +1096,7 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
   };
 
   const deleteFolderAction = async (folder) => {
-    setOpenFolderMenuId(null);
+    setOpenFolderMenu(null);
     const parent = folder.parentId ? folders.find((f) => f.id === folder.parentId) : null;
     const destLabel = parent ? `“${parent.name}”` : 'Vault Lobby';
     const ok = await confirmDialog({
@@ -1367,7 +1579,7 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
   }, { disabled: selecting });
 
   return (
-    <div className={`${rootCls} pv-unlocked`}>
+    <div className={`${rootCls} pv-unlocked ${selecting ? 'pv-has-sel' : ''}`}>
       <input
         ref={fileInputRef}
         type="file"
@@ -1523,7 +1735,7 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
             {view.childFolders.length > 0 ? (
               <div className="pv-folder-grid">
                 {view.childFolders.map((folder) => {
-                  const menuIsOpen = openFolderMenuId === folder.id;
+                  const menuIsOpen = openFolderMenu?.folder?.id === folder.id;
                   return (
                     <div key={folder.id} className={`pv-folder-card ${menuIsOpen ? 'is-menu-open' : ''}`}>
                       <button
@@ -1547,57 +1759,13 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
                           aria-expanded={menuIsOpen}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setOpenFolderMenuId(menuIsOpen ? null : folder.id);
+                            setInfoOpen(false);
+                            setMenuOpen(false);
+                            setOpenFolderMenu(menuIsOpen ? null : { folder, anchorEl: e.currentTarget });
                           }}
                         >
                           <Icon name="more" size={16} />
                         </button>
-                        {menuIsOpen && (
-                          <div className="pv-more-menu pv-folder-menu" role="menu">
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="pv-menu-item"
-                              onClick={() => {
-                                setOpenFolderMenuId(null);
-                                setFolderModal({ mode: 'create', parentId: folder.id, parentName: folder.name });
-                              }}
-                            >
-                              <Icon name="plus" size={15} /><span>New subfolder</span>
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="pv-menu-item"
-                              onClick={() => {
-                                setOpenFolderMenuId(null);
-                                setFolderModal({ mode: 'rename', folder });
-                              }}
-                            >
-                              <Icon name="edit" size={15} /><span>Rename</span>
-                            </button>
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="pv-menu-item"
-                              onClick={() => {
-                                setOpenFolderMenuId(null);
-                                setMoveTarget({ kind: 'folder', folder });
-                              }}
-                            >
-                              <Icon name="folder" size={15} /><span>Move to…</span>
-                            </button>
-                            <hr className="pv-menu-sep" />
-                            <button
-                              type="button"
-                              role="menuitem"
-                              className="pv-menu-item is-danger"
-                              onClick={() => deleteFolderAction(folder)}
-                            >
-                              <Icon name="trash" size={15} /><span>Delete folder</span>
-                            </button>
-                          </div>
-                        )}
                       </div>
                     </div>
                   );
@@ -1700,58 +1868,47 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
         </div>
       )}
 
-      {/* Nest selection bar (desktop right panel that shifts content left; mobile bottom bar) */}
+      {/* Smart viewport-aware folder 3-dot dropdown (opens wherever there is more space) */}
+      {openFolderMenu && (
+        <VaultFolderSmartMenu
+          folder={openFolderMenu.folder}
+          anchorEl={openFolderMenu.anchorEl}
+          onClose={() => setOpenFolderMenu(null)}
+          onNewSubfolder={(folder) => {
+            setOpenFolderMenu(null);
+            setFolderModal({ mode: 'create', parentId: folder.id, parentName: folder.name });
+          }}
+          onRename={(folder) => {
+            setOpenFolderMenu(null);
+            setFolderModal({ mode: 'rename', folder });
+          }}
+          onMove={(folder) => {
+            setOpenFolderMenu(null);
+            setMoveTarget({ kind: 'folder', folder });
+          }}
+          onDelete={(folder) => {
+            setOpenFolderMenu(null);
+            deleteFolderAction(folder);
+          }}
+        />
+      )}
+
+      {/* Bottom-floating Vault selection bar (desktop & mobile) */}
       {selecting && (
-        <SelBar
+        <VaultSelDock
           count={selected.size}
           allOn={allVisibleSelected}
-          onToggleAll={() => setSelected(new Set(visibleOrder))}
+          busy={busy}
+          onToggleAll={() => {
+            if (allVisibleSelected) stopSelecting();
+            else setSelected(new Set(visibleOrder));
+          }}
           onClose={stopSelecting}
-          primary={(
-            <>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                disabled={busy}
-                onClick={() => setMoveTarget({ kind: 'photos', ids: [...selected], currentFolderId: view.currentFolderId })}
-              >
-                <Icon name="folder" size={16} />Move to
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                disabled={busy}
-                onClick={() => setDateModalIds([...selected])}
-              >
-                <Icon name="calendar" size={16} />Date
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => downloadPhotos(selPhotos)}
-              >
-                <Icon name="download" size={16} />Download
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                disabled={busy}
-                onClick={() => restoreIds(selected)}
-              >
-                <Icon name="unlock" size={16} />Unvault
-              </button>
-            </>
-          )}
-          more={(
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm selbar-danger"
-              disabled={busy}
-              onClick={() => deleteIds(selected)}
-            >
-              <Icon name="trash" size={16} />Delete
-            </button>
-          )}
+          onMove={() => setMoveTarget({ kind: 'photos', ids: [...selected], currentFolderId: view.currentFolderId })}
+          onDate={() => setDateModalIds([...selected])}
+          onDownload={() => downloadPhotos(selPhotos)}
+          onRestore={() => restoreIds(selected)}
+          onDelete={() => deleteIds(selected)}
         />
       )}
 
