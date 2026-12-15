@@ -9,13 +9,15 @@ import path from 'path';
 import crypto from 'crypto';
 import { dbConfigured, query } from '../../../../../server/db';
 import { bumpVersion, clearAccessCache } from '../../../../../server/library';
-import { requireApiUser, unauthorizedResponse } from '../../../../../server/sessions';
+import { unauthorizedResponse, verifyServerSession } from '../../../../../server/sessions';
+import { VAULT_COOKIE, verifyVaultToken } from '../../../../../server/vault';
 import { getDocInfo, ignoreMessages, streamRange, telegramConfigured, uploadFromDisk } from '../../../../../server/telegram';
 import { normalizeRotateDegrees, rotateVideoFile } from '../../../../../server/videoRotate.mjs';
 import { buildSheets } from '../../../../../server/spriteBuild.mjs';
 import { THUMB_VERSION } from '../../../../../server/thumbBuild.mjs';
 import { getSpritesEnabled } from '../../../../../server/spriteSetting';
 import { SPRITE_MAX_BYTES, wakeSpriteWorkerForNew } from '../../../../../server/spriteWorker';
+import { COOKIE } from '../../../../../core/auth';
 import { USERS } from '../../../../../core/users';
 
 export const runtime = 'nodejs';
@@ -133,8 +135,9 @@ async function rebuildRotatedSpritesInBackground({ id, ev, bin, filePath, dir, d
 export async function POST(req, { params }) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: 'Invalid origin.' }, { status: 403 });
 
-  const me = await requireApiUser(req);
-  if (!me) return unauthorizedResponse(req);
+  const auth = await verifyServerSession(req.cookies.get(COOKIE)?.value);
+  if (!auth) return unauthorizedResponse(req);
+  const me = auth.userId;
   if (!dbConfigured()) return NextResponse.json({ error: 'Database not configured.' }, { status: 503 });
   if (!telegramConfigured()) return NextResponse.json({ error: 'Storage is not configured.' }, { status: 503 });
 
@@ -153,13 +156,20 @@ export async function POST(req, { params }) {
   );
   const row = rows[0];
   if (!row || row.deleted_at) return NextResponse.json({ error: 'Video not found.' }, { status: 404 });
-  if (row.vault_owner || row.kind !== 'video') {
-    return NextResponse.json({ error: 'Only library videos can be rotated here.' }, { status: 403 });
+  if (row.kind !== 'video') {
+    return NextResponse.json({ error: 'Only videos can be rotated here.' }, { status: 403 });
   }
 
-  const admin = USERS[me]?.role === 'admin';
-  if (!admin && row.owner !== me) {
-    return NextResponse.json({ error: 'You can only rotate your own videos.' }, { status: 403 });
+  if (row.vault_owner) {
+    const vaultToken = verifyVaultToken(req.cookies.get(VAULT_COOKIE)?.value, auth.userId, auth.sid);
+    if (!vaultToken || row.vault_owner !== me) {
+      return NextResponse.json({ error: 'Unlock your Private Vault to rotate this video.' }, { status: 403 });
+    }
+  } else {
+    const admin = USERS[me]?.role === 'admin';
+    if (!admin && row.owner !== me) {
+      return NextResponse.json({ error: 'You can only rotate your own videos.' }, { status: 403 });
+    }
   }
 
   if (ACTIVE.has(id)) {
@@ -256,7 +266,7 @@ export async function POST(req, { params }) {
            sprite_tries = 0,
            sprite_error = null,
            sprite_auto = $11
-       where id = $1 and kind = 'video' and deleted_at is null and vault_owner is null`,
+       where id = $1 and kind = 'video' and deleted_at is null and (vault_owner is null or vault_owner = $12)`,
       [
         id,
         Number(newTgMsgId),
@@ -269,6 +279,7 @@ export async function POST(req, { params }) {
         rotated.name,
         ev,
         autoSprite,
+        me,
       ]
     );
     if (!upd.rowCount) {
@@ -278,7 +289,7 @@ export async function POST(req, { params }) {
     // CRITICAL: clear server photoAccess cache BEFORE returning so the browser immediately fetches the new rotated video & thumbnail
     clearAccessCache();
     ignoreMessages([msgId, row.thumb_msg_id ? Number(row.thumb_msg_id) : 0]);
-    await bumpVersion().catch(() => {});
+    if (!row.vault_owner) await bumpVersion().catch(() => {});
 
     if (shouldRebuildSpritesNow) {
       handOffDirToSpriteJob = true;

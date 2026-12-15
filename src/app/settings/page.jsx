@@ -185,6 +185,8 @@ function SettingsContent() {
   const [activeDevicesCount, setActiveDevicesCount] = useState(null);
   const [vaultCount, setVaultCount] = useState(0);
   const [railOpen, setRailOpen] = useState(false);
+  const [headerSlotEl, setHeaderSlotEl] = useState(null);
+  const [mobileHeaderSlotEl, setMobileHeaderSlotEl] = useState(null);
   const suppressRailRef = useRef(false);
 
   // Sync initial tab & browser back/forward from URL query (?tab=login | profile | vault | storage | appearance | deleted)
@@ -292,18 +294,29 @@ function SettingsContent() {
   const currentTabMeta = ALL_TABS.find((t) => t.id === tab) || ALL_TABS[0];
 
   return (
-    <div className={`manage sh-page ${mobileOpen ? 'is-mobile-detail' : 'is-mobile-menu'}`}>
+    <div className={`manage sh-page ${mobileOpen ? 'is-mobile-detail' : 'is-mobile-menu'} ${railOpen ? 'is-rail-open' : ''}`}>
       <header className="ap-head sh-page-head">
         <div>
           <p className="eyebrow">Your nest</p>
-          <h1>Settings</h1>
-          <p>Manage your profile, logged-in devices, storage and preferences.</p>
+          <h1>
+            Settings
+            {tab === 'vault' && <span className="sh-title-sub"> - Private Vault</span>}
+          </h1>
+          <p>
+            {tab === 'vault'
+              ? 'PIN-protected photos and videos hidden from your library and other accounts.'
+              : 'Manage your profile, logged-in devices, storage and preferences.'}
+          </p>
         </div>
-        {tab !== 'vault' && (
-          <button type="button" className="btn btn-primary btn-sm sh-add-btn" onClick={() => openUpload({})}>
-            <Icon name="plus" size={16} strokeWidth={2.3} />Add photos
-          </button>
-        )}
+        <div className="sh-head-right">
+          {tab !== 'vault' ? (
+            <button type="button" className="btn btn-primary btn-sm sh-add-btn" onClick={() => openUpload({})}>
+              <Icon name="plus" size={16} strokeWidth={2.3} />Add photos
+            </button>
+          ) : (
+            <div ref={setHeaderSlotEl} className="sh-vault-head-slot" />
+          )}
+        </div>
       </header>
 
       {/* Mobile detail top bar with Back button (hidden on desktop > 900px) */}
@@ -312,15 +325,25 @@ function SettingsContent() {
           <Icon name="left" size={18} strokeWidth={2.3} />
           <span>Settings</span>
         </button>
-        <span className="sh-back-current">{currentTabMeta.label}</span>
+        <div className="sh-mobile-back-right">
+          <span className="sh-back-current">{currentTabMeta.label}</span>
+          {tab === 'vault' && <div ref={setMobileHeaderSlotEl} className="sh-vault-mobile-slot" />}
+        </div>
       </div>
 
-      {/* Desktop two-column Settings Hub (collapsible icon rail on PC) / Mobile single-column menu + drill-in view */}
+      {/* Desktop single-column content + fixed collapsible right rail that shifts the page left smoothly */}
       <div className="sh-shell">
         <div className="sh-content" role="tabpanel" id={`sh-panel-${tab}`} aria-labelledby={`sh-tab-${tab}`}>
           {tab === 'profile' && <AccountCard />}
           {tab === 'login' && <LoginHistoryTab onActiveCountChange={setActiveDevicesCount} />}
-          {tab === 'vault' && <VaultTab embedded onCountChange={setVaultCount} />}
+          {tab === 'vault' && (
+            <VaultTab
+              embedded
+              onCountChange={setVaultCount}
+              headerSlotEl={headerSlotEl}
+              mobileHeaderSlotEl={mobileHeaderSlotEl}
+            />
+          )}
           {tab === 'storage' && (<><StorageStats /><DuplicateMediaCard /><VideoThumbsCard /><VideoPreviewsCard /></>)}
           {tab === 'appearance' && <AppearanceTab />}
           {tab === 'deleted' && <DeletedTab />}
@@ -338,7 +361,9 @@ function SettingsContent() {
             <div role="tablist" aria-orientation="vertical" aria-label="Settings categories" className="sh-rail-groups">
               {SETTINGS_GROUPS.map((grp) => (
                 <div key={grp.group} className="sh-group">
-                  <p className="sh-group-title">{grp.group}</p>
+                  <p className="sh-group-title">
+                    <span className="sh-group-title-txt">{grp.group}</span>
+                  </p>
                   {grp.items.map((t) => {
                     const on = tab === t.id;
                     const cnt = countFor(t.id);

@@ -9,7 +9,7 @@ const FALL = ['#2a2a2a', '#3d3d3d', '#525252', '#666666', '#7a7a7a', '#8f8f8f'];
 /* Photos are <img>. A video becomes a real <video> only when shown full-size (the viewer); everywhere else, or with `still`, it is its poster frame.
    A video preview carries a small play + length badge in its corner (`badge`: 'md' default, 'sm' for small thumbnails, 'none' for tiny ones or big stills).
    The parent of a preview must be position: relative (all the tiles are). */
-export default function PhotoImg({ photo, full = false, still = false, eager = false, className = '', alt, style, badge = 'md', showSize = false }) {
+export default function PhotoImg({ photo, full = false, still = false, eager = false, className = '', alt, style, badge = 'md', showSize = false, isVaulted = false }) {
   const [failed, setFailed] = useState(false);
   const isVideo = photo.kind === 'video';
   const src = full && !(isVideo && still) ? photo.src : photo.thumb || photo.src;
@@ -43,7 +43,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
       );
     }
     return (
-      <VideoPlayer key={`${photo.id}-${photo.ev || 0}`} photo={photo} className={className} style={style} alt={alt} />
+      <VideoPlayer key={`${photo.id}-${photo.ev || 0}`} photo={photo} isVaulted={isVaulted || Boolean(photo.vaultOwner)} className={className} style={style} alt={alt} />
     );
   }
   if (!full && isVideo && !photo.thumb) {

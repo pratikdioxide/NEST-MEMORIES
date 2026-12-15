@@ -483,8 +483,10 @@
   justify-content: center;
 }
 
-/* Unlocked Vault Header, Info Popover, 3-Dot Dropdown & Selection Bar */
+/* Unlocked Vault Header, Info Popover, 3-Dot Dropdown & Masonry Grid */
 .pv-head {
+  position: relative;
+  z-index: 45;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -497,6 +499,8 @@
   flex: 1 1 240px;
 }
 .pv-head-actions {
+  position: relative;
+  z-index: 50;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -510,16 +514,17 @@
   height: 40px;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: var(--surface-2);
+  background: var(--surface);
   color: var(--text);
   display: grid;
   place-items: center;
   cursor: pointer;
+  box-shadow: var(--shadow-sm);
   transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease), color 0.16s var(--ease);
 }
 .pv-head-icon-btn:hover,
 .pv-head-icon-btn.is-on {
-  background: var(--surface);
+  background: var(--surface-2);
   border-color: var(--line-strong);
 }
 .pv-head-icon-btn.is-on {
@@ -532,7 +537,7 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  z-index: 40;
+  z-index: 85;
   width: min(296px, calc(100vw - 32px));
   padding: 13px 15px;
   border-radius: 15px;
@@ -561,7 +566,7 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  z-index: 45;
+  z-index: 90;
   min-width: 196px;
   padding: 6px;
   border-radius: 15px;
@@ -843,6 +848,7 @@
   background: var(--surface-2);
   border-bottom: 1px solid var(--line);
   overflow: hidden;
+  position: relative;
 }
 .pv-folder-cover.is-empty {
   display: grid;
@@ -850,15 +856,14 @@
   color: var(--muted);
 }
 .pv-folder-cover.is-one img,
-.pv-folder-cover.is-one video {
+.pv-folder-cover.is-one .ph-fallback {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
   transition: transform 0.24s var(--ease);
 }
-.pv-folder-card:hover .pv-folder-cover.is-one img,
-.pv-folder-card:hover .pv-folder-cover.is-one video {
+.pv-folder-card:hover .pv-folder-cover.is-one img {
   transform: scale(1.03);
 }
 .pv-folder-cover.is-grid {
@@ -882,7 +887,7 @@
   min-height: 0;
 }
 .pv-folder-cell img,
-.pv-folder-cell video {
+.pv-folder-cell .ph-fallback {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -940,10 +945,23 @@
   min-width: 176px;
 }
 
-/* Vault Modals (Folder Name, Move-to, Change Password) */
-.pv-modal-root {
+/* Vault Modals & Portaled Lightbox (strictly above left sidebar z:60 and rails) */
+.pv-lb-portal {
   z-index: 120;
 }
+.pv-modal-root {
+  z-index: 135;
+}
+.pv-chip-name {
+  max-width: 100%;
+}
+.pv-chip-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
 .pv-move-modal {
   position: relative;
   z-index: 1;
@@ -1060,26 +1078,6 @@
   font-size: 13px;
 }
 
-.pv-selbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px 14px;
-  margin-bottom: 16px;
-  border-radius: 13px;
-  background: var(--surface);
-  border: 1.5px solid var(--accent);
-}
-.pv-selbar-left,
-.pv-selbar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  color: var(--text);
-}
 .pv-danger-btn {
   color: #c62828;
 }
@@ -1124,171 +1122,78 @@
   color: var(--muted);
 }
 
-/* Vault Photo Grid */
-.pv-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+/* Vault Real-Ratio 5-Column Masonry Grid (matches Event / Random album arrangement) */
+.masonry.pv-masonry {
+  columns: auto;
+  column-gap: 0;
+  display: flex;
+  align-items: flex-start;
   gap: 10px;
 }
-.pv-tile {
+.masonry.pv-masonry .masonry-col {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.masonry.pv-masonry .pv-masonry-tile {
+  margin: 0;
+  width: 100%;
+  border-radius: 11px;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.masonry.pv-masonry .pv-masonry-tile.is-selected {
+  box-shadow: 0 0 0 2.5px var(--accent);
+}
+.pv-masonry-tile .tile-btn {
   position: relative;
-  aspect-ratio: 1 / 1;
-  border-radius: 13px;
-  overflow: hidden;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-}
-.pv-tile.is-sel {
-  outline: 2.5px solid var(--accent);
-  outline-offset: 2px;
-}
-.pv-tile-btn {
+  display: block;
   width: 100%;
   height: 100%;
   padding: 0;
   border: 0;
-  background: transparent;
+  background: none;
   cursor: pointer;
-  display: block;
 }
-.pv-tile-img {
+.pv-masonry-tile .tile-btn > img,
+.pv-masonry-tile .tile-btn > .vid-wrap,
+.pv-masonry-tile .tile-btn > video {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 0.22s ease;
 }
-.pv-tile:hover .pv-tile-img {
-  transform: scale(1.03);
-}
-.pv-tile-vid {
+.pv-tile-chk-btn {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: rgba(10, 10, 10, 0.78);
-  color: #fff;
-  display: grid;
-  place-items: center;
-}
-.pv-tile-chk {
-  position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 7px;
+  left: 7px;
+  z-index: 3;
   width: 24px;
   height: 24px;
+  padding: 0;
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
   background: rgba(10, 10, 10, 0.42);
   color: #fff;
   display: grid;
   place-items: center;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.14s ease, background-color 0.14s ease;
+  transition: opacity 0.14s var(--ease), background-color 0.14s var(--ease), transform 0.12s var(--ease);
 }
-.pv-tile:hover .pv-tile-chk,
-.pv-tile.is-sel .pv-tile-chk,
-.pv-tile-chk:focus-visible {
+.pv-masonry-tile:hover .pv-tile-chk-btn,
+.pv-masonry-tile.is-selected .pv-tile-chk-btn,
+.pv-masonry.is-selecting .pv-tile-chk-btn,
+.pv-tile-chk-btn:focus-visible {
   opacity: 1;
 }
-.pv-tile-chk.on {
-  background: var(--accent);
-  border-color: var(--accent);
+.pv-tile-chk-btn.on {
+  background: var(--terra);
+  border-color: var(--terra);
   color: var(--ink);
 }
-
-/* Vault Lightbox */
-.pv-lb {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: grid;
-  place-items: center;
-  padding: 18px;
-}
-.pv-lb-scrim {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.78);
-  backdrop-filter: blur(8px);
-}
-.pv-lb-card {
-  position: relative;
-  z-index: 1;
-  width: min(1040px, 100%);
-  height: min(86vh, 760px);
-  border-radius: 18px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.pv-lb-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-.pv-lb-title {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.pv-lb-title strong {
-  font-size: 14.5px;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pv-lb-title span {
-  font-size: 12px;
-  color: var(--muted);
-}
-.pv-lb-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.pv-lb-stage {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  background: #0a0a0a;
-  display: grid;
-  place-items: center;
-  padding: 12px;
-}
-.pv-lb-media {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  border-radius: 8px;
-}
-.pv-lb-nav {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(14, 14, 14, 0.72);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.pv-lb-nav.prev { left: 14px; }
-.pv-lb-nav.next { right: 14px; }
 
 /* Change PIN / Folder Name Modal */
 .pv-pin-modal {
@@ -1317,6 +1222,17 @@
   margin-top: 6px;
 }
 
+@media (max-width: 900px) {
+  .sh-vault-mobile-slot .pv-head-icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  .sh-vault-mobile-slot .pv-head-actions {
+    gap: 6px;
+  }
+}
+
 @media (max-width: 640px) {
   .pv-gate {
     margin-top: 10px;
@@ -1329,7 +1245,7 @@
     margin-left: auto;
   }
   .pv-info-pop {
-    right: -48px;
+    right: -42px;
     width: min(276px, calc(100vw - 28px));
   }
   .pv-folder-grid {
@@ -1355,24 +1271,12 @@
     padding-top: 6px;
     border-top: 1px solid var(--line);
   }
-  .pv-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
+  .pv-masonry,
+  .pv-masonry .masonry-col {
+    gap: 7px;
   }
-  .pv-tile {
-    border-radius: 10px;
-  }
-  .pv-tile-chk {
-    opacity: 0.9;
-  }
-  .pv-lb {
-    padding: 8px;
-  }
-  .pv-lb-card {
-    height: 90svh;
-  }
-  .pv-lb-actions .btn span {
-    display: none;
+  .pv-masonry-tile {
+    border-radius: 9px;
   }
 }
 

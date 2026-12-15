@@ -415,3 +415,158 @@ export async function deleteVaultPhotos(me, ids) {
   }
   return { ok: true, count: deleted.length, ids: deleted.map((r) => r.id) };
 }
+
+export async function listVaultComments(me) {
+  if (!USERS[me]) return [];
+  const { rows } = await query(
+    `select c.id, c.target_type, c.target_id, c.author, c.author_id, c.text, c.at
+     from comments c
+     join photos p on p.id = c.target_id
+     where c.target_type = 'photo' and p.vault_owner = $1 and p.deleted_at is null
+     order by c.at asc`,
+    [me],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    targetType: r.target_type,
+    targetId: r.target_id,
+    author: r.author,
+    authorId: r.author_id,
+    text: r.text,
+    at: r.at,
+  }));
+}
+
+export async function addVaultComment(me, { photoId, text } = {}) {
+  if (!USERS[me]) return { error: 'Not signed in.', status: 401 };
+  const pid = str(photoId, 80);
+  const cleanText = str(text, 2000).trim();
+  if (!pid) return { error: 'Photo not found.', status: 404 };
+  if (!cleanText) return { error: 'Enter a comment.', status: 400 };
+
+  const owns = await query(
+    'select id from photos where id = $1 and vault_owner = $2 and deleted_at is null limit 1',
+    [pid, me],
+  );
+  if (!owns.rows.length) return { error: 'Photo not found.', status: 404 };
+
+  const prof = await query('select name from profiles where id = $1 limit 1', [me]).catch(() => ({ rows: [] }));
+  const author = str(prof.rows[0]?.name || USERS[me]?.name || me, 80);
+  const id = `vc_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`;
+  const at = new Date().toISOString();
+
+  await query(
+    `insert into comments (id, target_type, target_id, author, author_id, text, at)
+     values ($1, 'photo', $2, $3, $4, $5, $6)`,
+    [id, pid, author, me, cleanText, at],
+  );
+  return {
+    ok: true,
+    comment: { id, targetType: 'photo', targetId: pid, author, authorId: me, text: cleanText, at },
+  };
+}
+
+export async function deleteVaultComment(me, { id } = {}) {
+  if (!USERS[me]) return { error: 'Not signed in.', status: 401 };
+  const cid = str(id, 80);
+  if (!cid) return { error: 'Comment not found.', status: 404 };
+
+  const res = await query(
+    `delete from comments c
+     using photos p
+     where c.id = $1 and c.target_type = 'photo' and p.id = c.target_id and p.vault_owner = $2
+     returning c.id`,
+    [cid, me],
+  );
+  if (!res.rows.length) return { error: 'Comment not found.', status: 404 };
+  return { ok: true, id: cid };
+}
+
+export async function updateVaultPhoto(me, { id, caption, takenAt } = {}) {
+  if (!USERS[me]) return { error: 'Not signed in.', status: 401 };
+  const pid = str(id, 80);
+  if (!pid) return { error: 'Item not found.', status: 404 };
+
+  const hasCaption = caption !== undefined;
+  const hasDate = takenAt !== undefined && isDate(takenAt);
+  if (!hasCaption && !hasDate) return { error: 'Nothing to update.', status: 400 };
+
+  const { rows } = await query(
+    `update photos
+     set caption = case when $3::boolean then $4 else caption end,
+         taken_at = case when $5::boolean then $6 else taken_at end
+     where id = $1 and vault_owner = $2 and deleted_at is null
+     returning *`,
+    [pid, me, hasCaption, hasCaption ? str(caption, 2000) : '', hasDate, hasDate ? str(takenAt, 40) : ''],
+  );
+  if (!rows.length) return { error: 'Item not found.', status: 404 };
+  return { ok: true, photo: mapVaultPhoto(rows[0]) };
+}
+
+export async function updateVaultPhotosDate(me, { ids, date, time } = {}) {
+  if (!USERS[me]) return { error: 'Not signed in.', status: 401 };
+  const cleanIds = [...new Set((Array.isArray(ids) ? ids : []).map((x) => str(x, 80)).filter(Boolean))].slice(0, 500);
+  const cleanDate = str(date, 10);
+  if (!cleanIds.length) return { error: 'No items selected.', status: 400 };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return { error: 'Enter a valid date.', status: 400 };
+  const cleanTime = typeof time === 'string' && /^\d{2}:\d{2}/.test(time) ? time.slice(0, 5) : null;
+
+  const updated = await tx(async (c) => {
+    const { rows } = await c.query(
+      'select id, taken_at from photos where id = any($1) and vault_owner = $2 and deleted_at is null',
+      [cleanIds, me],
+    );
+    const out = [];
+    for (const r of rows) {
+      let nextTaken = `${cleanDate}T${cleanTime || '12:00'}:00`;
+      if (!cleanTime && typeof r.taken_at === 'string') {
+        const m = r.taken_at.match(/T(\d{2}:\d{2}(?::\d{2})?)/);
+        if (m) nextTaken = `${cleanDate}T${m[1]}`;
+      }
+      const res = await c.query(
+        'update photos set taken_at = $3 where id = $1 and vault_owner = $2 returning *',
+        [r.id, me, nextTaken],
+      );
+      if (res.rows[0]) out.push(mapVaultPhoto(res.rows[0]));
+    }
+    return out;
+  });
+
+  return { ok: true, photos: updated };
+}
+
+export async function replaceVaultImage(me, { id, tgMsgId, thumbMsgId, mime, size, w, h } = {}) {
+  if (!USERS[me]) return { error: 'Not signed in.', status: 401 };
+  const pid = str(id, 80);
+  const tg = int(tgMsgId);
+  if (!pid || tg <= 0) return { error: 'Invalid image replacement.', status: 400 };
+
+  const ev = Date.now();
+  const { rows } = await query(
+    `update photos
+     set tg_msg_id = $3,
+         thumb_msg_id = $4,
+         mime = $5,
+         size = $6,
+         w = $7,
+         h = $8,
+         edited_v = $9
+     where id = $1 and vault_owner = $2 and kind = 'image' and deleted_at is null
+     returning *`,
+    [
+      pid,
+      me,
+      tg,
+      int(thumbMsgId) > 0 ? int(thumbMsgId) : null,
+      str(mime || 'image/jpeg', 100),
+      Math.max(0, int(size)),
+      Math.max(1, int(w, 1)),
+      Math.max(1, int(h, 1)),
+      ev,
+    ],
+  );
+  if (!rows.length) return { error: 'Photo not found.', status: 404 };
+  clearAccessCache();
+  return { ok: true, photo: mapVaultPhoto(rows[0]) };
+}
+

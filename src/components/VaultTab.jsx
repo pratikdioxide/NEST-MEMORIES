@@ -1,16 +1,21 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import Icon from './Icon';
-import VideoPlayer from './VideoPlayer';
+import PhotoImg from './PhotoImg';
+import SelBar from './SelBar';
+import { QuickMenu, useQuickMenu } from './QuickMenu';
+import VaultLightbox, { VaultDateModal } from './VaultLightbox';
 import { useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { confirmDialog } from '../core/confirm';
 import { notify } from '../core/toast';
-import { fmtBytes, fmtDate } from '../core/utils';
 import { downloadPhotos } from '../core/download';
-import { MAX_BYTES, isImage, isVideo, uploadMany } from '../core/media';
+import { MAX_BYTES, isImage, isVideo, uploadMany, uploadMedia } from '../core/media';
 import { detectTakenAt, makeTaken } from '../core/photoDate';
+import { useSelectAll } from '../core/useSelectAll';
+import { useRangeSelect } from '../core/useRangeSelect';
 import { flattenVaultFolders, getFolderView, normalizeFolderName } from '../core/vaultFolders.mjs';
 import { VAULT_PENDING_KEY, purgeSwThumbCache } from '../core/vaultClient';
 
@@ -35,6 +40,41 @@ function formatFolderCounts(stats) {
     parts.push(`${stats.totalPhotos} ${stats.totalPhotos === 1 ? 'item' : 'items'}`);
   }
   return parts.length ? parts.join(' · ') : 'Empty';
+}
+
+/* Shortest-column masonry layout matching PhotoGrid.jsx so Vault items keep their true aspect ratios with zero gaps. */
+function dealVaultMasonry(items, cols) {
+  const lanes = Array.from({ length: cols }, () => []);
+  const heights = new Array(cols).fill(0);
+  items.forEach((p, idx) => {
+    let best = 0;
+    for (let i = 1; i < cols; i++) {
+      if (heights[i] < heights[best]) best = i;
+    }
+    lanes[best].push({ p, idx });
+    const ratio = (Number(p.h) || 3) / (Number(p.w) || 4);
+    heights[best] += Math.min(2.2, Math.max(0.42, ratio));
+  });
+  return lanes;
+}
+
+function useVaultLayout() {
+  const read = () => {
+    if (typeof window === 'undefined') return { cols: 5, isMobile: false };
+    const w = window.innerWidth;
+    return {
+      cols: w >= 901 ? 5 : w >= 580 ? 3 : 2,
+      isMobile: w <= 900,
+    };
+  };
+  const [layout, setLayout] = useState(read);
+  useEffect(() => {
+    const onResize = () => setLayout(read());
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return layout;
 }
 
 function PinDots({ length, max = 8, error }) {
@@ -94,6 +134,8 @@ function ChangePinModal({ onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  if (typeof document === 'undefined') return null;
+
   const cleanDigits = (v) => v.replace(/\D/g, '').slice(0, 8);
 
   const submit = async (e) => {
@@ -123,7 +165,7 @@ function ChangePinModal({ onClose }) {
     }
   };
 
-  return (
+  return createPortal(
     <div className="modal pv-modal-root" role="dialog" aria-modal="true" aria-label="Change Vault password">
       <div className="lb-scrim" onClick={onClose} />
       <form className="modal-card pv-pin-modal" onSubmit={submit}>
@@ -150,7 +192,8 @@ function ChangePinModal({ onClose }) {
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Saving…' : 'Update password'}</button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -164,6 +207,8 @@ function VaultFolderNameModal({ mode, parentName, initialName = '', onSubmit, on
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  if (typeof document === 'undefined') return null;
 
   const title = mode === 'rename'
     ? 'Rename folder'
@@ -194,7 +239,7 @@ function VaultFolderNameModal({ mode, parentName, initialName = '', onSubmit, on
     }
   };
 
-  return (
+  return createPortal(
     <div className="modal pv-modal-root" role="dialog" aria-modal="true" aria-label={title}>
       <div className="lb-scrim" onClick={onClose} />
       <form className="modal-card pv-pin-modal" onSubmit={submit}>
@@ -224,7 +269,8 @@ function VaultFolderNameModal({ mode, parentName, initialName = '', onSubmit, on
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -256,6 +302,8 @@ function VaultMoveModal({ moveTarget, folders, photos, onMove, onCreateFolder, o
     const validIds = new Set(folders.map((f) => f.id));
     return photos.filter((p) => !p.vaultFolderId || !validIds.has(p.vaultFolderId)).length;
   }, [folders, photos]);
+
+  if (typeof document === 'undefined') return null;
 
   const title = isFolderMove
     ? `Move “${moveTarget.folder.name}”`
@@ -295,7 +343,7 @@ function VaultMoveModal({ moveTarget, folders, photos, onMove, onCreateFolder, o
     }
   };
 
-  return (
+  return createPortal(
     <div className="modal pv-modal-root" role="dialog" aria-modal="true" aria-label={title}>
       <div className="lb-scrim" onClick={onClose} />
       <div className="modal-card pv-move-modal">
@@ -378,76 +426,8 @@ function VaultMoveModal({ moveTarget, folders, photos, onMove, onCreateFolder, o
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-function VaultLightbox({ photos, index, onChangeIndex, onClose, onMove, onRestore, onDelete }) {
-  const photo = photos[index];
-  const go = useCallback((d) => {
-    if (!photos.length) return;
-    onChangeIndex((index + d + photos.length) % photos.length);
-  }, [index, photos.length, onChangeIndex]);
-
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-      if (e.key === 'ArrowRight') go(1);
-      if (e.key === 'ArrowLeft') go(-1);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [go, onClose]);
-
-  if (!photo) return null;
-
-  return (
-    <div className="pv-lb" role="dialog" aria-modal="true" aria-label="Vault photo viewer">
-      <div className="pv-lb-scrim" onClick={onClose} />
-      <div className="pv-lb-card">
-        <div className="pv-lb-bar">
-          <div className="pv-lb-title">
-            <strong>{photo.caption || photo.name || 'Vault item'}</strong>
-            <span>{index + 1} of {photos.length} · {fmtDate(photo.takenAt)}{photo.size > 0 ? ` · ${fmtBytes(photo.size)}` : ''}</span>
-          </div>
-          <div className="pv-lb-actions">
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => onMove([photo.id], photo.vaultFolderId || null)}>
-              <Icon name="folder" size={15} /><span>Move to</span>
-            </button>
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => downloadPhotos([photo])}>
-              <Icon name="download" size={15} /><span>Download</span>
-            </button>
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => onRestore([photo.id])}>
-              <Icon name="unlock" size={15} /><span>Remove from Vault</span>
-            </button>
-            <button type="button" className="btn btn-ghost btn-xs pv-danger-btn" onClick={() => onDelete([photo.id])}>
-              <Icon name="trash" size={15} /><span>Delete</span>
-            </button>
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close viewer">
-              <Icon name="close" size={18} />
-            </button>
-          </div>
-        </div>
-        <div className="pv-lb-stage">
-          {photo.kind === 'video' ? (
-            <VideoPlayer key={photo.id} photo={photo} autoPlay isVaulted className="pv-lb-media pv-vp" />
-          ) : (
-            <img key={photo.id} src={photo.src} alt={photo.caption || photo.name || 'Vault photo'} className="pv-lb-media" draggable={false} />
-          )}
-          {photos.length > 1 && (
-            <>
-              <button type="button" className="pv-lb-nav prev" onClick={() => go(-1)} aria-label="Previous"><Icon name="left" size={22} /></button>
-              <button type="button" className="pv-lb-nav next" onClick={() => go(1)} aria-label="Next"><Icon name="right" size={22} /></button>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -463,11 +443,7 @@ function FolderCover({ covers }) {
     const p = covers[0];
     return (
       <div className="pv-folder-cover is-one" aria-hidden="true">
-        {p.kind === 'video' && !p.thumb ? (
-          <video src={p.src} muted playsInline preload="metadata" />
-        ) : (
-          <img src={p.thumb || p.src} alt="" loading="lazy" draggable={false} />
-        )}
+        <PhotoImg photo={p} badge="none" isVaulted />
       </div>
     );
   }
@@ -476,24 +452,24 @@ function FolderCover({ covers }) {
     <div className={`pv-folder-cover is-grid n-${tiles.length}`} aria-hidden="true">
       {tiles.map((p) => (
         <span key={p.id} className="pv-folder-cell">
-          {p.kind === 'video' && !p.thumb ? (
-            <video src={p.src} muted playsInline preload="metadata" />
-          ) : (
-            <img src={p.thumb || p.src} alt="" loading="lazy" draggable={false} />
-          )}
+          <PhotoImg photo={p} badge="none" isVaulted />
         </span>
       ))}
     </div>
   );
 }
 
-export default function VaultTab({ embedded = false, onCountChange }) {
+export default function VaultTab({ embedded = false, onCountChange, headerSlotEl = null, mobileHeaderSlotEl = null }) {
   const me = useSession();
   const { refresh } = useLibrary();
+  const { cols, isMobile } = useVaultLayout();
+  const qm = useQuickMenu();
+
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState({ hasPin: false, unlocked: false, count: 0, expiresAt: null });
   const [photos, setPhotos] = useState([]);
   const [folders, setFolders] = useState([]);
+  const [comments, setComments] = useState([]);
   const [currentFolderId, setCurrentFolderId] = useState(null);
   const [pin, setPin] = useState('');
   const [setupStep, setSetupStep] = useState('create'); // 'create' | 'confirm'
@@ -508,6 +484,7 @@ export default function VaultTab({ embedded = false, onCountChange }) {
   const [openFolderMenuId, setOpenFolderMenuId] = useState(null);
   const [folderModal, setFolderModal] = useState(null); // { mode: 'create'|'rename', parentId, parentName, folder? }
   const [moveTarget, setMoveTarget] = useState(null); // { kind: 'photos', ids, currentFolderId } | { kind: 'folder', folder }
+  const [dateModalIds, setDateModalIds] = useState(null);
   const [uploadProgress, setUploadProgress] = useState(null); // { total, done, pct }
 
   const pinInputRef = useRef(null);
@@ -527,6 +504,7 @@ export default function VaultTab({ embedded = false, onCountChange }) {
       setStatus({ hasPin: Boolean(d.hasPin), unlocked: Boolean(d.unlocked), count: cnt, expiresAt: d.expiresAt || null });
       setPhotos((d.photos || []).map(inflateVaultPhoto));
       setFolders(Array.isArray(d.folders) ? d.folders : []);
+      setComments(Array.isArray(d.comments) ? d.comments : []);
       reportCount(cnt);
     } catch {
       setError('Could not load Private Vault.');
@@ -572,6 +550,7 @@ export default function VaultTab({ embedded = false, onCountChange }) {
       setStatus((s) => ({ ...s, unlocked: false, expiresAt: null }));
       setPhotos([]);
       setFolders([]);
+      setComments([]);
       setCurrentFolderId(null);
       setSelected(new Set());
       setViewerIndex(null);
@@ -642,6 +621,7 @@ export default function VaultTab({ embedded = false, onCountChange }) {
         setStatus({ hasPin: true, unlocked: true, count: cnt, expiresAt: d.expiresAt || null });
         setPhotos((d.photos || []).map(inflateVaultPhoto));
         setFolders(Array.isArray(d.folders) ? d.folders : []);
+        setComments(Array.isArray(d.comments) ? d.comments : []);
         reportCount(cnt);
         setPin('');
         setFirstPin('');
@@ -674,6 +654,7 @@ export default function VaultTab({ embedded = false, onCountChange }) {
         setStatus({ hasPin: true, unlocked: true, count: cnt, expiresAt: d.expiresAt || null });
         setPhotos((d.photos || []).map(inflateVaultPhoto));
         setFolders(Array.isArray(d.folders) ? d.folders : []);
+        setComments(Array.isArray(d.comments) ? d.comments : []);
         reportCount(cnt);
         setPin('');
       }
@@ -711,6 +692,33 @@ export default function VaultTab({ embedded = false, onCountChange }) {
     [folders, photos, currentFolderId],
   );
 
+  const visibleItems = view.items;
+  const visibleOrder = useMemo(() => visibleItems.map((p) => p.id), [visibleItems]);
+  const masonryLanes = useMemo(() => dealVaultMasonry(visibleItems, cols), [visibleItems, cols]);
+
+  const commentCountMap = useMemo(() => {
+    const map = new Map();
+    for (const c of comments) {
+      map.set(c.targetId, (map.get(c.targetId) || 0) + 1);
+    }
+    return map;
+  }, [comments]);
+
+  const range = useRangeSelect({ order: visibleOrder, sel: selected, setSel: setSelected });
+
+  const stopSelecting = useCallback(() => {
+    setSelected(new Set());
+    range.forget();
+  }, [range]);
+
+  // Ctrl+A / Cmd+A selects all visible items in current folder/Lobby; Escape clears selection
+  useSelectAll({
+    enabled: status.unlocked && visibleItems.length > 0 && viewerIndex === null && !changePinOpen && !folderModal && !moveTarget && !dateModalIds,
+    selecting: selected.size > 0,
+    onSelectAll: () => setSelected(new Set(visibleOrder)),
+    onEscape: stopSelecting,
+  });
+
   // If the open folder was deleted elsewhere, fall back cleanly to Vault root
   useEffect(() => {
     if (currentFolderId && !view.currentFolder) {
@@ -718,9 +726,18 @@ export default function VaultTab({ embedded = false, onCountChange }) {
     }
   }, [currentFolderId, view.currentFolder]);
 
+  // Keep viewerIndex clamped when items change
+  useEffect(() => {
+    if (viewerIndex !== null && visibleItems.length === 0) {
+      setViewerIndex(null);
+    } else if (viewerIndex !== null && viewerIndex >= visibleItems.length) {
+      setViewerIndex(visibleItems.length - 1);
+    }
+  }, [viewerIndex, visibleItems.length]);
+
   const openFolder = (folderId) => {
     setCurrentFolderId(folderId || null);
-    setSelected(new Set());
+    stopSelecting();
     setViewerIndex(null);
     setOpenFolderMenuId(null);
   };
@@ -739,8 +756,9 @@ export default function VaultTab({ embedded = false, onCountChange }) {
       setStatus((s) => ({ ...s, unlocked: false, expiresAt: null }));
       setPhotos([]);
       setFolders([]);
+      setComments([]);
       setCurrentFolderId(null);
-      setSelected(new Set());
+      stopSelecting();
       setViewerIndex(null);
       setBusy(false);
     }
@@ -935,8 +953,7 @@ export default function VaultTab({ embedded = false, onCountChange }) {
       if (!r.ok) return d.error || 'Could not move items.';
       const movedSet = new Set(d.ids || ids);
       setPhotos((prev) => prev.map((p) => (movedSet.has(p.id) ? { ...p, vaultFolderId: d.folderId || null } : p)));
-      setSelected(new Set());
-      setViewerIndex(null);
+      stopSelecting();
       const destName = destFolderId ? folders.find((f) => f.id === destFolderId)?.name : 'Vault Lobby';
       notify({
         key: 'vault-move',
@@ -946,6 +963,164 @@ export default function VaultTab({ embedded = false, onCountChange }) {
       return null;
     } catch {
       return 'Could not reach the server.';
+    }
+  };
+
+  /* Photo & video edits inside Private Vault */
+  const handleUpdateCaption = async (id, caption) => {
+    setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, caption } : p)));
+    try {
+      const r = await fetch('/api/vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update-photo', id, caption }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok && d.photo) {
+        setPhotos((prev) => prev.map((p) => (p.id === id ? inflateVaultPhoto(d.photo) : p)));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSaveDates = async ({ ids, date, time, caption }) => {
+    try {
+      if (date) {
+        const r = await fetch('/api/vault', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'update-dates', ids, date, time }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) return d.error || 'Could not update date.';
+        if (Array.isArray(d.photos)) {
+          const map = new Map(d.photos.map((x) => [x.id, inflateVaultPhoto(x)]));
+          setPhotos((prev) => prev.map((p) => map.get(p.id) || p));
+        }
+      }
+      if (caption !== undefined && ids.length === 1) {
+        await handleUpdateCaption(ids[0], caption);
+      }
+      notify({ key: 'vault-date', type: 'success', title: ids.length === 1 ? 'Details updated' : `Updated ${ids.length} items` });
+      return null;
+    } catch {
+      return 'Could not reach the server.';
+    }
+  };
+
+  const handleReplaceImage = (id, file, dim) => {
+    const old = photos.find((p) => p.id === id);
+    if (!old) return;
+    const local = URL.createObjectURL(file);
+    setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, src: local, thumb: local, w: dim.w, h: dim.h, pending: true } : p)));
+    uploadMedia(file)
+      .then(async (uploaded) => {
+        const r = await fetch('/api/vault', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'replace-image',
+            id,
+            tgMsgId: uploaded.tgMsgId,
+            thumbMsgId: uploaded.thumbMsgId,
+            mime: uploaded.mime,
+            size: uploaded.size,
+            w: uploaded.w,
+            h: uploaded.h,
+          }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.photo) throw new Error(d.error || 'save');
+        setPhotos((prev) => prev.map((p) => (p.id === id ? inflateVaultPhoto(d.photo) : p)));
+        notify({ key: 'img-edit', type: 'success', title: 'Photo updated' });
+      })
+      .catch(() => {
+        setPhotos((prev) => prev.map((p) => (p.id === id ? { ...old, pending: false } : p)));
+        notify({ key: 'img-edit', type: 'error', title: 'Couldn’t save the edit', text: 'The original photo is back. Try again.' });
+      })
+      .finally(() => setTimeout(() => URL.revokeObjectURL(local), 4000));
+  };
+
+  const handleRotateVideo = (id, { degrees, localThumb, w, h }) => {
+    const old = photos.find((p) => p.id === id);
+    if (!old) return;
+    setPhotos((prev) => prev.map((p) => (
+      p.id === id
+        ? { ...p, thumb: localThumb || p.thumb || null, w, h, pending: true, pendingLabel: 'Rotating & saving video…' }
+        : p
+    )));
+    fetch(`/api/media/${encodeURIComponent(id)}/rotate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ degrees }),
+    })
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data?.ok) throw new Error(data?.error || 'Could not rotate this video.');
+        return data;
+      })
+      .then((data) => {
+        setPhotos((prev) => prev.map((p) => {
+          if (p.id !== id) return p;
+          const next = {
+            ...p,
+            size: data.size ?? p.size,
+            w: data.w ?? p.w,
+            h: data.h ?? p.h,
+            duration: data.duration ?? p.duration,
+            mime: data.mime ?? p.mime,
+            name: data.name ?? p.name,
+            ev: data.ev || Date.now(),
+            th: data.thumbMsgId ? 1 : p.th,
+            pending: false,
+            pendingLabel: '',
+          };
+          return inflateVaultPhoto(next);
+        }));
+        notify({ key: 'vid-rot', type: 'success', title: 'Video rotated' });
+      })
+      .catch((err) => {
+        setPhotos((prev) => prev.map((p) => (p.id === id ? { ...old, pending: false, pendingLabel: '' } : p)));
+        notify({ key: 'vid-rot', type: 'error', title: 'Couldn’t rotate the video', text: err?.message || 'The original video is back. Try again.' });
+      })
+      .finally(() => {
+        if (localThumb) setTimeout(() => URL.revokeObjectURL(localThumb), 4000);
+      });
+  };
+
+  const handleAddComment = async (photoId, text) => {
+    try {
+      const r = await fetch('/api/vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'add-comment', photoId, text }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.comment) {
+        notify({ key: 'vault-c', type: 'error', title: d.error || 'Could not add comment.' });
+        return false;
+      }
+      setComments((prev) => [...prev, d.comment]);
+      return true;
+    } catch {
+      notify({ key: 'vault-c', type: 'error', title: 'Could not reach the server.' });
+      return false;
+    }
+  };
+
+  const handleDeleteComment = async (commentId) => {
+    const prevList = comments;
+    setComments((cur) => cur.filter((c) => c.id !== commentId));
+    try {
+      const r = await fetch('/api/vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete-comment', id: commentId }),
+      });
+      if (!r.ok) setComments(prevList);
+    } catch {
+      setComments(prevList);
     }
   };
 
@@ -966,13 +1141,13 @@ export default function VaultTab({ embedded = false, onCountChange }) {
       }
       const gone = new Set(clean);
       setPhotos((prev) => prev.filter((p) => !gone.has(p.id)));
+      setComments((prev) => prev.filter((c) => !gone.has(c.targetId)));
       setStatus((s) => {
         const nextCount = Math.max(0, s.count - (d.count || clean.length));
         reportCount(nextCount);
         return { ...s, count: nextCount };
       });
-      setSelected(new Set());
-      setViewerIndex(null);
+      stopSelecting();
       await refresh();
       notify({
         key: 'vault-restored',
@@ -1010,27 +1185,18 @@ export default function VaultTab({ embedded = false, onCountChange }) {
       }
       const gone = new Set(clean);
       setPhotos((prev) => prev.filter((p) => !gone.has(p.id)));
+      setComments((prev) => prev.filter((c) => !gone.has(c.targetId)));
       setStatus((s) => {
         const nextCount = Math.max(0, s.count - (d.count || clean.length));
         reportCount(nextCount);
         return { ...s, count: nextCount };
       });
-      setSelected(new Set());
-      setViewerIndex(null);
+      stopSelecting();
       await refresh();
       notify({ key: 'vault-del', type: 'success', title: 'Moved to Recently deleted' });
     } finally {
       setBusy(false);
     }
-  };
-
-  const toggleSelect = (id) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   };
 
   const rootCls = `pv-page ${embedded ? 'pv-embedded' : ''}`;
@@ -1103,7 +1269,7 @@ export default function VaultTab({ embedded = false, onCountChange }) {
   }
 
   /* Unlocked Private Vault */
-  const visibleItems = view.items;
+  const selecting = selected.size > 0;
   const selPhotos = visibleItems.filter((p) => selected.has(p.id));
   const allVisibleSelected = visibleItems.length > 0 && visibleItems.every((p) => selected.has(p.id));
   const summaryParts = [];
@@ -1182,7 +1348,23 @@ export default function VaultTab({ embedded = false, onCountChange }) {
     </div>
   );
 
+  const activeHeaderSlot = embedded ? (isMobile ? mobileHeaderSlotEl : headerSlotEl) : null;
   const completelyEmptyAtRoot = !view.currentFolder && photos.length === 0 && folders.length === 0;
+  const dateModalPhotos = dateModalIds ? photos.filter((p) => dateModalIds.includes(p.id)) : [];
+
+  const bindQuickMenuFor = (p) => qm.bind({
+    custom: true,
+    preview: <PhotoImg photo={p} still badge="none" isVaulted />,
+    label: p.caption || p.name || 'Vault item',
+    items: [
+      { key: 'select', label: 'Select', icon: 'check', run: () => range.pick(p.id, false) },
+      { key: 'move', label: 'Move to', icon: 'folder', run: () => setMoveTarget({ kind: 'photos', ids: [p.id], currentFolderId: view.currentFolderId }) },
+      { key: 'date', label: 'Date', icon: 'calendar', run: () => setDateModalIds([p.id]) },
+      { key: 'dl', label: 'Download', icon: 'download', run: () => downloadPhotos([p]) },
+      { key: 'unlock', label: 'Unvault', icon: 'unlock', run: () => restoreIds([p.id]) },
+      { key: 'del', label: 'Delete', icon: 'trash', cls: 'qm-danger', run: () => deleteIds([p.id]) },
+    ],
+  }, { disabled: selecting });
 
   return (
     <div className={`${rootCls} pv-unlocked`}>
@@ -1201,17 +1383,9 @@ export default function VaultTab({ embedded = false, onCountChange }) {
         }}
       />
 
+      {/* When embedded in Settings, render i & 3-dot directly in the Settings header row (no redundant Private Vault box) */}
       {embedded ? (
-        <section className="card-a sh-panel pv-emb-head">
-          <div className="pv-head">
-            <div className="pv-head-copy">
-              <p className="eyebrow">PIN-protected · Only visible to {me?.name}</p>
-              <h2>Private Vault</h2>
-              <p className="card-sub" style={{ marginBottom: 0 }}>{headerSub}</p>
-            </div>
-            {headerControls}
-          </div>
-        </section>
+        activeHeaderSlot ? createPortal(headerControls, activeHeaderSlot) : null
       ) : (
         <header className="ap-head pv-head">
           <div className="pv-head-copy">
@@ -1291,36 +1465,6 @@ export default function VaultTab({ embedded = false, onCountChange }) {
               onClick={() => deleteFolderAction(view.currentFolder)}
             >
               <Icon name="trash" size={14} /><span>Delete</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {selected.size > 0 && (
-        <div className="pv-selbar" role="region" aria-label="Vault selection actions">
-          <div className="pv-selbar-left">
-            <button type="button" className="icon-btn" onClick={() => setSelected(new Set())} aria-label="Clear selection">
-              <Icon name="close" size={16} />
-            </button>
-            <strong>{selected.size} selected</strong>
-          </div>
-          <div className="pv-selbar-right">
-            <button
-              type="button"
-              className="btn btn-primary btn-xs"
-              disabled={busy}
-              onClick={() => setMoveTarget({ kind: 'photos', ids: [...selected], currentFolderId: view.currentFolderId })}
-            >
-              <Icon name="folder" size={15} />Move to
-            </button>
-            <button type="button" className="btn btn-ghost btn-xs" disabled={busy} onClick={() => restoreIds(selected)}>
-              <Icon name="unlock" size={15} />Remove from Vault
-            </button>
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => downloadPhotos(selPhotos)}>
-              <Icon name="download" size={15} />Download
-            </button>
-            <button type="button" className="btn btn-ghost btn-xs pv-danger-btn" disabled={busy} onClick={() => deleteIds(selected)}>
-              <Icon name="trash" size={15} />Delete
             </button>
           </div>
         </div>
@@ -1468,7 +1612,7 @@ export default function VaultTab({ embedded = false, onCountChange }) {
             )}
           </section>
 
-          {/* LOWER SECTION: Lobby (at Vault root for unfiled items) or Folder Media */}
+          {/* LOWER SECTION: Lobby (at Vault root for unfiled items) or Folder Media (5-col real-ratio masonry on PC) */}
           <section className="pv-sec pv-lobby-sec" aria-label={view.currentFolder ? 'Folder items' : 'Vault Lobby'}>
             <div className="pv-sec-head">
               <div className="pv-sec-title-wrap">
@@ -1483,11 +1627,11 @@ export default function VaultTab({ embedded = false, onCountChange }) {
                   type="button"
                   className="btn btn-ghost btn-xs"
                   onClick={() => {
-                    if (allVisibleSelected) setSelected(new Set());
-                    else setSelected(new Set(visibleItems.map((p) => p.id)));
+                    if (allVisibleSelected) stopSelecting();
+                    else setSelected(new Set(visibleOrder));
                   }}
                 >
-                  {allVisibleSelected ? 'Deselect all' : 'Select all'}
+                  {allVisibleSelected ? 'Cancel' : 'Select all'}
                 </button>
               )}
             </div>
@@ -1506,53 +1650,133 @@ export default function VaultTab({ embedded = false, onCountChange }) {
                 )}
               </div>
             ) : (
-              <div className="pv-grid">
-                {visibleItems.map((p, idx) => {
-                  const isSel = selected.has(p.id);
-                  return (
-                    <div key={p.id} className={`pv-tile ${isSel ? 'is-sel' : ''}`}>
-                      <button
-                        type="button"
-                        className="pv-tile-btn"
-                        onClick={() => (selected.size > 0 ? toggleSelect(p.id) : setViewerIndex(idx))}
-                        aria-label={p.caption || p.name || `Vault item ${idx + 1}`}
-                      >
-                        {p.kind === 'video' && !p.thumb ? (
-                          <video src={p.src} muted playsInline preload="metadata" className="pv-tile-img" />
-                        ) : (
-                          <img src={p.thumb || p.src} alt={p.caption || p.name || 'Vault item'} loading="lazy" className="pv-tile-img" draggable={false} />
-                        )}
-                        {p.kind === 'video' && (
-                          <span className="pv-tile-vid" aria-hidden="true"><Icon name="play" size={12} /></span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className={`pv-tile-chk ${isSel ? 'on' : ''}`}
-                        aria-pressed={isSel}
-                        aria-label={isSel ? 'Deselect item' : 'Select item'}
-                        onClick={(e) => { e.stopPropagation(); toggleSelect(p.id); }}
-                      >
-                        {isSel && <Icon name="check" size={13} strokeWidth={3} />}
-                      </button>
-                    </div>
-                  );
-                })}
+              <div className={`masonry pv-masonry ${selecting ? 'is-selecting' : ''}`} style={{ '--cols': cols }}>
+                {masonryLanes.map((lane, ci) => (
+                  <div className="masonry-col" key={ci}>
+                    {lane.map(({ p, idx }) => {
+                      const isSel = selected.has(p.id);
+                      const cc = commentCountMap.get(p.id) || 0;
+                      return (
+                        <figure
+                          key={p.id}
+                          className={`tile pv-masonry-tile ${isSel ? 'is-selected' : ''}`}
+                          style={{ aspectRatio: `${p.w || 4} / ${p.h || 3}` }}
+                          {...bindQuickMenuFor(p)}
+                        >
+                          <button
+                            type="button"
+                            className="tile-btn"
+                            onClick={(e) => {
+                              if (selecting || e.shiftKey) range.pick(p.id, e.shiftKey);
+                              else setViewerIndex(idx);
+                            }}
+                            aria-label={p.caption || p.name || `Vault item ${idx + 1}`}
+                          >
+                            <PhotoImg photo={p} showSize isVaulted />
+                            {p.caption && <span className="tile-cap">{p.caption}</span>}
+                            {cc > 0 && (
+                              <span className="tile-comments" aria-label={`${cc} comments`}>
+                                <Icon name="comment" size={12} />{cc}
+                              </span>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            className={`tile-check pv-tile-chk-btn ${isSel ? 'on' : ''}`}
+                            aria-pressed={isSel}
+                            aria-label={isSel ? 'Deselect item' : 'Select item'}
+                            onClick={(e) => { e.stopPropagation(); range.pick(p.id, e.shiftKey); }}
+                          >
+                            {isSel && <Icon name="check" size={13} strokeWidth={3} />}
+                          </button>
+                        </figure>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             )}
           </section>
         </div>
       )}
 
+      {/* Nest selection bar (desktop right panel that shifts content left; mobile bottom bar) */}
+      {selecting && (
+        <SelBar
+          count={selected.size}
+          allOn={allVisibleSelected}
+          onToggleAll={() => setSelected(new Set(visibleOrder))}
+          onClose={stopSelecting}
+          primary={(
+            <>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={busy}
+                onClick={() => setMoveTarget({ kind: 'photos', ids: [...selected], currentFolderId: view.currentFolderId })}
+              >
+                <Icon name="folder" size={16} />Move to
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={busy}
+                onClick={() => setDateModalIds([...selected])}
+              >
+                <Icon name="calendar" size={16} />Date
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => downloadPhotos(selPhotos)}
+              >
+                <Icon name="download" size={16} />Download
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={busy}
+                onClick={() => restoreIds(selected)}
+              >
+                <Icon name="unlock" size={16} />Unvault
+              </button>
+            </>
+          )}
+          more={(
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm selbar-danger"
+              disabled={busy}
+              onClick={() => deleteIds(selected)}
+            >
+              <Icon name="trash" size={16} />Delete
+            </button>
+          )}
+        />
+      )}
+
+      {/* Pinterest-style radial QuickMenu (long-press on mobile, right-click on PC) */}
+      {qm.menu && <QuickMenu menu={qm.menu} onClose={qm.close} />}
+
+      {/* Portaled Vault Lightbox (topmost layer above left sidebar & right rail) */}
       {viewerIndex !== null && visibleItems[viewerIndex] && (
         <VaultLightbox
           photos={visibleItems}
           index={viewerIndex}
+          folderName={view.currentFolder?.name || ''}
+          comments={comments}
+          hasSubModal={Boolean(moveTarget || dateModalIds || changePinOpen || folderModal)}
           onChangeIndex={setViewerIndex}
           onClose={() => setViewerIndex(null)}
           onMove={(ids, curFid) => setMoveTarget({ kind: 'photos', ids, currentFolderId: curFid })}
           onRestore={restoreIds}
           onDelete={deleteIds}
+          onUpdateCaption={handleUpdateCaption}
+          onEditDate={(ids) => setDateModalIds(ids)}
+          onReplaceImage={handleReplaceImage}
+          onRotateVideo={handleRotateVideo}
+          onAddComment={handleAddComment}
+          onDeleteComment={handleDeleteComment}
         />
       )}
 
@@ -1582,6 +1806,14 @@ export default function VaultTab({ embedded = false, onCountChange }) {
           onClose={() => setMoveTarget(null)}
           onMove={handleMoveSubmit}
           onCreateFolder={(cleanName, parentId) => createFolderAction(cleanName, parentId)}
+        />
+      )}
+
+      {dateModalIds && dateModalPhotos.length > 0 && (
+        <VaultDateModal
+          photos={dateModalPhotos}
+          onClose={() => setDateModalIds(null)}
+          onSave={handleSaveDates}
         />
       )}
     </div>

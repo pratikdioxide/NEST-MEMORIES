@@ -5,10 +5,50 @@
 
 .sh-page { width: 100%; }
 
-/* Desktop two-column Settings Hub: wide content left + slim collapsible right icon rail */
+/* Elevate Settings header above cards/buttons below so Vault info & 3-dot menus ALWAYS paint on top */
+.sh-page-head {
+  position: relative;
+  z-index: 45;
+}
+.sh-title-sub {
+  font-weight: 600;
+  color: var(--muted);
+}
+.sh-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.sh-vault-head-slot,
+.sh-vault-mobile-slot {
+  display: flex;
+  align-items: center;
+}
+
+/* Desktop: push-left page padding synced with fixed right icon rail (just like Lobby & All photos .selbar) */
+@media (min-width: 901px) {
+  .page:has(.sh-page) {
+    padding-right: 116px;
+    transition: padding-right 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .page:has(.sh-page.is-rail-open) {
+    padding-right: 312px;
+  }
+  /* When Vault selection bar is open on desktop, it owns the right rail slot cleanly */
+  .page:has(.sh-page):has(.selbar) {
+    padding-right: 270px;
+  }
+  .page:has(.sh-page):has(.selbar) .sh-rail {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* Desktop Settings content area + fixed right rail */
 .sh-shell {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 68px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-items: start;
   margin-top: 22px;
@@ -16,45 +56,43 @@
 
 .sh-rail-slot {
   position: relative;
-  width: 68px;
-  min-width: 0;
+  width: 0;
+  height: 0;
 }
 
 .sh-rail {
   position: fixed;
-  top: 184px;
+  right: 22px;
+  top: 50%;
+  transform: translateY(-50%);
   box-sizing: border-box;
-  width: 68px;
-  max-height: calc(100vh - 208px);
+  width: 72px;
+  max-height: calc(100vh - 44px);
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
-  z-index: 25;
+  z-index: 35;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 22px;
-  padding: 12px 10px;
+  padding: 14px 10px;
   box-shadow: var(--shadow-sm);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  transform: translateX(0);
+  gap: 12px;
   transition:
     width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    padding 0.24s var(--ease),
-    box-shadow 0.26s var(--ease),
-    border-color 0.22s var(--ease);
-  will-change: width, transform;
+    box-shadow 0.24s var(--ease),
+    border-color 0.22s var(--ease),
+    opacity 0.18s var(--ease);
+  will-change: width;
 }
 
-/* Smooth leftward expansion on hover / keyboard focus: right edge stays pinned to the rail slot */
+/* Smooth leftward expansion: right edge stays pinned at right: 22px while page content shifts left in sync */
 .sh-rail.is-open {
   width: 268px;
-  padding: 14px;
-  transform: translateX(-200px);
   border-color: var(--line-strong);
   box-shadow: var(--shadow-lg);
 }
@@ -85,46 +123,53 @@
   color: var(--muted);
 }
 
+/* Constant vertical metrics between closed & open so icons have 0px vertical movement */
 .sh-rail-groups {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  min-width: 0;
-  transition: gap 0.22s var(--ease);
-}
-.sh-rail.is-open .sh-rail-groups {
   gap: 14px;
+  min-width: 0;
 }
 .sh-group {
   display: grid;
   gap: 4px;
 }
-.sh-group + .sh-group {
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  transition: padding-top 0.22s var(--ease), border-color 0.22s var(--ease);
-}
-.sh-rail.is-open .sh-group + .sh-group {
-  padding-top: 0;
-  border-top-color: transparent;
-}
 .sh-group-title {
-  margin: 0;
+  position: relative;
+  margin: 0 0 2px;
   padding: 0 10px;
-  font-size: 12px;
+  height: 18px;
+  line-height: 18px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--muted);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
   white-space: nowrap;
   overflow: hidden;
-  max-height: 0;
-  opacity: 0;
-  transition: max-height 0.24s var(--ease), opacity 0.2s var(--ease), margin-bottom 0.22s var(--ease);
 }
-.sh-rail.is-open .sh-group-title {
-  max-height: 24px;
+.sh-group-title-txt {
+  display: block;
+  opacity: 0;
+  transition: opacity 0.18s var(--ease);
+}
+.sh-rail.is-open .sh-group-title-txt {
   opacity: 1;
-  margin-bottom: 4px;
+}
+/* Centered divider line inside the fixed-height header slot when collapsed (zero layout shift!) */
+.sh-group + .sh-group .sh-group-title::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 50%;
+  height: 1px;
+  background: var(--line);
+  opacity: 1;
+  transition: opacity 0.18s var(--ease);
+}
+.sh-rail.is-open .sh-group + .sh-group .sh-group-title::after {
+  opacity: 0;
 }
 
 .sh-nav-btn {
@@ -132,8 +177,9 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 48px;
-  padding: 6px;
+  height: 52px;
+  min-height: 52px;
+  padding: 7px 6px;
   border: 1px solid transparent;
   border-radius: 15px;
   background: transparent;
@@ -145,11 +191,10 @@
     background-color 0.16s var(--ease),
     border-color 0.16s var(--ease),
     color 0.16s var(--ease),
-    padding 0.24s var(--ease);
+    padding-inline 0.24s var(--ease);
 }
 .sh-rail.is-open .sh-nav-btn {
-  min-height: 52px;
-  padding: 9px 10px;
+  padding: 7px 10px;
   border-radius: 16px;
 }
 .sh-nav-btn:hover {
@@ -165,17 +210,12 @@
   display: grid;
   place-items: center;
   flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  background: var(--surface-2);
-  color: var(--muted);
-  transition: background-color 0.16s, color 0.16s, width 0.2s, height 0.2s;
-}
-.sh-rail.is-open .sh-nav-ico {
   width: 36px;
   height: 36px;
   border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--muted);
+  transition: background-color 0.16s, color 0.16s;
 }
 .sh-nav-btn.on .sh-nav-ico {
   background: var(--terra);
@@ -219,15 +259,15 @@
 .sh-nav-text strong {
   font-size: 14px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .sh-nav-text small {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--muted);
-  line-height: 1.3;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -261,17 +301,18 @@
   display: none;
 }
 .sk-settings .sk-rail-row {
-  padding: 6px;
-  min-height: 48px;
+  padding: 7px 6px;
+  min-height: 52px;
   justify-content: center;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .page:has(.sh-page),
   .sh-rail,
   .sh-nav-btn,
   .sh-nav-text,
   .sh-nav-count,
-  .sh-group-title {
+  .sh-group-title-txt {
     transition-duration: 0.01ms !important;
   }
 }
@@ -915,11 +956,13 @@
   /* Always unfix & expand sidebar on <= 900px so mobile keeps full-width menu list */
   .sh-rail-slot {
     width: 100%;
+    height: auto;
   }
   .sh-rail,
   .sh-rail.is-open {
     position: static;
     top: auto;
+    right: auto;
     width: 100%;
     max-height: none;
     overflow: visible;
@@ -927,20 +970,14 @@
     border-radius: 22px;
     transform: none;
     box-shadow: var(--shadow-sm);
-  }
-  .sh-group + .sh-group {
-    padding-top: 0;
-    border-top: 0;
-  }
-  .sh-group-title {
-    max-height: none;
     opacity: 1;
-    margin-bottom: 4px;
+    pointer-events: auto;
   }
-  .sh-nav-ico {
-    width: 36px;
-    height: 36px;
-    border-radius: 12px;
+  .sh-group-title-txt {
+    opacity: 1;
+  }
+  .sh-group + .sh-group .sh-group-title::after {
+    display: none;
   }
   .sh-nav-dot {
     display: none;
@@ -972,6 +1009,7 @@
     justify-content: flex-start;
   }
   .sh-page.is-mobile-menu .sh-nav-btn {
+    height: auto;
     min-height: 58px;
     padding: 10px 10px;
     border-radius: 14px;
@@ -1005,17 +1043,25 @@
     margin-top: 10px;
   }
   .sh-page.is-mobile-detail .sh-mobile-back {
+    position: relative;
+    z-index: 45;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin: 2px 0 4px;
+    gap: 10px;
+    margin: 2px 0 6px;
+  }
+  .sh-mobile-back-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
   }
   .sh-back-btn {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    min-height: 44px;
+    min-height: 42px;
     padding: 0 14px 0 10px;
     border: 1px solid var(--line);
     border-radius: 999px;

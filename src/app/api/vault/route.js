@@ -5,12 +5,15 @@ import {
   VAULT_COOKIE,
   VAULT_UNLOCK_TTL_SEC,
   addUploadedVaultPhotos,
+  addVaultComment,
   changeVaultPin,
   createVaultFolder,
   createVaultToken,
+  deleteVaultComment,
   deleteVaultFolder,
   deleteVaultPhotos,
   getVaultStatus,
+  listVaultComments,
   listVaultFolders,
   listVaultPhotos,
   movePhotosToVault,
@@ -18,7 +21,10 @@ import {
   moveVaultPhotos,
   removePhotosFromVault,
   renameVaultFolder,
+  replaceVaultImage,
   setupVaultPin,
+  updateVaultPhoto,
+  updateVaultPhotosDate,
   verifyVaultPinForUser,
   verifyVaultToken,
 } from '../../../server/vault';
@@ -28,7 +34,7 @@ export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
-/* GET /api/vault -> returns Private Vault status (hasPin, unlocked, count) and, ONLY when unlocked, the owner's vaulted photos & folders. */
+/* GET /api/vault -> returns Private Vault status (hasPin, unlocked, count) and, ONLY when unlocked, the owner's vaulted photos, folders & comments. */
 export async function GET(req) {
   const auth = await verifyServerSession(req.cookies.get(COOKIE)?.value);
   if (!auth) return unauthorizedResponse(req);
@@ -37,17 +43,17 @@ export async function GET(req) {
   const unlocked = Boolean(vaultToken);
   try {
     const status = await getVaultStatus(auth.userId, unlocked, vaultToken?.exp || null);
-    const [photos, folders] = status.unlocked
-      ? await Promise.all([listVaultPhotos(auth.userId), listVaultFolders(auth.userId)])
-      : [[], []];
-    return NextResponse.json({ ...status, photos, folders }, { headers: NO_STORE });
+    const [photos, folders, comments] = status.unlocked
+      ? await Promise.all([listVaultPhotos(auth.userId), listVaultFolders(auth.userId), listVaultComments(auth.userId)])
+      : [[], [], []];
+    return NextResponse.json({ ...status, photos, folders, comments }, { headers: NO_STORE });
   } catch (e) {
     console.error('vault GET failed:', e.message);
     return NextResponse.json({ error: 'Could not load Private Vault.' }, { status: 502, headers: NO_STORE });
   }
 }
 
-/* POST /api/vault -> setup | unlock | lock | change-pin | add | remove | delete | upload | create-folder | rename-folder | move-folder | delete-folder | move-photos */
+/* POST /api/vault -> setup | unlock | lock | change-pin | add | remove | delete | upload | create-folder | rename-folder | move-folder | delete-folder | move-photos | update-photo | update-dates | replace-image | add-comment | delete-comment */
 export async function POST(req) {
   if (!isSameOrigin(req)) return NextResponse.json({ error: 'Forbidden.' }, { status: 403, headers: NO_STORE });
   const auth = await verifyServerSession(req.cookies.get(COOKIE)?.value);
@@ -66,7 +72,7 @@ export async function POST(req) {
       if (out.error) return NextResponse.json({ error: out.error }, { status: out.status || 400, headers: NO_STORE });
       const token = createVaultToken(auth.userId, auth.sid);
       const status = await getVaultStatus(auth.userId, true, Date.now() + VAULT_UNLOCK_TTL_SEC * 1000);
-      const res = NextResponse.json({ ok: true, ...status, photos: [], folders: [] }, { headers: NO_STORE });
+      const res = NextResponse.json({ ok: true, ...status, photos: [], folders: [], comments: [] }, { headers: NO_STORE });
       if (token) res.cookies.set(VAULT_COOKIE, token, sessionCookieOptions(req, VAULT_UNLOCK_TTL_SEC));
       return res;
     }
@@ -76,19 +82,20 @@ export async function POST(req) {
       if (!out.ok) return NextResponse.json({ error: out.error }, { status: out.status || 401, headers: NO_STORE });
       const token = createVaultToken(auth.userId, auth.sid);
       const exp = Date.now() + VAULT_UNLOCK_TTL_SEC * 1000;
-      const [status, photos, folders] = await Promise.all([
+      const [status, photos, folders, comments] = await Promise.all([
         getVaultStatus(auth.userId, true, exp),
         listVaultPhotos(auth.userId),
         listVaultFolders(auth.userId),
+        listVaultComments(auth.userId),
       ]);
-      const res = NextResponse.json({ ok: true, ...status, photos, folders }, { headers: NO_STORE });
+      const res = NextResponse.json({ ok: true, ...status, photos, folders, comments }, { headers: NO_STORE });
       if (token) res.cookies.set(VAULT_COOKIE, token, sessionCookieOptions(req, VAULT_UNLOCK_TTL_SEC));
       return res;
     }
 
     if (action === 'lock') {
       const status = await getVaultStatus(auth.userId, false, null);
-      const res = NextResponse.json({ ok: true, ...status, photos: [], folders: [] }, { headers: NO_STORE });
+      const res = NextResponse.json({ ok: true, ...status, photos: [], folders: [], comments: [] }, { headers: NO_STORE });
       res.cookies.set(VAULT_COOKIE, '', sessionCookieOptions(req, 0));
       return res;
     }
@@ -165,6 +172,49 @@ export async function POST(req) {
     if (action === 'move-photos') {
       if (!unlocked) return NextResponse.json({ error: 'Unlock your Vault first.' }, { status: 403, headers: NO_STORE });
       const out = await moveVaultPhotos(auth.userId, { ids: body?.ids, folderId: body?.folderId || null });
+      if (out.error) return NextResponse.json({ error: out.error }, { status: out.status || 400, headers: NO_STORE });
+      return NextResponse.json(out, { headers: NO_STORE });
+    }
+
+    if (action === 'update-photo') {
+      if (!unlocked) return NextResponse.json({ error: 'Unlock your Vault first.' }, { status: 403, headers: NO_STORE });
+      const out = await updateVaultPhoto(auth.userId, { id: body?.id, caption: body?.caption, takenAt: body?.takenAt });
+      if (out.error) return NextResponse.json({ error: out.error }, { status: out.status || 400, headers: NO_STORE });
+      return NextResponse.json(out, { headers: NO_STORE });
+    }
+
+    if (action === 'update-dates') {
+      if (!unlocked) return NextResponse.json({ error: 'Unlock your Vault first.' }, { status: 403, headers: NO_STORE });
+      const out = await updateVaultPhotosDate(auth.userId, { ids: body?.ids, date: body?.date, time: body?.time });
+      if (out.error) return NextResponse.json({ error: out.error }, { status: out.status || 400, headers: NO_STORE });
+      return NextResponse.json(out, { headers: NO_STORE });
+    }
+
+    if (action === 'replace-image') {
+      if (!unlocked) return NextResponse.json({ error: 'Unlock your Vault first.' }, { status: 403, headers: NO_STORE });
+      const out = await replaceVaultImage(auth.userId, {
+        id: body?.id,
+        tgMsgId: body?.tgMsgId,
+        thumbMsgId: body?.thumbMsgId,
+        mime: body?.mime,
+        size: body?.size,
+        w: body?.w,
+        h: body?.h,
+      });
+      if (out.error) return NextResponse.json({ error: out.error }, { status: out.status || 400, headers: NO_STORE });
+      return NextResponse.json(out, { headers: NO_STORE });
+    }
+
+    if (action === 'add-comment') {
+      if (!unlocked) return NextResponse.json({ error: 'Unlock your Vault first.' }, { status: 403, headers: NO_STORE });
+      const out = await addVaultComment(auth.userId, { photoId: body?.photoId, text: body?.text });
+      if (out.error) return NextResponse.json({ error: out.error }, { status: out.status || 400, headers: NO_STORE });
+      return NextResponse.json(out, { headers: NO_STORE });
+    }
+
+    if (action === 'delete-comment') {
+      if (!unlocked) return NextResponse.json({ error: 'Unlock your Vault first.' }, { status: 403, headers: NO_STORE });
+      const out = await deleteVaultComment(auth.userId, { id: body?.id });
       if (out.error) return NextResponse.json({ error: out.error }, { status: out.status || 400, headers: NO_STORE });
       return NextResponse.json(out, { headers: NO_STORE });
     }
