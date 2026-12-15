@@ -5,52 +5,58 @@
 
 .sh-page { width: 100%; }
 
-/* Desktop two-column Settings Hub: content left + fixed right sidebar (matching Timeline right circle sidebar) */
+/* Desktop two-column Settings Hub: wide content left + slim collapsible right icon rail */
 .sh-shell {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 276px;
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) 68px;
+  gap: 20px;
   align-items: start;
   margin-top: 22px;
 }
 
 .sh-rail-slot {
-  position: static;
-  width: 276px;
+  position: relative;
+  width: 68px;
   min-width: 0;
 }
 
 .sh-rail {
   position: fixed;
-  top: 204px;
+  top: 184px;
   box-sizing: border-box;
-  width: 276px;
-  max-height: calc(100vh - 228px);
+  width: 68px;
+  max-height: calc(100vh - 208px);
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
-  z-index: 5;
+  z-index: 25;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 24px;
-  padding: 14px;
+  border-radius: 22px;
+  padding: 12px 10px;
   box-shadow: var(--shadow-sm);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 10px;
+  transform: translateX(0);
+  transition:
+    width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.24s var(--ease),
+    box-shadow 0.26s var(--ease),
+    border-color 0.22s var(--ease);
+  will-change: width, transform;
 }
 
-@media (min-width: 901px) and (max-width: 1180px) {
-  .sh-shell {
-    grid-template-columns: minmax(0, 1fr) 244px;
-    gap: 18px;
-  }
-  .sh-rail-slot,
-  .sh-rail {
-    width: 244px;
-  }
+/* Smooth leftward expansion on hover / keyboard focus: right edge stays pinned to the rail slot */
+.sh-rail.is-open {
+  width: 268px;
+  padding: 14px;
+  transform: translateX(-200px);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-lg);
 }
 
 .sh-rail-user {
@@ -82,20 +88,43 @@
 .sh-rail-groups {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px;
+  gap: 10px;
   min-width: 0;
+  transition: gap 0.22s var(--ease);
+}
+.sh-rail.is-open .sh-rail-groups {
+  gap: 14px;
 }
 .sh-group {
   display: grid;
   gap: 4px;
 }
+.sh-group + .sh-group {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  transition: padding-top 0.22s var(--ease), border-color 0.22s var(--ease);
+}
+.sh-rail.is-open .sh-group + .sh-group {
+  padding-top: 0;
+  border-top-color: transparent;
+}
 .sh-group-title {
-  margin: 0 0 4px;
+  margin: 0;
   padding: 0 10px;
   font-size: 12px;
   font-weight: 700;
   color: var(--muted);
   letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transition: max-height 0.24s var(--ease), opacity 0.2s var(--ease), margin-bottom 0.22s var(--ease);
+}
+.sh-rail.is-open .sh-group-title {
+  max-height: 24px;
+  opacity: 1;
+  margin-bottom: 4px;
 }
 
 .sh-nav-btn {
@@ -103,15 +132,25 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 52px;
-  padding: 9px 10px;
+  min-height: 48px;
+  padding: 6px;
   border: 1px solid transparent;
-  border-radius: 16px;
+  border-radius: 15px;
   background: transparent;
   color: var(--text);
   text-align: left;
   cursor: pointer;
-  transition: background-color 0.16s var(--ease), border-color 0.16s var(--ease), color 0.16s var(--ease);
+  overflow: hidden;
+  transition:
+    background-color 0.16s var(--ease),
+    border-color 0.16s var(--ease),
+    color 0.16s var(--ease),
+    padding 0.24s var(--ease);
+}
+.sh-rail.is-open .sh-nav-btn {
+  min-height: 52px;
+  padding: 9px 10px;
+  border-radius: 16px;
 }
 .sh-nav-btn:hover {
   background: var(--surface-2);
@@ -122,25 +161,60 @@
 }
 
 .sh-nav-ico {
+  position: relative;
   display: grid;
   place-items: center;
   flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  color: var(--muted);
+  transition: background-color 0.16s, color 0.16s, width 0.2s, height 0.2s;
+}
+.sh-rail.is-open .sh-nav-ico {
   width: 36px;
   height: 36px;
   border-radius: 12px;
-  background: var(--surface-2);
-  color: var(--muted);
-  transition: background-color 0.16s, color 0.16s;
 }
 .sh-nav-btn.on .sh-nav-ico {
   background: var(--terra);
   color: var(--ink);
 }
+.sh-nav-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text);
+  border: 1.5px solid var(--surface);
+  transition: opacity 0.18s var(--ease), transform 0.18s var(--ease);
+}
+.sh-nav-btn.on .sh-nav-dot {
+  background: var(--ink);
+  border-color: var(--terra);
+}
+.sh-rail.is-open .sh-nav-dot {
+  opacity: 0;
+  transform: scale(0.5);
+}
+
 .sh-nav-text {
   display: grid;
   min-width: 0;
   flex: 1;
   gap: 1px;
+  opacity: 0;
+  transform: translateX(8px);
+  pointer-events: none;
+  transition: opacity 0.18s var(--ease), transform 0.22s var(--ease);
+}
+.sh-rail.is-open .sh-nav-text {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
 }
 .sh-nav-text strong {
   font-size: 14px;
@@ -165,6 +239,11 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   padding-right: 4px;
+  opacity: 0;
+  transition: opacity 0.18s var(--ease);
+}
+.sh-rail.is-open .sh-nav-count {
+  opacity: 1;
 }
 .sh-nav-btn.on .sh-nav-count {
   color: var(--text);
@@ -174,6 +253,27 @@
   display: none;
   flex: none;
   color: var(--muted);
+}
+
+/* Skeleton collapsed rail alignment on desktop */
+.sk-settings .sk-rail-grp,
+.sk-settings .sk-rail-txt {
+  display: none;
+}
+.sk-settings .sk-rail-row {
+  padding: 6px;
+  min-height: 48px;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sh-rail,
+  .sh-nav-btn,
+  .sh-nav-text,
+  .sh-nav-count,
+  .sh-group-title {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .sh-content {
@@ -812,11 +912,12 @@
     margin-top: 12px;
   }
 
-  /* Always unfix sidebar on <= 900px so it never floats over content (including skeletons) */
+  /* Always unfix & expand sidebar on <= 900px so mobile keeps full-width menu list */
   .sh-rail-slot {
     width: 100%;
   }
-  .sh-rail {
+  .sh-rail,
+  .sh-rail.is-open {
     position: static;
     top: auto;
     width: 100%;
@@ -824,6 +925,38 @@
     overflow: visible;
     padding: 12px;
     border-radius: 22px;
+    transform: none;
+    box-shadow: var(--shadow-sm);
+  }
+  .sh-group + .sh-group {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .sh-group-title {
+    max-height: none;
+    opacity: 1;
+    margin-bottom: 4px;
+  }
+  .sh-nav-ico {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+  }
+  .sh-nav-dot {
+    display: none;
+  }
+  .sh-nav-text,
+  .sh-nav-count {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+  .sk-settings .sk-rail-grp,
+  .sk-settings .sk-rail-txt {
+    display: grid;
+  }
+  .sk-settings .sk-rail-grp {
+    display: block;
   }
 
   /* Single-column Settings menu list on mobile root */
@@ -836,6 +969,7 @@
   .sh-page.is-mobile-menu .sk-rail-row {
     min-height: 58px;
     padding: 10px;
+    justify-content: flex-start;
   }
   .sh-page.is-mobile-menu .sh-nav-btn {
     min-height: 58px;

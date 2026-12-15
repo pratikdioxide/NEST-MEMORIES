@@ -202,6 +202,16 @@ alter table login_sessions add column if not exists alert_dismissed_at timestamp
 /* Private Vault: per-user PIN-locked hidden folder. Vaulted photos are completely excluded from the main library and blocked from media routes unless unlocked by vault_owner. */
 alter table photos add column if not exists vault_owner text;
 create index if not exists photos_vault_owner_idx on photos (vault_owner) where vault_owner is not null;
+alter table photos add column if not exists vault_folder_id text;
+create index if not exists photos_vault_folder_idx on photos (vault_owner, vault_folder_id) where vault_owner is not null;
+create table if not exists vault_folders (
+  id text primary key,
+  owner text not null,
+  parent_id text,
+  name text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists vault_folders_owner_idx on vault_folders (owner, parent_id);
 create table if not exists vault_pins (
   user_id text primary key,
   pin_hash text not null,

@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Icon from './Icon';
 import VideoPlayer from './VideoPlayer';
@@ -9,6 +9,9 @@ import { confirmDialog } from '../core/confirm';
 import { notify } from '../core/toast';
 import { fmtBytes, fmtDate } from '../core/utils';
 import { downloadPhotos } from '../core/download';
+import { MAX_BYTES, isImage, isVideo, uploadMany } from '../core/media';
+import { detectTakenAt, makeTaken } from '../core/photoDate';
+import { flattenVaultFolders, getFolderView, normalizeFolderName } from '../core/vaultFolders.mjs';
 import { VAULT_PENDING_KEY, purgeSwThumbCache } from '../core/vaultClient';
 
 const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -17,9 +20,21 @@ function inflateVaultPhoto(p) {
   const vq = (first) => (p.ev ? `${first}v=${p.ev}` : '');
   return {
     ...p,
+    vaultFolderId: p.vaultFolderId || null,
     src: `/api/media/${p.id}${vq('?')}`,
     thumb: p.th ? `/api/media/${p.id}?thumb=1${vq('&')}` : null,
   };
+}
+
+function formatFolderCounts(stats) {
+  const parts = [];
+  if (stats.directFolders > 0) {
+    parts.push(`${stats.directFolders} ${stats.directFolders === 1 ? 'subfolder' : 'subfolders'}`);
+  }
+  if (stats.totalPhotos > 0) {
+    parts.push(`${stats.totalPhotos} ${stats.totalPhotos === 1 ? 'item' : 'items'}`);
+  }
+  return parts.length ? parts.join(' · ') : 'Empty';
 }
 
 function PinDots({ length, max = 8, error }) {
@@ -96,9 +111,9 @@ function ChangePinModal({ onClose }) {
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) {
-        setError(d.error || 'Could not update PIN.');
+        setError(d.error || 'Could not update password.');
       } else {
-        notify({ key: 'vault-pin', type: 'success', title: 'Vault PIN updated' });
+        notify({ key: 'vault-pin', type: 'success', title: 'Vault password updated' });
         onClose();
       }
     } catch {
@@ -109,13 +124,14 @@ function ChangePinModal({ onClose }) {
   };
 
   return (
-    <div className="modal-bg" role="dialog" aria-modal="true" aria-label="Change Vault PIN" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <form className="modal pv-pin-modal" onSubmit={submit}>
+    <div className="modal pv-modal-root" role="dialog" aria-modal="true" aria-label="Change Vault password">
+      <div className="lb-scrim" onClick={onClose} />
+      <form className="modal-card pv-pin-modal" onSubmit={submit}>
         <div className="pv-pin-modal-head">
-          <h3>Change Vault PIN</h3>
+          <h3>Change Vault password</h3>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
         </div>
-        <p className="card-sub">Use 4 to 8 digits. Only you can unlock your Private Vault.</p>
+        <p className="card-sub">Use a 4 to 8 digit PIN. Only you can unlock your Private Vault.</p>
         <label className="lbl">
           <span>Current PIN</span>
           <input className="field" type="password" inputMode="numeric" pattern="[0-9]*" maxLength={8} value={currentPin} onChange={(e) => setCurrentPin(cleanDigits(e.target.value))} autoComplete="off" autoFocus />
@@ -131,14 +147,242 @@ function ChangePinModal({ onClose }) {
         {error && <p className="pv-err" role="alert">{error}</p>}
         <div className="pv-pin-modal-foot">
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Saving…' : 'Update PIN'}</button>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Saving…' : 'Update password'}</button>
         </div>
       </form>
     </div>
   );
 }
 
-function VaultLightbox({ photos, index, onChangeIndex, onClose, onRestore, onDelete }) {
+function VaultFolderNameModal({ mode, parentName, initialName = '', onSubmit, onClose }) {
+  const [name, setName] = useState(initialName);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const title = mode === 'rename'
+    ? 'Rename folder'
+    : parentName
+      ? 'New subfolder'
+      : 'New folder';
+  const subtitle = mode === 'rename'
+    ? 'Choose a new name for this Vault folder.'
+    : parentName
+      ? `Will be created inside “${parentName}”.`
+      : 'Organize private photos and videos inside your Vault.';
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const clean = normalizeFolderName(name);
+    if (!clean) {
+      setError('Enter a folder name.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const err = await onSubmit(clean);
+      if (err) setError(err);
+      else onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="modal pv-modal-root" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="lb-scrim" onClick={onClose} />
+      <form className="modal-card pv-pin-modal" onSubmit={submit}>
+        <div className="pv-pin-modal-head">
+          <h3>{title}</h3>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
+        </div>
+        <p className="card-sub">{subtitle}</p>
+        <label className="lbl">
+          <span>Folder name</span>
+          <input
+            className="field"
+            type="text"
+            maxLength={80}
+            value={name}
+            onChange={(e) => { setError(''); setName(e.target.value); }}
+            placeholder="e.g. Personal docs, Trips…"
+            autoComplete="off"
+            autoFocus
+          />
+        </label>
+        {error && <p className="pv-err" role="alert">{error}</p>}
+        <div className="pv-pin-modal-foot">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !normalizeFolderName(name)}>
+            {busy ? 'Saving…' : mode === 'rename' ? 'Save name' : 'Create folder'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function VaultMoveModal({ moveTarget, folders, photos, onMove, onCreateFolder, onClose }) {
+  const isFolderMove = moveTarget.kind === 'folder';
+  const excludeSubtreeOf = isFolderMove ? moveTarget.folder.id : null;
+  const currentParentId = isFolderMove
+    ? (moveTarget.folder.parentId || null)
+    : (moveTarget.currentFolderId ?? undefined);
+
+  const [destId, setDestId] = useState(currentParentId === undefined ? null : currentParentId);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const rows = useMemo(
+    () => flattenVaultFolders(folders, photos, { excludeSubtreeOf }),
+    [folders, photos, excludeSubtreeOf],
+  );
+
+  const rootCount = useMemo(() => {
+    const validIds = new Set(folders.map((f) => f.id));
+    return photos.filter((p) => !p.vaultFolderId || !validIds.has(p.vaultFolderId)).length;
+  }, [folders, photos]);
+
+  const title = isFolderMove
+    ? `Move “${moveTarget.folder.name}”`
+    : moveTarget.ids.length === 1
+      ? 'Move item to folder'
+      : `Move ${moveTarget.ids.length} items`;
+
+  const submitMove = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const err = await onMove(destId);
+      if (err) setError(err);
+      else onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleQuickCreate = async (e) => {
+    e.preventDefault();
+    const clean = normalizeFolderName(newName);
+    if (!clean) return;
+    setBusy(true);
+    setError('');
+    try {
+      const created = await onCreateFolder(clean, destId);
+      if (created?.error) {
+        setError(created.error);
+      } else if (created?.folder) {
+        setDestId(created.folder.id);
+        setNewName('');
+        setCreating(false);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="modal pv-modal-root" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="lb-scrim" onClick={onClose} />
+      <div className="modal-card pv-move-modal">
+        <div className="pv-pin-modal-head">
+          <h3>{title}</h3>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
+        </div>
+        <p className="card-sub">
+          {isFolderMove
+            ? 'Choose a parent folder, or place it at the top level of your Vault.'
+            : 'Choose a folder, or move to Lobby (not inside any folder).'}
+        </p>
+
+        <div className="pv-move-list" role="radiogroup" aria-label="Destination folder">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={destId === null}
+            className={`pv-move-row ${destId === null ? 'is-on' : ''}`}
+            onClick={() => setDestId(null)}
+          >
+            <span className="pv-move-ico"><Icon name="lobby" size={16} /></span>
+            <span className="pv-move-lbl">
+              <strong>{isFolderMove ? 'Vault (top level)' : 'Lobby'}</strong>
+              <small>{isFolderMove ? 'Show in top Folders section' : `${rootCount} ${rootCount === 1 ? 'item' : 'items'} · No folder`}</small>
+            </span>
+            {destId === null && <span className="pv-move-chk"><Icon name="check" size={15} strokeWidth={2.6} /></span>}
+          </button>
+
+          {rows.map(({ folder, depth, disabled, stats }) => {
+            const on = destId === folder.id;
+            return (
+              <button
+                key={folder.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                disabled={disabled}
+                className={`pv-move-row ${on ? 'is-on' : ''} ${disabled ? 'is-disabled' : ''}`}
+                style={{ paddingLeft: `${12 + Math.min(depth, 5) * 18}px` }}
+                onClick={() => !disabled && setDestId(folder.id)}
+              >
+                <span className="pv-move-ico"><Icon name="folder" size={16} /></span>
+                <span className="pv-move-lbl">
+                  <strong>{folder.name}</strong>
+                  <small>{formatFolderCounts(stats)}</small>
+                </span>
+                {on && <span className="pv-move-chk"><Icon name="check" size={15} strokeWidth={2.6} /></span>}
+              </button>
+            );
+          })}
+        </div>
+
+        {creating ? (
+          <form className="pv-move-new" onSubmit={handleQuickCreate}>
+            <input
+              className="field"
+              type="text"
+              maxLength={80}
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder={destId ? 'New subfolder name…' : 'New folder name…'}
+              autoFocus
+            />
+            <button type="submit" className="btn btn-primary btn-xs" disabled={busy || !normalizeFolderName(newName)}>Add</button>
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => { setCreating(false); setNewName(''); }}>Cancel</button>
+          </form>
+        ) : (
+          <button type="button" className="pv-move-new-trigger" onClick={() => setCreating(true)}>
+            <Icon name="plus" size={14} />
+            <span>{destId ? 'New subfolder inside selected' : 'New folder'}</span>
+          </button>
+        )}
+
+        {error && <p className="pv-err" role="alert">{error}</p>}
+        <div className="pv-pin-modal-foot">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={submitMove}>
+            {busy ? 'Moving…' : 'Move here'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function VaultLightbox({ photos, index, onChangeIndex, onClose, onMove, onRestore, onDelete }) {
   const photo = photos[index];
   const go = useCallback((d) => {
     if (!photos.length) return;
@@ -172,6 +416,9 @@ function VaultLightbox({ photos, index, onChangeIndex, onClose, onRestore, onDel
             <span>{index + 1} of {photos.length} · {fmtDate(photo.takenAt)}{photo.size > 0 ? ` · ${fmtBytes(photo.size)}` : ''}</span>
           </div>
           <div className="pv-lb-actions">
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => onMove([photo.id], photo.vaultFolderId || null)}>
+              <Icon name="folder" size={15} /><span>Move to</span>
+            </button>
             <button type="button" className="btn btn-ghost btn-xs" onClick={() => downloadPhotos([photo])}>
               <Icon name="download" size={15} /><span>Download</span>
             </button>
@@ -204,12 +451,50 @@ function VaultLightbox({ photos, index, onChangeIndex, onClose, onRestore, onDel
   );
 }
 
+function FolderCover({ covers }) {
+  if (!covers || !covers.length) {
+    return (
+      <div className="pv-folder-cover is-empty" aria-hidden="true">
+        <Icon name="folder" size={26} strokeWidth={1.8} />
+      </div>
+    );
+  }
+  if (covers.length === 1) {
+    const p = covers[0];
+    return (
+      <div className="pv-folder-cover is-one" aria-hidden="true">
+        {p.kind === 'video' && !p.thumb ? (
+          <video src={p.src} muted playsInline preload="metadata" />
+        ) : (
+          <img src={p.thumb || p.src} alt="" loading="lazy" draggable={false} />
+        )}
+      </div>
+    );
+  }
+  const tiles = covers.slice(0, 4);
+  return (
+    <div className={`pv-folder-cover is-grid n-${tiles.length}`} aria-hidden="true">
+      {tiles.map((p) => (
+        <span key={p.id} className="pv-folder-cell">
+          {p.kind === 'video' && !p.thumb ? (
+            <video src={p.src} muted playsInline preload="metadata" />
+          ) : (
+            <img src={p.thumb || p.src} alt="" loading="lazy" draggable={false} />
+          )}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export default function VaultTab({ embedded = false, onCountChange }) {
   const me = useSession();
   const { refresh } = useLibrary();
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState({ hasPin: false, unlocked: false, count: 0, expiresAt: null });
   const [photos, setPhotos] = useState([]);
+  const [folders, setFolders] = useState([]);
+  const [currentFolderId, setCurrentFolderId] = useState(null);
   const [pin, setPin] = useState('');
   const [setupStep, setSetupStep] = useState('create'); // 'create' | 'confirm'
   const [firstPin, setFirstPin] = useState('');
@@ -218,7 +503,16 @@ export default function VaultTab({ embedded = false, onCountChange }) {
   const [selected, setSelected] = useState(() => new Set());
   const [viewerIndex, setViewerIndex] = useState(null);
   const [changePinOpen, setChangePinOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [openFolderMenuId, setOpenFolderMenuId] = useState(null);
+  const [folderModal, setFolderModal] = useState(null); // { mode: 'create'|'rename', parentId, parentName, folder? }
+  const [moveTarget, setMoveTarget] = useState(null); // { kind: 'photos', ids, currentFolderId } | { kind: 'folder', folder }
+  const [uploadProgress, setUploadProgress] = useState(null); // { total, done, pct }
+
   const pinInputRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const headerActionsRef = useRef(null);
 
   const reportCount = useCallback((n) => {
     if (typeof onCountChange === 'function') onCountChange(Number(n || 0));
@@ -232,6 +526,7 @@ export default function VaultTab({ embedded = false, onCountChange }) {
       const cnt = Number(d.count || 0);
       setStatus({ hasPin: Boolean(d.hasPin), unlocked: Boolean(d.unlocked), count: cnt, expiresAt: d.expiresAt || null });
       setPhotos((d.photos || []).map(inflateVaultPhoto));
+      setFolders(Array.isArray(d.folders) ? d.folders : []);
       reportCount(cnt);
     } catch {
       setError('Could not load Private Vault.');
@@ -242,6 +537,33 @@ export default function VaultTab({ embedded = false, onCountChange }) {
 
   useEffect(() => { loadVault(); }, [loadVault]);
 
+  // Close popovers & dropdowns on outside click or Escape
+  useEffect(() => {
+    if (!infoOpen && !menuOpen && !openFolderMenuId) return undefined;
+    const onDown = (e) => {
+      if (headerActionsRef.current && !headerActionsRef.current.contains(e.target)) {
+        setInfoOpen(false);
+        setMenuOpen(false);
+      }
+      if (openFolderMenuId && !e.target.closest?.('.pv-folder-menu-wrap')) {
+        setOpenFolderMenuId(null);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setInfoOpen(false);
+        setMenuOpen(false);
+        setOpenFolderMenuId(null);
+      }
+    };
+    document.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [infoOpen, menuOpen, openFolderMenuId]);
+
   // Auto-lock right when the 15-minute unlock cookie expires.
   useEffect(() => {
     if (!status.unlocked || !status.expiresAt) return undefined;
@@ -249,8 +571,12 @@ export default function VaultTab({ embedded = false, onCountChange }) {
     const t = setTimeout(() => {
       setStatus((s) => ({ ...s, unlocked: false, expiresAt: null }));
       setPhotos([]);
+      setFolders([]);
+      setCurrentFolderId(null);
       setSelected(new Set());
       setViewerIndex(null);
+      setInfoOpen(false);
+      setMenuOpen(false);
       notify({ key: 'vault-lock', type: 'info', title: 'Private Vault locked automatically' });
     }, Math.min(ms, 2147483000));
     return () => clearTimeout(t);
@@ -315,6 +641,7 @@ export default function VaultTab({ embedded = false, onCountChange }) {
         const cnt = Number(d.count || 0);
         setStatus({ hasPin: true, unlocked: true, count: cnt, expiresAt: d.expiresAt || null });
         setPhotos((d.photos || []).map(inflateVaultPhoto));
+        setFolders(Array.isArray(d.folders) ? d.folders : []);
         reportCount(cnt);
         setPin('');
         setFirstPin('');
@@ -346,6 +673,7 @@ export default function VaultTab({ embedded = false, onCountChange }) {
         const cnt = Number(d.count || 0);
         setStatus({ hasPin: true, unlocked: true, count: cnt, expiresAt: d.expiresAt || null });
         setPhotos((d.photos || []).map(inflateVaultPhoto));
+        setFolders(Array.isArray(d.folders) ? d.folders : []);
         reportCount(cnt);
         setPin('');
       }
@@ -378,7 +706,28 @@ export default function VaultTab({ embedded = false, onCountChange }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [loading, status.unlocked, status.hasPin, changePinOpen, pin.length, busy, handleUnlockSubmit, handleSetupSubmit]);
 
+  const view = useMemo(
+    () => getFolderView(folders, photos, currentFolderId),
+    [folders, photos, currentFolderId],
+  );
+
+  // If the open folder was deleted elsewhere, fall back cleanly to Vault root
+  useEffect(() => {
+    if (currentFolderId && !view.currentFolder) {
+      setCurrentFolderId(null);
+    }
+  }, [currentFolderId, view.currentFolder]);
+
+  const openFolder = (folderId) => {
+    setCurrentFolderId(folderId || null);
+    setSelected(new Set());
+    setViewerIndex(null);
+    setOpenFolderMenuId(null);
+  };
+
   const lockNow = async () => {
+    setMenuOpen(false);
+    setInfoOpen(false);
     setBusy(true);
     try {
       await fetch('/api/vault', {
@@ -389,9 +738,214 @@ export default function VaultTab({ embedded = false, onCountChange }) {
     } finally {
       setStatus((s) => ({ ...s, unlocked: false, expiresAt: null }));
       setPhotos([]);
+      setFolders([]);
+      setCurrentFolderId(null);
       setSelected(new Set());
       setViewerIndex(null);
       setBusy(false);
+    }
+  };
+
+  /* Direct upload into Private Vault (current folder or Lobby when at root) */
+  const handleDirectUpload = async (fileList) => {
+    const all = [...(fileList || [])].filter((f) => isImage(f) || isVideo(f));
+    if (!all.length) {
+      notify({ key: 'vault-up', type: 'error', title: 'Only photos and videos can be added.' });
+      return;
+    }
+    const valid = all.filter((f) => f.size <= MAX_BYTES).slice(0, 60);
+    if (valid.length < all.length) {
+      notify({ key: 'vault-up-skip', type: 'info', title: 'Some files skipped', text: 'Files up to 2 GB are supported.' });
+    }
+    if (!valid.length) return;
+
+    const targetFolderId = view.currentFolderId;
+    const states = valid.map(() => 'wait');
+    const pcts = valid.map(() => 0);
+    const updateBar = () => {
+      const done = states.filter((x) => x === 'done' || x === 'fail').length;
+      const pct = Math.min(100, Math.round(valid.reduce((acc, _, i) => acc + (states[i] === 'done' || states[i] === 'fail' ? 100 : pcts[i]), 0) / valid.length));
+      setUploadProgress({ total: valid.length, done, pct });
+    };
+    updateBar();
+
+    try {
+      const takenList = await Promise.all(valid.map((f) => detectTakenAt(f).catch(() => null)));
+      const res = await uploadMany(valid, {
+        onState: (i, st) => { states[i] = st; updateBar(); },
+        onPct: (i, p) => { pcts[i] = p; updateBar(); },
+      });
+
+      const items = [];
+      let lastErr = '';
+      res.forEach((r, i) => {
+        if (r.ok) {
+          const dt = takenList[i];
+          const takenAt = dt?.date ? makeTaken(dt.date, dt.time || '12:00') : new Date().toISOString();
+          items.push({ ...r.value, takenAt, caption: '' });
+        } else {
+          lastErr = r.error || 'Upload failed.';
+        }
+      });
+
+      if (!items.length) {
+        notify({ key: 'vault-up', type: 'error', title: 'Could not add photos', text: lastErr || 'Please try again.' });
+        return;
+      }
+
+      const saveRes = await fetch('/api/vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'upload', folderId: targetFolderId, items }),
+      });
+      const d = await saveRes.json().catch(() => ({}));
+      if (!saveRes.ok) {
+        notify({ key: 'vault-up', type: 'error', title: d.error || 'Could not save to Vault.' });
+        return;
+      }
+
+      const added = (d.photos || []).map(inflateVaultPhoto);
+      if (added.length) {
+        setPhotos((prev) => [...added, ...prev]);
+        setStatus((s) => {
+          const nextCount = s.count + added.length;
+          reportCount(nextCount);
+          return { ...s, count: nextCount };
+        });
+        notify({
+          key: 'vault-up-ok',
+          type: 'success',
+          title: added.length === 1 ? 'Added to Private Vault' : `${added.length} items added to Private Vault`,
+          text: view.currentFolder ? `Saved inside “${view.currentFolder.name}”.` : 'Saved in Vault Lobby.',
+        });
+      }
+    } catch {
+      notify({ key: 'vault-up', type: 'error', title: 'Upload failed. Please try again.' });
+    } finally {
+      setUploadProgress(null);
+    }
+  };
+
+  /* Folder CRUD */
+  const createFolderAction = async (name, parentId = null) => {
+    try {
+      const r = await fetch('/api/vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create-folder', name, parentId }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return { error: d.error || 'Could not create folder.' };
+      if (d.folder) {
+        setFolders((prev) => [...prev, d.folder]);
+        notify({ key: 'vault-folder', type: 'success', title: `Folder “${d.folder.name}” created` });
+      }
+      return d;
+    } catch {
+      return { error: 'Could not reach the server.' };
+    }
+  };
+
+  const renameFolderAction = async (id, name) => {
+    try {
+      const r = await fetch('/api/vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'rename-folder', id, name }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return d.error || 'Could not rename folder.';
+      if (d.folder) {
+        setFolders((prev) => prev.map((f) => (f.id === d.folder.id ? d.folder : f)));
+        notify({ key: 'vault-folder', type: 'success', title: 'Folder renamed' });
+      }
+      return null;
+    } catch {
+      return 'Could not reach the server.';
+    }
+  };
+
+  const deleteFolderAction = async (folder) => {
+    setOpenFolderMenuId(null);
+    const parent = folder.parentId ? folders.find((f) => f.id === folder.parentId) : null;
+    const destLabel = parent ? `“${parent.name}”` : 'Vault Lobby';
+    const ok = await confirmDialog({
+      title: `Delete folder “${folder.name}”?`,
+      text: `Any photos, videos, and subfolders inside will safely move to ${destLabel}. Nothing will be deleted.`,
+      confirmLabel: 'Delete folder',
+      danger: true,
+      icon: 'trash',
+    });
+    if (!ok) return;
+
+    setBusy(true);
+    try {
+      const r = await fetch('/api/vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete-folder', id: folder.id }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        notify({ key: 'vault-err', type: 'error', title: d.error || 'Could not delete folder.' });
+        return;
+      }
+      const nextParent = d.movedToParentId || null;
+      setFolders((prev) => prev
+        .filter((f) => f.id !== folder.id)
+        .map((f) => (f.parentId === folder.id ? { ...f, parentId: nextParent } : f)));
+      setPhotos((prev) => prev.map((p) => (p.vaultFolderId === folder.id ? { ...p, vaultFolderId: nextParent } : p)));
+      if (currentFolderId === folder.id) setCurrentFolderId(nextParent);
+      notify({ key: 'vault-folder', type: 'success', title: `Deleted “${folder.name}”`, text: `Contents moved to ${destLabel}.` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMoveSubmit = async (destFolderId) => {
+    if (!moveTarget) return null;
+    try {
+      if (moveTarget.kind === 'folder') {
+        const r = await fetch('/api/vault', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'move-folder', id: moveTarget.folder.id, parentId: destFolderId }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) return d.error || 'Could not move folder.';
+        if (d.folder) {
+          setFolders((prev) => prev.map((f) => (f.id === d.folder.id ? d.folder : f)));
+          const destName = destFolderId ? folders.find((f) => f.id === destFolderId)?.name : null;
+          notify({
+            key: 'vault-move',
+            type: 'success',
+            title: destName ? `Moved “${d.folder.name}” into “${destName}”` : `Moved “${d.folder.name}” to Vault top level`,
+          });
+        }
+        return null;
+      }
+
+      const ids = [...moveTarget.ids];
+      const r = await fetch('/api/vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'move-photos', ids, folderId: destFolderId }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return d.error || 'Could not move items.';
+      const movedSet = new Set(d.ids || ids);
+      setPhotos((prev) => prev.map((p) => (movedSet.has(p.id) ? { ...p, vaultFolderId: d.folderId || null } : p)));
+      setSelected(new Set());
+      setViewerIndex(null);
+      const destName = destFolderId ? folders.find((f) => f.id === destFolderId)?.name : 'Vault Lobby';
+      notify({
+        key: 'vault-move',
+        type: 'success',
+        title: movedSet.size === 1 ? `Moved to ${destName || 'folder'}` : `${movedSet.size} items moved to ${destName || 'folder'}`,
+      });
+      return null;
+    } catch {
+      return 'Could not reach the server.';
     }
   };
 
@@ -549,52 +1103,197 @@ export default function VaultTab({ embedded = false, onCountChange }) {
   }
 
   /* Unlocked Private Vault */
-  const selPhotos = photos.filter((p) => selected.has(p.id));
+  const visibleItems = view.items;
+  const selPhotos = visibleItems.filter((p) => selected.has(p.id));
+  const allVisibleSelected = visibleItems.length > 0 && visibleItems.every((p) => selected.has(p.id));
+  const summaryParts = [];
+  if (folders.length > 0) summaryParts.push(`${folders.length} ${folders.length === 1 ? 'folder' : 'folders'}`);
+  if (photos.length > 0) summaryParts.push(`${photos.length} hidden ${photos.length === 1 ? 'item' : 'items'}`);
+  const headerSub = summaryParts.length
+    ? summaryParts.join(' · ')
+    : 'Hidden from All photos, Timeline, Events, Search, and other accounts.';
+
+  const headerControls = (
+    <div className="pv-head-actions" ref={headerActionsRef}>
+      <div className="pv-pop-anchor">
+        <button
+          type="button"
+          className={`pv-head-icon-btn ${infoOpen ? 'is-on' : ''}`}
+          aria-label="Vault security info"
+          aria-expanded={infoOpen}
+          onClick={() => { setInfoOpen((v) => !v); setMenuOpen(false); }}
+        >
+          <Icon name="info" size={18} strokeWidth={2} />
+        </button>
+        {infoOpen && (
+          <div className="pv-info-pop" role="dialog" aria-label="Private Vault info">
+            <strong>Auto-locks after 15 minutes of inactivity.</strong>
+            <p>Hidden from All photos, Timeline, Events, Search, and other accounts.</p>
+          </div>
+        )}
+      </div>
+
+      <div className="pv-pop-anchor">
+        <button
+          type="button"
+          className={`pv-head-icon-btn ${menuOpen ? 'is-on' : ''}`}
+          aria-label="Vault menu"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => { setMenuOpen((v) => !v); setInfoOpen(false); }}
+        >
+          <Icon name="more" size={19} strokeWidth={2} />
+        </button>
+        {menuOpen && (
+          <div className="pv-more-menu" role="menu" aria-label="Private Vault actions">
+            <button
+              type="button"
+              role="menuitem"
+              className="pv-menu-item"
+              disabled={Boolean(uploadProgress)}
+              onClick={() => { setMenuOpen(false); fileInputRef.current?.click(); }}
+            >
+              <Icon name="plus" size={16} strokeWidth={2.2} />
+              <span>Add photo</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="pv-menu-item"
+              onClick={() => { setMenuOpen(false); setChangePinOpen(true); }}
+            >
+              <Icon name="key" size={16} strokeWidth={2} />
+              <span>Change password</span>
+            </button>
+            <hr className="pv-menu-sep" />
+            <button
+              type="button"
+              role="menuitem"
+              className="pv-menu-item"
+              disabled={busy}
+              onClick={lockNow}
+            >
+              <Icon name="lock" size={16} strokeWidth={2} />
+              <span>Lock now</span>
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const completelyEmptyAtRoot = !view.currentFolder && photos.length === 0 && folders.length === 0;
 
   return (
     <div className={`${rootCls} pv-unlocked`}>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const picked = e.target.files;
+          e.target.value = '';
+          if (picked?.length) handleDirectUpload(picked);
+        }}
+      />
+
       {embedded ? (
         <section className="card-a sh-panel pv-emb-head">
           <div className="pv-head">
-            <div>
+            <div className="pv-head-copy">
               <p className="eyebrow">PIN-protected · Only visible to {me?.name}</p>
               <h2>Private Vault</h2>
-              <p className="card-sub" style={{ marginBottom: 0 }}>
-                {photos.length === 0
-                  ? 'Hidden from All photos, Timeline, Events, Search, and other accounts.'
-                  : `${photos.length} hidden ${photos.length === 1 ? 'item' : 'items'} · Auto-locks after 15 minutes of inactivity.`}
-              </p>
+              <p className="card-sub" style={{ marginBottom: 0 }}>{headerSub}</p>
             </div>
-            <div className="pv-head-actions">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChangePinOpen(true)}>
-                <Icon name="key" size={16} /><span>Change PIN</span>
-              </button>
-              <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={lockNow}>
-                <Icon name="lock" size={16} /><span>Lock now</span>
-              </button>
-            </div>
+            {headerControls}
           </div>
         </section>
       ) : (
         <header className="ap-head pv-head">
-          <div>
+          <div className="pv-head-copy">
             <p className="eyebrow">PIN-protected · Only visible to {me?.name}</p>
             <h1>Private Vault</h1>
-            <p>
-              {photos.length === 0
-                ? 'Hidden from All photos, Timeline, Events, Search, and other accounts.'
-                : `${photos.length} hidden ${photos.length === 1 ? 'item' : 'items'} · Auto-locks after 15 minutes of inactivity.`}
-            </p>
+            <p>{headerSub}</p>
           </div>
-          <div className="pv-head-actions">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChangePinOpen(true)}>
-              <Icon name="key" size={16} /><span>Change PIN</span>
-            </button>
-            <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={lockNow}>
-              <Icon name="lock" size={16} /><span>Lock now</span>
-            </button>
-          </div>
+          {headerControls}
         </header>
+      )}
+
+      {uploadProgress && (
+        <div className="pv-upload-bar" role="status" aria-live="polite">
+          <div className="pv-upload-bar-top">
+            <span>
+              Adding {uploadProgress.total === 1 ? '1 file' : `${Math.min(uploadProgress.total, uploadProgress.done + 1)} of ${uploadProgress.total}`} to {view.currentFolder ? `“${view.currentFolder.name}”` : 'Vault Lobby'}…
+            </span>
+            <strong>{uploadProgress.pct}%</strong>
+          </div>
+          <div className="pv-upload-track">
+            <span style={{ width: `${uploadProgress.pct}%` }} />
+          </div>
+        </div>
+      )}
+
+      {/* Breadcrumb bar when inside any folder / subfolder */}
+      {view.currentFolder && (
+        <div className="pv-crumb-bar">
+          <div className="pv-crumb-left">
+            <button
+              type="button"
+              className="pv-crumb-back"
+              onClick={() => openFolder(view.currentFolder.parentId || null)}
+              aria-label="Go up one folder"
+            >
+              <Icon name="left" size={16} strokeWidth={2.2} />
+            </button>
+            <nav className="pv-crumbs" aria-label="Folder path">
+              <button type="button" className="pv-crumb-link" onClick={() => openFolder(null)}>
+                Vault
+              </button>
+              {view.breadcrumbs.map((b, i) => {
+                const isLast = i === view.breadcrumbs.length - 1;
+                return (
+                  <span key={b.id} className="pv-crumb-seg">
+                    <Icon name="right" size={13} strokeWidth={2.2} className="pv-crumb-sep" />
+                    {isLast ? (
+                      <strong className="pv-crumb-cur">{b.name}</strong>
+                    ) : (
+                      <button type="button" className="pv-crumb-link" onClick={() => openFolder(b.id)}>
+                        {b.name}
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
+            </nav>
+          </div>
+          <div className="pv-crumb-actions">
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={() => setFolderModal({ mode: 'rename', folder: view.currentFolder })}
+            >
+              <Icon name="edit" size={14} /><span>Rename</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={() => setMoveTarget({ kind: 'folder', folder: view.currentFolder })}
+            >
+              <Icon name="folder" size={14} /><span>Move</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs pv-danger-btn"
+              onClick={() => deleteFolderAction(view.currentFolder)}
+            >
+              <Icon name="trash" size={14} /><span>Delete</span>
+            </button>
+          </div>
+        </div>
       )}
 
       {selected.size > 0 && (
@@ -606,6 +1305,14 @@ export default function VaultTab({ embedded = false, onCountChange }) {
             <strong>{selected.size} selected</strong>
           </div>
           <div className="pv-selbar-right">
+            <button
+              type="button"
+              className="btn btn-primary btn-xs"
+              disabled={busy}
+              onClick={() => setMoveTarget({ kind: 'photos', ids: [...selected], currentFolderId: view.currentFolderId })}
+            >
+              <Icon name="folder" size={15} />Move to
+            </button>
             <button type="button" className="btn btn-ghost btn-xs" disabled={busy} onClick={() => restoreIds(selected)}>
               <Icon name="unlock" size={15} />Remove from Vault
             </button>
@@ -619,68 +1326,264 @@ export default function VaultTab({ embedded = false, onCountChange }) {
         </div>
       )}
 
-      {photos.length === 0 ? (
+      {completelyEmptyAtRoot ? (
         <section className="card-a pv-empty">
           <div className="pv-empty-ico" aria-hidden="true">
             <Icon name="lock" size={26} strokeWidth={1.9} />
           </div>
           <h2>Your Private Vault is empty</h2>
           <p>
-            Hide any photo or video from its viewer, right-click menu, or multi-select bar. Vaulted items vanish from your
-            main library and require your PIN to open.
+            Add photos directly from the menu above, create folders to organize them, or hide any photo from your main library.
           </p>
-          <Link href="/photos" className="btn btn-primary btn-sm">
-            Browse All photos
-          </Link>
+          <div className="pv-empty-acts">
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => fileInputRef.current?.click()}>
+              <Icon name="plus" size={15} strokeWidth={2.3} />Add photo
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setFolderModal({ mode: 'create', parentId: null, parentName: '' })}
+            >
+              <Icon name="folder" size={15} />New folder
+            </button>
+            <Link href="/photos" className="btn btn-ghost btn-sm">
+              Browse All photos
+            </Link>
+          </div>
         </section>
       ) : (
-        <div className="pv-grid">
-          {photos.map((p, idx) => {
-            const isSel = selected.has(p.id);
-            return (
-              <div key={p.id} className={`pv-tile ${isSel ? 'is-sel' : ''}`}>
-                <button
-                  type="button"
-                  className="pv-tile-btn"
-                  onClick={() => (selected.size > 0 ? toggleSelect(p.id) : setViewerIndex(idx))}
-                  aria-label={p.caption || p.name || `Vault item ${idx + 1}`}
-                >
-                  {p.kind === 'video' && !p.thumb ? (
-                    <video src={p.src} muted playsInline preload="metadata" className="pv-tile-img" />
-                  ) : (
-                    <img src={p.thumb || p.src} alt={p.caption || p.name || 'Vault item'} loading="lazy" className="pv-tile-img" draggable={false} />
-                  )}
-                  {p.kind === 'video' && (
-                    <span className="pv-tile-vid" aria-hidden="true"><Icon name="play" size={12} /></span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className={`pv-tile-chk ${isSel ? 'on' : ''}`}
-                  aria-pressed={isSel}
-                  aria-label={isSel ? 'Deselect item' : 'Select item'}
-                  onClick={(e) => { e.stopPropagation(); toggleSelect(p.id); }}
-                >
-                  {isSel && <Icon name="check" size={13} strokeWidth={3} />}
-                </button>
+        <div className="pv-sections">
+          {/* UPPER SECTION: Folders (at Vault root) or Subfolders (inside a folder) */}
+          <section className="pv-sec" aria-label={view.currentFolder ? 'Subfolders' : 'Folders'}>
+            <div className="pv-sec-head">
+              <div className="pv-sec-title-wrap">
+                <h3 className="pv-sec-title">{view.currentFolder ? 'Subfolders' : 'Folders'}</h3>
+                {view.childFolders.length > 0 && (
+                  <span className="pv-sec-meta">{view.childFolders.length}</span>
+                )}
               </div>
-            );
-          })}
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs pv-new-folder-btn"
+                onClick={() => setFolderModal({
+                  mode: 'create',
+                  parentId: view.currentFolderId,
+                  parentName: view.currentFolder?.name || '',
+                })}
+              >
+                <Icon name="plus" size={14} strokeWidth={2.3} />
+                <span>{view.currentFolder ? 'New subfolder' : 'New folder'}</span>
+              </button>
+            </div>
+
+            {view.childFolders.length > 0 ? (
+              <div className="pv-folder-grid">
+                {view.childFolders.map((folder) => {
+                  const menuIsOpen = openFolderMenuId === folder.id;
+                  return (
+                    <div key={folder.id} className={`pv-folder-card ${menuIsOpen ? 'is-menu-open' : ''}`}>
+                      <button
+                        type="button"
+                        className="pv-folder-open"
+                        onClick={() => openFolder(folder.id)}
+                      >
+                        <FolderCover covers={folder.stats.covers} />
+                        <div className="pv-folder-meta">
+                          <strong>{folder.name}</strong>
+                          <span>{formatFolderCounts(folder.stats)}</span>
+                        </div>
+                      </button>
+
+                      <div className="pv-folder-menu-wrap">
+                        <button
+                          type="button"
+                          className="pv-folder-more"
+                          aria-label={`Options for ${folder.name}`}
+                          aria-haspopup="menu"
+                          aria-expanded={menuIsOpen}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenFolderMenuId(menuIsOpen ? null : folder.id);
+                          }}
+                        >
+                          <Icon name="more" size={16} />
+                        </button>
+                        {menuIsOpen && (
+                          <div className="pv-more-menu pv-folder-menu" role="menu">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="pv-menu-item"
+                              onClick={() => {
+                                setOpenFolderMenuId(null);
+                                setFolderModal({ mode: 'create', parentId: folder.id, parentName: folder.name });
+                              }}
+                            >
+                              <Icon name="plus" size={15} /><span>New subfolder</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="pv-menu-item"
+                              onClick={() => {
+                                setOpenFolderMenuId(null);
+                                setFolderModal({ mode: 'rename', folder });
+                              }}
+                            >
+                              <Icon name="edit" size={15} /><span>Rename</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="pv-menu-item"
+                              onClick={() => {
+                                setOpenFolderMenuId(null);
+                                setMoveTarget({ kind: 'folder', folder });
+                              }}
+                            >
+                              <Icon name="folder" size={15} /><span>Move to…</span>
+                            </button>
+                            <hr className="pv-menu-sep" />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="pv-menu-item is-danger"
+                              onClick={() => deleteFolderAction(folder)}
+                            >
+                              <Icon name="trash" size={15} /><span>Delete folder</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="pv-sec-empty">
+                {view.currentFolder
+                  ? 'No subfolders yet. Create one to nest items deeper.'
+                  : 'No folders yet. Create a folder to group vaulted photos and videos.'}
+              </p>
+            )}
+          </section>
+
+          {/* LOWER SECTION: Lobby (at Vault root for unfiled items) or Folder Media */}
+          <section className="pv-sec pv-lobby-sec" aria-label={view.currentFolder ? 'Folder items' : 'Vault Lobby'}>
+            <div className="pv-sec-head">
+              <div className="pv-sec-title-wrap">
+                <h3 className="pv-sec-title">{view.currentFolder ? 'Photos & videos' : 'Lobby'}</h3>
+                <span className="pv-sec-meta">
+                  {visibleItems.length} {visibleItems.length === 1 ? 'item' : 'items'}
+                  {!view.currentFolder ? ' · Not in any folder' : ''}
+                </span>
+              </div>
+              {visibleItems.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => {
+                    if (allVisibleSelected) setSelected(new Set());
+                    else setSelected(new Set(visibleItems.map((p) => p.id)));
+                  }}
+                >
+                  {allVisibleSelected ? 'Deselect all' : 'Select all'}
+                </button>
+              )}
+            </div>
+
+            {visibleItems.length === 0 ? (
+              <div className="pv-lobby-empty">
+                <p>
+                  {view.currentFolder
+                    ? `No photos or videos directly inside “${view.currentFolder.name}”.`
+                    : 'No items waiting in Lobby. Everything is filed inside folders.'}
+                </p>
+                {view.currentFolder && (
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => fileInputRef.current?.click()}>
+                    <Icon name="plus" size={14} />Add photo here
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="pv-grid">
+                {visibleItems.map((p, idx) => {
+                  const isSel = selected.has(p.id);
+                  return (
+                    <div key={p.id} className={`pv-tile ${isSel ? 'is-sel' : ''}`}>
+                      <button
+                        type="button"
+                        className="pv-tile-btn"
+                        onClick={() => (selected.size > 0 ? toggleSelect(p.id) : setViewerIndex(idx))}
+                        aria-label={p.caption || p.name || `Vault item ${idx + 1}`}
+                      >
+                        {p.kind === 'video' && !p.thumb ? (
+                          <video src={p.src} muted playsInline preload="metadata" className="pv-tile-img" />
+                        ) : (
+                          <img src={p.thumb || p.src} alt={p.caption || p.name || 'Vault item'} loading="lazy" className="pv-tile-img" draggable={false} />
+                        )}
+                        {p.kind === 'video' && (
+                          <span className="pv-tile-vid" aria-hidden="true"><Icon name="play" size={12} /></span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className={`pv-tile-chk ${isSel ? 'on' : ''}`}
+                        aria-pressed={isSel}
+                        aria-label={isSel ? 'Deselect item' : 'Select item'}
+                        onClick={(e) => { e.stopPropagation(); toggleSelect(p.id); }}
+                      >
+                        {isSel && <Icon name="check" size={13} strokeWidth={3} />}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </div>
       )}
 
-      {viewerIndex !== null && photos[viewerIndex] && (
+      {viewerIndex !== null && visibleItems[viewerIndex] && (
         <VaultLightbox
-          photos={photos}
+          photos={visibleItems}
           index={viewerIndex}
           onChangeIndex={setViewerIndex}
           onClose={() => setViewerIndex(null)}
+          onMove={(ids, curFid) => setMoveTarget({ kind: 'photos', ids, currentFolderId: curFid })}
           onRestore={restoreIds}
           onDelete={deleteIds}
         />
       )}
 
       {changePinOpen && <ChangePinModal onClose={() => setChangePinOpen(false)} />}
+
+      {folderModal && (
+        <VaultFolderNameModal
+          mode={folderModal.mode}
+          parentName={folderModal.parentName}
+          initialName={folderModal.folder?.name || ''}
+          onClose={() => setFolderModal(null)}
+          onSubmit={async (cleanName) => {
+            if (folderModal.mode === 'rename') {
+              return renameFolderAction(folderModal.folder.id, cleanName);
+            }
+            const res = await createFolderAction(cleanName, folderModal.parentId || null);
+            return res?.error || null;
+          }}
+        />
+      )}
+
+      {moveTarget && (
+        <VaultMoveModal
+          moveTarget={moveTarget}
+          folders={folders}
+          photos={photos}
+          onClose={() => setMoveTarget(null)}
+          onMove={handleMoveSubmit}
+          onCreateFolder={(cleanName, parentId) => createFolderAction(cleanName, parentId)}
+        />
+      )}
     </div>
   );
 }

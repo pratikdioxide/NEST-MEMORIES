@@ -184,6 +184,8 @@ function SettingsContent() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeDevicesCount, setActiveDevicesCount] = useState(null);
   const [vaultCount, setVaultCount] = useState(0);
+  const [railOpen, setRailOpen] = useState(false);
+  const suppressRailRef = useRef(false);
 
   // Sync initial tab & browser back/forward from URL query (?tab=login | profile | vault | storage | appearance | deleted)
   useEffect(() => {
@@ -225,11 +227,17 @@ function SettingsContent() {
     return () => { live = false; };
   }, []);
 
-  const pickTab = useCallback((next) => {
+  const pickTab = useCallback((next, e) => {
     const isMobile = typeof window !== 'undefined' && window.innerWidth <= 900;
     const enteringDetail = isMobile && !mobileOpen;
     setTab(next);
     setMobileOpen(true);
+    if (!isMobile) {
+      // Close the hover rail right after picking a tab until the cursor leaves and re-enters.
+      suppressRailRef.current = true;
+      setRailOpen(false);
+      e?.currentTarget?.blur?.();
+    }
     try {
       const url = new URL(window.location.href);
       url.searchParams.set('tab', next);
@@ -239,7 +247,7 @@ function SettingsContent() {
         window.history.replaceState(null, '', url.toString());
       }
       if (isMobile) window.scrollTo({ top: 0, behavior: 'auto' });
-    } catch (e) {}
+    } catch (err) {}
   }, [mobileOpen]);
 
   const goBackToMenu = useCallback(() => {
@@ -259,6 +267,28 @@ function SettingsContent() {
     return null;
   };
 
+  const handleRailEnter = () => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 900) return;
+    if (!suppressRailRef.current) setRailOpen(true);
+  };
+
+  const handleRailLeave = () => {
+    suppressRailRef.current = false;
+    setRailOpen(false);
+  };
+
+  const handleRailFocus = () => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 900) return;
+    if (!suppressRailRef.current) setRailOpen(true);
+  };
+
+  const handleRailBlur = (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) {
+      suppressRailRef.current = false;
+      setRailOpen(false);
+    }
+  };
+
   const currentTabMeta = ALL_TABS.find((t) => t.id === tab) || ALL_TABS[0];
 
   return (
@@ -269,9 +299,11 @@ function SettingsContent() {
           <h1>Settings</h1>
           <p>Manage your profile, logged-in devices, storage and preferences.</p>
         </div>
-        <button type="button" className="btn btn-primary btn-sm sh-add-btn" onClick={() => openUpload({})}>
-          <Icon name="plus" size={16} strokeWidth={2.3} />Add photos
-        </button>
+        {tab !== 'vault' && (
+          <button type="button" className="btn btn-primary btn-sm sh-add-btn" onClick={() => openUpload({})}>
+            <Icon name="plus" size={16} strokeWidth={2.3} />Add photos
+          </button>
+        )}
       </header>
 
       {/* Mobile detail top bar with Back button (hidden on desktop > 900px) */}
@@ -283,7 +315,7 @@ function SettingsContent() {
         <span className="sh-back-current">{currentTabMeta.label}</span>
       </div>
 
-      {/* Desktop two-column Settings Hub (fixed right sidebar on PC) / Mobile single-column menu + drill-in view */}
+      {/* Desktop two-column Settings Hub (collapsible icon rail on PC) / Mobile single-column menu + drill-in view */}
       <div className="sh-shell">
         <div className="sh-content" role="tabpanel" id={`sh-panel-${tab}`} aria-labelledby={`sh-tab-${tab}`}>
           {tab === 'profile' && <AccountCard />}
@@ -295,7 +327,14 @@ function SettingsContent() {
         </div>
 
         <div className="sh-rail-slot">
-          <nav className="sh-rail" aria-label="Settings menu">
+          <nav
+            className={`sh-rail ${railOpen ? 'is-open' : ''}`}
+            aria-label="Settings menu"
+            onMouseEnter={handleRailEnter}
+            onMouseLeave={handleRailLeave}
+            onFocus={handleRailFocus}
+            onBlur={handleRailBlur}
+          >
             <div role="tablist" aria-orientation="vertical" aria-label="Settings categories" className="sh-rail-groups">
               {SETTINGS_GROUPS.map((grp) => (
                 <div key={grp.group} className="sh-group">
@@ -311,11 +350,13 @@ function SettingsContent() {
                         id={`sh-tab-${t.id}`}
                         aria-selected={on}
                         aria-controls={`sh-panel-${t.id}`}
+                        aria-label={t.label}
                         className={`sh-nav-btn ${on ? 'on' : ''}`}
-                        onClick={() => pickTab(t.id)}
+                        onClick={(e) => pickTab(t.id, e)}
                       >
                         <span className="sh-nav-ico" aria-hidden="true">
                           <Icon name={t.icon} size={18} strokeWidth={2} />
+                          {cnt !== null && cnt > 0 && <span className="sh-nav-dot" />}
                         </span>
                         <span className="sh-nav-text">
                           <strong>{t.label}</strong>
