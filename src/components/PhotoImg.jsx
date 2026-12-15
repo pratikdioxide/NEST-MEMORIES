@@ -24,8 +24,26 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
     : null;
   const sizeTag = showSize && !full && Number(photo.size) > 0 ? <span className="size-badge" aria-label={`File size ${fmtBytes(photo.size)}`}>{fmtBytes(photo.size)}</span> : null;
   if (full && isVideo && !still) {
+    if (photo.pending) {
+      const a = FALL[hash(photo.id) % FALL.length];
+      const b = FALL[(hash(photo.id) >> 3) % FALL.length];
+      return (
+        <div className={`vid-pending-stage ${className}`} style={style} role="status" aria-label={photo.pendingLabel || 'Saving rotated video'}>
+          {photo.thumb && !failed ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={photo.thumb} alt={alt ?? (photo.caption || 'Video')} draggable="false" onError={() => setFailed(true)} />
+          ) : (
+            <div className="ph-fallback vid-ph" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>
+              <Icon name="video" size={32} />
+            </div>
+          )}
+          <span className="ph-pending" aria-hidden="true"><i /></span>
+          <span className="vid-pending-label"><em aria-hidden="true" />{photo.pendingLabel || 'Rotating & saving…'}</span>
+        </div>
+      );
+    }
     return (
-      <VideoPlayer photo={photo} className={className} style={style} alt={alt} />
+      <VideoPlayer key={`${photo.id}-${photo.ev || 0}`} photo={photo} className={className} style={style} alt={alt} />
     );
   }
   if (!full && isVideo && !photo.thumb) {
@@ -39,6 +57,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
         </div>
         {tag}
         {sizeTag}
+        {photo.pending && <span className="ph-pending" role="status" aria-label={photo.pendingLabel || 'Saving your edit'}><i /></span>}
       </>
     );
   }
@@ -50,6 +69,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
         <div data-photo-id={photo.id} className={`ph-fallback ${className}`} style={{ ...style, background: `linear-gradient(135deg, ${a}, ${b})` }} role="img" aria-label={alt || photo.caption || 'Photo'} />
         {tag}
         {sizeTag}
+        {photo.pending && <span className="ph-pending" role="status" aria-label={photo.pendingLabel || 'Saving your edit'}><i /></span>}
       </>
     );
   }
@@ -60,7 +80,7 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
         loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false" onError={() => setFailed(true)} />
       {tag}
       {sizeTag}
-      {photo.pending && <span className="ph-pending" role="status" aria-label="Saving your edit"><i /></span>}
+      {photo.pending && <span className="ph-pending" role="status" aria-label={photo.pendingLabel || 'Saving your edit'}><i /></span>}
     </>
   );
 }

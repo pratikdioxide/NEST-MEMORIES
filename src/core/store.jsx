@@ -110,7 +110,8 @@ function reducer(state, a) {
     }
     case 'setThumb': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, th: 1, thumb: `/api/media/${p.id}?thumb=1` } : p)) };
     case 'localImage': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) }; // on this screen only, nothing is sent
-    case 'replaceImage': { const ev = a.ev || Date.now(); return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, pending: false, tgMsgId: a.tgMsgId, size: a.size, w: a.w, h: a.h, mime: a.mime, name: a.name, ev, th: a.thumbMsgId ? 1 : p.th, src: `/api/media/${p.id}?v=${ev}`, thumb: a.thumbMsgId ? `/api/media/${p.id}?thumb=1&v=${ev}` : p.thumb } : p)) }; }
+    case 'replaceImage': { const ev = a.ev || Date.now(); return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, pending: false, pendingRot: 0, pendingLabel: '', tgMsgId: a.tgMsgId, size: a.size, w: a.w, h: a.h, mime: a.mime, name: a.name, ev, th: a.thumbMsgId ? 1 : p.th, src: `/api/media/${p.id}?v=${ev}`, thumb: a.thumbMsgId ? `/api/media/${p.id}?thumb=1&v=${ev}` : p.thumb } : p)) }; }
+    case 'replaceVideo': { const ev = a.ev || Date.now(); return { ...state, photos: state.photos.map((p) => { if (p.id !== a.id) return p; const hasThumb = Boolean(a.thumbMsgId || p.th); return { ...p, pending: false, pendingRot: 0, pendingLabel: '', tgMsgId: a.tgMsgId ?? p.tgMsgId, size: a.size ?? p.size, w: a.w ?? p.w, h: a.h ?? p.h, duration: a.duration ?? p.duration, mime: a.mime || p.mime, name: a.name || p.name, ev, th: hasThumb ? 1 : p.th, src: `/api/media/${p.id}?v=${ev}`, thumb: hasThumb ? `/api/media/${p.id}?thumb=1&v=${ev}` : p.thumb }; }) }; }
     case 'updatePhoto': return { ...state, photos: state.photos.map((p) => (p.id === a.id ? { ...p, ...a.patch } : p)) };
     case 'addCircle': return { ...state, circles: [...state.circles, a.circle] };
     case 'updateCircle': return { ...state, circles: state.circles.map((c) => (c.id === a.id ? { ...c, ...a.patch } : c)) };
@@ -520,6 +521,10 @@ export function StoreProvider({ children }) {
     replaceImage: (id, f) => {
       const a = { type: 'replaceImage', id, ev: Date.now(), tgMsgId: f.tgMsgId, thumbMsgId: f.thumbMsgId || null, size: f.size, w: f.w, h: f.h, mime: f.mime, name: f.name };
       return sendRef.current(a).then((ok) => { if (ok) dispatch(a); return ok; });
+    },
+    /* A rotated video already saved on the server via /api/media/[id]/rotate replaces the local pending preview immediately. */
+    replaceVideo: (id, f) => {
+      dispatch({ type: 'replaceVideo', id, ev: f.ev || Date.now(), tgMsgId: f.tgMsgId, thumbMsgId: f.thumbMsgId || null, size: f.size, w: f.w, h: f.h, duration: f.duration, mime: f.mime, name: f.name });
     },
     setThumb: (id, thumbMsgId) => act({ type: 'setThumb', id, thumbMsgId }),
     addCircle: (name, albumIds, tint = 0, icon = '', color = '', kind = 'other') => { const id = uid('c-'); act({ type: 'addCircle', circle: { id, name, albumIds, tint, kind, ...(icon ? { icon } : {}), ...(color ? { color } : {}) } }); return id; },

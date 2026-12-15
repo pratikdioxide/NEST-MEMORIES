@@ -47,6 +47,336 @@
 @keyframes ph-spin { to { transform: rotate(360deg); } }
 @keyframes ph-shine { to { transform: translateX(100%); } }
 
+/* Full-size video saving overlay in Lightbox: keeps the rotated preview visible with the exact shimmer + spinner + label */
+.vid-pending-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0b0b0d;
+}
+.vid-pending-stage .ph-pending {
+  background: rgba(0, 0, 0, 0.22);
+}
+.vid-pending-stage .ph-pending::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+}
+.vid-pending-stage .ph-pending i {
+  display: none;
+}
+.vid-pending-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+.vid-pending-stage .ph-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.9);
+}
+.vid-pending-label {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: vr-fade-up 0.24s var(--ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+.vid-pending-label em {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-top-color: #ffffff;
+  animation: ph-spin 0.7s linear infinite;
+  display: block;
+  flex: none;
+}
+
+/* Video rotator modal (matches ImageEditor shell with smooth spring-like rotation & auto-fit scale) */
+.vr-sub { margin: 2px 0 0; max-width: 44ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vr-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0a0a0a;
+}
+.vr-viewport {
+  position: absolute;
+  inset: 0 0 46px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 20px;
+}
+.vr-frame {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000000;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+  transform-origin: center center;
+  will-change: transform;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vr-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  cursor: pointer;
+  background: #000000;
+}
+.vr-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.85);
+  background: linear-gradient(135deg, #242424, #3a3a3a);
+  font-size: 12.5px;
+}
+.vr-fallback span {
+  max-width: 90%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vr-guides {
+  position: absolute;
+  inset: 0 0 46px 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  background-image:
+    linear-gradient(to right, transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.14) 50%, transparent calc(50% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(50% - 0.5px), rgba(255, 255, 255, 0.14) 50%, transparent calc(50% + 0.5px));
+}
+.vr-stage.is-turning .vr-guides { opacity: 1; }
+
+.vr-angle-pop {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: vr-pop 0.76s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes vr-pop {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.92); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  75% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -4px) scale(0.97); }
+}
+@keyframes vr-fade-up {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.vr-controls {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(20, 20, 20, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #ffffff;
+}
+.vr-ctrl-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease;
+}
+.vr-ctrl-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.vr-time {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.88);
+  padding: 0 2px;
+}
+
+.vr-readout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.vr-dial {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.vr-dial-frame {
+  position: relative;
+  width: 22px;
+  height: 15px;
+  border-radius: 3px;
+  border: 2px solid var(--text);
+  display: block;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vr-dial-frame i {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+}
+.vr-readout-text { min-width: 0; }
+.vr-readout-text strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+.vr-readout-text p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vr-actions { gap: 8px; }
+.vr-angles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.vr-angle-btn {
+  justify-content: center;
+  padding: 8px 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 899px) {
+  .vr-card .modal-head > div { min-width: 0; flex: 1; }
+  .vr-sub { max-width: 100%; font-size: 12.5px; }
+  .vr-stage { min-height: 210px; }
+  .vr-viewport { inset: 0 0 48px 0; padding: 12px; }
+  .vr-guides { inset: 0 0 48px 0; }
+  .vr-controls { bottom: 8px; padding: 3px 8px; gap: 6px; }
+  .vr-ctrl-btn { width: 34px; height: 34px; }
+  .vr-panel { gap: 10px; max-height: 46dvh; padding-right: 0; }
+  .vr-readout { padding: 9px 11px; gap: 10px; border-radius: 12px; }
+  .vr-dial { width: 36px; height: 36px; border-radius: 9px; }
+  .vr-readout-text strong { font-size: 13.5px; }
+  .vr-readout-text p { font-size: 11.5px; }
+  .vr-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    gap: 6px;
+    width: 100%;
+  }
+  .vr-actions .ie-chip {
+    justify-content: center;
+    padding: 9px 8px;
+    min-height: 40px;
+    font-size: 13px;
+  }
+  .vr-actions .btn.ghost {
+    padding: 9px 8px;
+    min-height: 40px;
+    font-size: 12.5px;
+  }
+  .vr-angles { gap: 6px; }
+  .vr-angle-btn { min-height: 38px; padding: 8px 4px; font-size: 13px; }
+  .vr-card .modal-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .vr-card .modal-foot .btn { width: 100%; justify-content: center; min-height: 44px; }
+  .vid-pending-label {
+    bottom: 12px;
+    max-width: calc(100% - 24px);
+    padding: 7px 12px;
+    font-size: 12px;
+    gap: 7px;
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) and (max-width: 899px) {
+  .vr-stage { min-height: 0; }
+  .vr-panel { max-height: none; gap: 8px; }
+  .vr-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vr-card .modal-foot { display: flex; justify-content: flex-end; }
+  .vr-card .modal-foot .btn { width: auto; min-height: 38px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vr-frame, .vr-dial-frame { transition: none; }
+  .vr-angle-pop { animation: none; }
+}
+
 /* photo grid: columns are real columns now (see PhotoGrid), so there are no holes between photos */
 .masonry.mflex { columns: auto; column-gap: 0; display: flex; align-items: flex-start; }
 .masonry.mflex .mcol { flex: 1 1 0; min-width: 0; }

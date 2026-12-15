@@ -6,6 +6,7 @@ import PhotoImg from './PhotoImg';
 import CommentBox from './CommentBox';
 import PhotoEditDialog from './PhotoEditDialog';
 import ImageEditor from './ImageEditor';
+import VideoRotator from './VideoRotator';
 import MoveDialog from './MoveDialog';
 import CircleIconDialog from './CircleIconDialog';
 import { CircleAvatar } from './CirclePicker';
@@ -31,6 +32,7 @@ export default function Lightbox() {
   const [moving, setMoving] = useState(false);
   const [iconing, setIconing] = useState(false); // "set as circle icon" dialog
   const [imgEdit, setImgEdit] = useState(null); // { id, src, name } of the photo being rotated / cropped / zoomed
+  const [vidEdit, setVidEdit] = useState(null); // photo object of the video being rotated
   const [sheet, setSheet] = useState(false); // mobile: tabs + actions live in a bottom sheet opened from the 3 dots
   const requestClose = () => { if (closing) return; setClosing(true); setTimeout(closeViewer, 200); };
   const railRef = useRef(null);
@@ -62,7 +64,7 @@ export default function Lightbox() {
   }, []);
   useEffect(() => {
     const onKey = (e) => {
-      if (editing || moving) return; // the edit / move windows handles its own keys
+      if (editing || moving || imgEdit || vidEdit) return; // the edit / rotate / move window handles its own keys
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') { if (e.key === 'Escape') e.target.blur(); return; }
       if (e.key === 'Escape') { if (sheet) setSheet(false); else requestClose(); }
       if (e.key === 'ArrowRight') go(1);
@@ -155,6 +157,7 @@ export default function Lightbox() {
                   );
                 })()}
                 {canEdit && photo.kind === 'image' && <button type="button" className="lb-act" disabled={photo.pending} onClick={() => setImgEdit({ id: photo.id, src: photo.src, name: photo.name })}><Icon name="crop" size={19} /><span>Edit</span></button>}
+                {canEdit && photo.kind === 'video' && <button type="button" className="lb-act" disabled={photo.pending} onClick={() => { setSheet(false); setVidEdit(photo); }}><Icon name="rotr" size={19} /><span>Rotate</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)}><Icon name="calendar" size={19} /><span>Date</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setMoving(true)}><Icon name="folder" size={19} /><span>Move</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => moveIdsToVault([photo.id], { refresh })} title="Hide in Private Vault"><Icon name="lock" size={19} /><span>Vault</span></button>}
@@ -190,6 +193,52 @@ export default function Lightbox() {
               notify({ key: 'img-edit', type: 'error', title: 'Couldn’t save the edit', text: 'The original photo is back. Try again.' });
             })
             .finally(() => setTimeout(() => URL.revokeObjectURL(local), 4000));
+        }} />}
+      {vidEdit && <VideoRotator photo={vidEdit} onCancel={() => setVidEdit(null)}
+        onSave={({ degrees, localThumb, w, h }) => {
+          // Match ImageEditor: show the rotated preview straight away with the shimmer + spinner while the server rotates & saves the video.
+          const id = vidEdit.id;
+          const old = photoMap.get(id);
+          actions.localImage(id, {
+            thumb: localThumb || old?.thumb || null,
+            w,
+            h,
+            pending: true,
+            pendingRot: degrees,
+            pendingLabel: 'Rotating & saving video…',
+          });
+          setVidEdit(null);
+          fetch(`/api/media/${encodeURIComponent(id)}/rotate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ degrees }),
+          })
+            .then(async (r) => {
+              const data = await r.json().catch(() => ({}));
+              if (!r.ok || !data?.ok) throw new Error(data?.error || 'Could not rotate this video.');
+              return data;
+            })
+            .then((data) => {
+              actions.replaceVideo(id, data);
+              notify({ key: 'vid-rot', type: 'success', title: 'Video rotated' });
+            })
+            .catch((err) => {
+              if (old) {
+                actions.localImage(id, {
+                  src: old.src,
+                  thumb: old.thumb,
+                  w: old.w,
+                  h: old.h,
+                  pending: false,
+                  pendingRot: 0,
+                  pendingLabel: '',
+                });
+              }
+              notify({ key: 'vid-rot', type: 'error', title: 'Couldn’t rotate the video', text: err?.message || 'The original video is back. Try again.' });
+            })
+            .finally(() => {
+              if (localThumb) setTimeout(() => URL.revokeObjectURL(localThumb), 4000);
+            });
         }} />}
       {moving && <MoveDialog ids={[photo.id]} onClose={() => setMoving(false)} />}
       {iconing && <CircleIconDialog photo={photo} onClose={() => setIconing(false)} />}
