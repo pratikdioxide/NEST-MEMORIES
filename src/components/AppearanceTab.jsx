@@ -3,40 +3,25 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import { useTheme } from '../core/theme';
 import { originFromEvent } from '../core/inkTransition';
-import { destroyElementEffect, getDeleteEffectMode, setDeleteEffectMode } from '../core/burnShred';
-import { DELETE_EFFECT_EVENT } from '../core/burnShredConfig.mjs';
+import { destroyElementEffect } from '../core/burnShred';
 import PWAInstallButton from './PWAInstallButton';
 
 export default function AppearanceTab() {
   const { theme, setTheme } = useTheme();
-  const [delEffect, setDelEffect] = useState('burn');
   const [previewBusy, setPreviewBusy] = useState(false);
   const keepsakeRef = useRef(null);
   const resetTimer = useRef(0);
 
-  useEffect(() => {
-    setDelEffect(getDeleteEffectMode());
-    const sync = (e) => setDelEffect(e?.detail || getDeleteEffectMode());
-    window.addEventListener(DELETE_EFFECT_EVENT, sync);
-    return () => {
-      window.removeEventListener(DELETE_EFFECT_EVENT, sync);
-      if (resetTimer.current) clearTimeout(resetTimer.current);
-    };
+  useEffect(() => () => {
+    if (resetTimer.current) clearTimeout(resetTimer.current);
   }, []);
 
-  const chooseEffect = (mode) => {
-    const next = setDeleteEffectMode(mode);
-    setDelEffect(next);
-  };
-
-  const runPreview = (modeOverride) => {
+  const runPreview = () => {
     if (previewBusy || !keepsakeRef.current) return;
-    const mode = modeOverride || delEffect;
     setPreviewBusy(true);
     destroyElementEffect(keepsakeRef.current, {
-      mode,
       previewCard: true,
-      title: mode === 'burn' ? 'Ember keepsake' : 'Shredded copy',
+      title: 'Sample keepsake',
       subtitle: 'Deleted items stay in Bin for 30 days',
       onDone: () => {
         resetTimer.current = setTimeout(() => setPreviewBusy(false), 320);
@@ -101,42 +86,8 @@ export default function AppearanceTab() {
         <div className="ap-del-head">
           <div>
             <h3>Delete animation</h3>
-            <p>Plays instantly when you delete a photo, video, event, or note.</p>
+            <p>Monochrome black-and-white flame plays automatically when you delete photos, videos, events, or notes.</p>
           </div>
-        </div>
-
-        <div className="ap-del-grid" role="radiogroup" aria-label="Delete animation style">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={delEffect === 'burn'}
-            className={`ap-del-opt ${delEffect === 'burn' ? 'on' : ''}`}
-            onClick={() => chooseEffect('burn')}
-          >
-            <span className="ap-del-ico" aria-hidden="true">
-              <Icon name="flame" size={18} />
-            </span>
-            <span className="ap-del-meta">
-              <strong>Burn</strong>
-              <small>Charring ember seam, rising flames &amp; ash</small>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="radio"
-            aria-checked={delEffect === 'shred'}
-            className={`ap-del-opt ${delEffect === 'shred' ? 'on' : ''}`}
-            onClick={() => chooseEffect('shred')}
-          >
-            <span className="ap-del-ico" aria-hidden="true">
-              <Icon name="shred" size={18} />
-            </span>
-            <span className="ap-del-meta">
-              <strong>Shred</strong>
-              <small>28 curling ribbons through a shredder slot</small>
-            </span>
-          </button>
         </div>
 
         <div className="ap-del-stage">
@@ -148,7 +99,7 @@ export default function AppearanceTab() {
             <div className="ap-del-keepsake-img" />
             <div className="ap-del-keepsake-txt">
               <strong>Sample keepsake</strong>
-              <small>Click to preview {delEffect === 'burn' ? 'burn' : 'shred'}</small>
+              <small>Click to preview burn</small>
             </div>
           </div>
 
@@ -157,12 +108,12 @@ export default function AppearanceTab() {
               type="button"
               className="btn btn-primary btn-sm"
               disabled={previewBusy}
-              onClick={() => runPreview()}
+              onClick={runPreview}
             >
-              <Icon name={delEffect === 'burn' ? 'flame' : 'shred'} size={15} />
-              <span>{previewBusy ? (delEffect === 'burn' ? 'Burning…' : 'Shredding…') : `Preview ${delEffect}`}</span>
+              <Icon name="flame" size={15} />
+              <span>{previewBusy ? 'Burning…' : 'Preview burn'}</span>
             </button>
-            <span className="ap-del-test-note">Runs on a single click — no hold required.</span>
+            <span className="ap-del-test-note">Adapts cleanly to Light &amp; Dark themes.</span>
           </div>
         </div>
       </div>

@@ -1,18 +1,14 @@
 'use client';
-/* Tactile Burn & Shred delete animations (adapted cleanly for instant delete clicks in Nest).
-   - Burn (default): WebGL shader flame front + curling carbon char + glowing ember seam + ember/ash/smoke particles + ambient firelight
-     with Canvas 2D pixel fallback when WebGL is unavailable.
-   - Shred: 28 mechanical ribbon strips feeding through a vibrating shredder slot hairline with sinusoidal paper curl and gravity drop.
+/* Tactile Monochrome Burn delete animation (instant click-triggered, theme-matched black & white flame):
+   - WebGL shader flame front + curling charcoal/silver char + stark monochrome seam + rising white/black flames, embers, ash & smoke
+   - Automatic Canvas 2D fallback if WebGL is unavailable
    - All measurements & snapshots happen synchronously before React unmounts deleted items. */
 
 import {
-  BURN_SHRED_CFG,
-  DELETE_EFFECT_EVENT,
-  DELETE_EFFECT_KEY,
+  BURN_CFG,
   burnField,
   burnThreshold,
   computeFittedRect,
-  normalizeDeleteEffect,
   trimParticleQueue,
 } from './burnShredConfig.mjs';
 
@@ -31,10 +27,10 @@ uniform sampler2D u_tex;
 uniform float u_p;
 uniform float u_t;
 uniform float u_seed;
+uniform float u_dark;
 uniform vec2 u_size;
 uniform float u_pad;
 uniform float u_scale;
-uniform vec3 u_ember;
 
 float h21(vec2 p) {
   p = fract(p * vec2(127.1, 311.7));
@@ -77,64 +73,54 @@ void main() {
   float thr = u_p * 1.47 - 0.065;
   float d = f - thr;
 
-  float paper = smoothstep(-0.003, 0.007, d) * card.a;
-  float charM = smoothstep(0.0, 0.055, d);
-  vec3 cCol = mix(vec3(0.06, 0.055, 0.05), card.rgb, charM);
-  cCol += vec3(0.11, 0.04, 0.01) * exp(-max(d, 0.0) * 60.0);
+  float paper = smoothstep(-0.003, 0.008, d) * card.a;
+  float charM = smoothstep(0.0, 0.085, d);
 
-  float seam = exp(-abs(d) * 300.0);
-  float core = exp(-abs(d) * 900.0);
-  float fringe = exp(-abs(d) * 40.0) * smoothstep(-0.02, 0.04, d);
+  // Bold deep carbon char edge so light and dark cards both show an unmistakable burnt border
+  vec3 charBase = mix(vec3(0.03, 0.03, 0.035), vec3(0.04, 0.04, 0.045), u_dark);
+  vec3 cCol = mix(charBase, card.rgb, charM);
+  vec3 rimTint = mix(vec3(0.01, 0.01, 0.01), vec3(0.85, 0.87, 0.90), u_dark);
+  cCol = mix(cCol, rimTint, exp(-max(d, 0.0) * 52.0) * (1.0 - charM * 0.65) * 0.48);
+
+  float seam = exp(-abs(d) * 200.0);
+  float core = exp(-abs(d) * 620.0);
+  float fringe = exp(-abs(d) * 32.0) * smoothstep(-0.04, 0.06, d);
   float edgeGlow = seam * card.a;
 
-  float ft = u_t * 2.5;
-  float fn = fbm(vec2(uv.x * 13.0 + u_seed, uv.y * 8.0 + ft));
-  float fd = d + (fn - 0.5) * 0.16 + 0.035;
-  float flam = exp(-abs(fd) * 95.0) * smoothstep(-0.22, -0.005, d) * smoothstep(0.03, -0.02, d) * card.a;
-  float flCore = smoothstep(0.3, 0.85, fn) * flam;
+  // Taller licking monochrome flame tongues rising in consumed region
+  float ft = u_t * 2.75;
+  float fn = fbm(vec2(uv.x * 12.5 + u_seed, uv.y * 7.2 + ft));
+  float fd = d + (fn - 0.5) * 0.22 + 0.045;
+  float flam = exp(-abs(fd) * 58.0) * smoothstep(-0.34, -0.004, d) * smoothstep(0.045, -0.02, d) * card.a;
+  float flCore = smoothstep(0.36, 0.82, fn);
 
   float fade = smoothstep(1.0, 0.91, u_p);
-  vec3 col = cCol * paper;
-  col += u_ember * edgeGlow * 1.4;
-  col += vec3(1.0, 0.86, 0.62) * core * card.a * 0.9;
-  col += u_ember * fringe * 0.25 * card.a;
-  col += mix(u_ember, vec3(1.0, 0.72, 0.22), flCore) * flam * 0.95;
 
-  float alpha = clamp(paper + edgeGlow * 0.85 + flam * 0.65, 0.0, 1.0) * fade;
+  // Strict Black & White theme-matched flame palette (zero yellow/orange):
+  // Light theme (u_dark=0): deep jet-black soot outer flames with stark white incandescent core
+  // Dark theme  (u_dark=1): cool silver outer flame mist with brilliant crisp pure-white core
+  vec3 outerSeam = mix(vec3(0.04, 0.04, 0.045), vec3(0.90, 0.91, 0.94), u_dark);
+  vec3 innerCore = vec3(1.0, 1.0, 1.0);
+  vec3 fringeCol = mix(vec3(0.03, 0.03, 0.035), vec3(0.82, 0.84, 0.88), u_dark);
+  vec3 flameOuter = mix(vec3(0.03, 0.03, 0.035), vec3(0.68, 0.70, 0.75), u_dark);
+  vec3 flameInner = vec3(1.0, 1.0, 1.0);
+
+  vec3 col = cCol * paper;
+  col += outerSeam * edgeGlow * mix(0.95, 1.25, u_dark);
+  col += innerCore * core * card.a * mix(1.05, 1.25, u_dark);
+  col += fringeCol * fringe * 0.36 * card.a;
+  col += mix(flameOuter, flameInner, flCore) * flam * 1.15;
+
+  float alpha = clamp(paper + edgeGlow * 0.95 + flam * 0.88, 0.0, 1.0) * fade;
   gl_FragColor = vec4(col * alpha, alpha);
 }`;
 
+const isDarkTheme = () => typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const isVisible = (r) => r && r.width > 8 && r.height > 8 && r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth;
 const cssId = (id) => (window.CSS && CSS.escape ? CSS.escape(String(id)) : String(id).replace(/["\\]/g, '\\$&'));
-const smoothstep = (e0, e1, x) => {
-  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0 || 1)));
-  return t * t * (3 - 2 * t);
-};
 
-export function getDeleteEffectMode() {
-  if (typeof window === 'undefined') return 'burn';
-  try {
-    return normalizeDeleteEffect(window.localStorage.getItem(DELETE_EFFECT_KEY));
-  } catch {
-    return 'burn';
-  }
-}
-
-export function setDeleteEffectMode(mode) {
-  const next = normalizeDeleteEffect(mode);
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(DELETE_EFFECT_KEY, next);
-    } catch {
-      /* ignore storage errors */
-    }
-    window.dispatchEvent(new CustomEvent(DELETE_EFFECT_EVENT, { detail: next }));
-  }
-  return next;
-}
-
-/* Global active engine state (only runs rAF when effects or particles exist). */
+/* Global active engine state (only runs rAF when burn jobs or particles exist). */
 const engine = {
   jobs: [],
   particles: [],
@@ -182,7 +168,7 @@ function syncParticleCanvasSize() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function spawnParticle(type, x, y, vx, vy, size, life, extra = {}) {
+function spawnParticle(type, x, y, vx, vy, size, life) {
   engine.particles.push({
     type,
     x,
@@ -195,9 +181,8 @@ function spawnParticle(type, x, y, vx, vy, size, life, extra = {}) {
     seed: Math.random() * 100,
     rot: Math.random() * Math.PI * 2,
     vrot: (Math.random() - 0.5) * 4,
-    ...extra,
   });
-  trimParticleQueue(engine.particles, BURN_SHRED_CFG.maxParticles);
+  trimParticleQueue(engine.particles, BURN_CFG.maxParticles);
 }
 
 function emitFront(job, prog, dt) {
@@ -248,27 +233,12 @@ function emitFront(job, prog, dt) {
   }
 }
 
-function emitShredDust(job, dt) {
-  if (Math.random() > dt * 20) return;
-  const x = job.rect.left + Math.random() * job.rect.width;
-  const y = job.rect.bottom;
-  spawnParticle(
-    'dust',
-    x,
-    y,
-    (Math.random() - 0.5) * 38,
-    18 + Math.random() * 55,
-    1.2 + Math.random() * 1.8,
-    0.45 + Math.random() * 0.45,
-    { tint: job.dustColor || 'rgba(200,196,188,0.72)' },
-  );
-}
-
 function stepParticles(dt, ts) {
   syncParticleCanvasSize();
   const ctx = engine.particleCtx;
   if (!ctx) return;
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  const dark = isDarkTheme();
 
   for (let i = engine.particles.length - 1; i >= 0; i -= 1) {
     const p = engine.particles[i];
@@ -287,13 +257,19 @@ function stepParticles(dt, ts) {
       p.y += p.vy * dt;
 
       const a = Math.sin(k * Math.PI) * 0.95;
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 2.5);
-      g.addColorStop(0, `rgba(255,245,205,${a})`);
-      g.addColorStop(0.4, `rgba(255,112,24,${a * 0.72})`);
-      g.addColorStop(1, 'rgba(255,58,0,0)');
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 2.6);
+      if (dark) {
+        g.addColorStop(0, `rgba(255,255,255,${a})`);
+        g.addColorStop(0.45, `rgba(212,212,216,${a * 0.65})`);
+        g.addColorStop(1, 'rgba(140,140,148,0)');
+      } else {
+        g.addColorStop(0, `rgba(255,255,255,${a})`);
+        g.addColorStop(0.35, `rgba(28,28,30,${a * 0.85})`);
+        g.addColorStop(1, 'rgba(17,17,17,0)');
+      }
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * 2.5, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, p.size * 2.6, 0, Math.PI * 2);
       ctx.fill();
     } else if (p.type === 'ash') {
       p.vx += Math.sin(ts * 0.005 + p.seed) * 18 * dt;
@@ -306,7 +282,7 @@ function stepParticles(dt, ts) {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);
-      ctx.fillStyle = `rgba(38,34,29,${a})`;
+      ctx.fillStyle = dark ? `rgba(218,218,222,${a * 0.65})` : `rgba(20,20,22,${a})`;
       ctx.beginPath();
       ctx.ellipse(0, 0, p.size, p.size * 0.56, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -319,31 +295,22 @@ function stepParticles(dt, ts) {
       const r = p.size * (0.7 + k * 2.2);
       const a = Math.sin(k * Math.PI) * 0.14;
       const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-      g.addColorStop(0, `rgba(24,22,20,${a})`);
-      g.addColorStop(1, 'rgba(24,22,20,0)');
+      if (dark) {
+        g.addColorStop(0, `rgba(220,220,225,${a})`);
+        g.addColorStop(1, 'rgba(220,220,225,0)');
+      } else {
+        g.addColorStop(0, `rgba(18,18,20,${a})`);
+        g.addColorStop(1, 'rgba(18,18,20,0)');
+      }
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
       ctx.fill();
-    } else if (p.type === 'dust') {
-      p.vy += 120 * dt;
-      p.vx *= 0.96;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.rot += p.vrot * dt;
-      const a = (1 - k) * 0.85;
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.globalAlpha = a;
-      ctx.fillStyle = p.tint || 'rgba(180,180,180,0.8)';
-      ctx.fillRect(-p.size * 0.5, -p.size * 0.35, p.size, p.size * 0.7);
-      ctx.restore();
     }
   }
 }
 
-/* WebGL burn renderer with automatic 2D pixel fallback and strict context cleanup. */
+/* WebGL monochrome burn renderer with automatic 2D pixel fallback and strict context cleanup. */
 function makeWebGLBurn(sourceCanvas, rect, pad, seed) {
   const cv = document.createElement('canvas');
   cv.className = 'bs-canvas bs-burn-canvas';
@@ -412,17 +379,16 @@ function makeWebGLBurn(sourceCanvas, rect, pad, seed) {
   const uP = gl.getUniformLocation(prog, 'u_p');
   const uT = gl.getUniformLocation(prog, 'u_t');
   const uSeed = gl.getUniformLocation(prog, 'u_seed');
+  const uDark = gl.getUniformLocation(prog, 'u_dark');
   const uSize = gl.getUniformLocation(prog, 'u_size');
   const uPad = gl.getUniformLocation(prog, 'u_pad');
   const uScale = gl.getUniformLocation(prog, 'u_scale');
-  const uEmber = gl.getUniformLocation(prog, 'u_ember');
 
   gl.uniform1i(uTex, 0);
   gl.uniform1f(uSeed, seed);
   gl.uniform2f(uSize, rect.width, rect.height);
   gl.uniform1f(uPad, pad);
-  gl.uniform1f(uScale, BURN_SHRED_CFG.noiseScale);
-  gl.uniform3fv(uEmber, BURN_SHRED_CFG.ember);
+  gl.uniform1f(uScale, BURN_CFG.noiseScale);
 
   gl.viewport(0, 0, cv.width, cv.height);
   gl.clearColor(0, 0, 0, 0);
@@ -431,6 +397,7 @@ function makeWebGLBurn(sourceCanvas, rect, pad, seed) {
     el: cv,
     draw(progress, timeSec) {
       gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1f(uDark, isDarkTheme() ? 1.0 : 0.0);
       gl.uniform1f(uP, progress);
       gl.uniform1f(uT, timeSec);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -451,7 +418,7 @@ function makeWebGLBurn(sourceCanvas, rect, pad, seed) {
   };
 }
 
-/* Pure Canvas 2D pixel burn fallback if WebGL is disabled/unavailable. */
+/* Pure Canvas 2D monochrome pixel burn fallback if WebGL is disabled/unavailable. */
 function makeCanvasBurn(sourceCanvas, rect, pad, seed) {
   const cv = document.createElement('canvas');
   cv.className = 'bs-canvas bs-burn-canvas';
@@ -481,6 +448,7 @@ function makeCanvasBurn(sourceCanvas, rect, pad, seed) {
   return {
     el: cv,
     draw(progress) {
+      const dark = isDarkTheme();
       const thr = burnThreshold(progress);
       const fade = progress > 0.91 ? Math.max(0, 1 - (progress - 0.91) / 0.09) : 1;
       const src = baseData.data;
@@ -499,15 +467,17 @@ function makeCanvasBurn(sourceCanvas, rect, pad, seed) {
         }
         if (d < 0.022) {
           const glow = Math.max(0, 1 - Math.abs(d) / 0.022);
-          dst[idx] = Math.min(255, Math.round(255 * (0.75 + glow * 0.25)));
-          dst[idx + 1] = Math.min(255, Math.round(85 + glow * 155));
-          dst[idx + 2] = Math.min(255, Math.round(glow * 140));
+          const v = dark ? Math.round(170 + glow * 85) : Math.round(25 + glow * 225);
+          dst[idx] = v;
+          dst[idx + 1] = v;
+          dst[idx + 2] = v;
           dst[idx + 3] = Math.round(Math.min(1, glow * 1.15) * a0 * fade * 255);
         } else if (d < 0.068) {
           const k = (d - 0.022) / 0.046;
-          dst[idx] = Math.round(src[idx] * k + 24 * (1 - k));
-          dst[idx + 1] = Math.round(src[idx + 1] * k + 18 * (1 - k));
-          dst[idx + 2] = Math.round(src[idx + 2] * k + 16 * (1 - k));
+          const charVal = dark ? 24 : 14;
+          dst[idx] = Math.round(src[idx] * k + charVal * (1 - k));
+          dst[idx + 1] = Math.round(src[idx + 1] * k + charVal * (1 - k));
+          dst[idx + 2] = Math.round(src[idx + 2] * k + charVal * (1 - k));
           dst[idx + 3] = Math.round(a0 * fade * 255);
         } else {
           dst[idx] = src[idx];
@@ -519,133 +489,6 @@ function makeCanvasBurn(sourceCanvas, rect, pad, seed) {
       ctx.putImageData(out, 0, 0);
     },
     destroy() {
-      cv.remove();
-    },
-  };
-}
-
-/* 28-strip mechanical shredder with curled translucent ribbons & vibrating slot hairline at element bottom. */
-function makeShred(sourceCanvas, rect, pad) {
-  const cv = document.createElement('canvas');
-  cv.className = 'bs-canvas bs-shred-canvas';
-  cv.setAttribute('aria-hidden', 'true');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const bleedX = 48;
-  const topPad = 8;
-  const fullW = rect.width + bleedX * 2;
-  const fullH = rect.height * 2 + pad * 2 + 190;
-  cv.width = Math.max(1, Math.round(fullW * dpr));
-  cv.height = Math.max(1, Math.round(fullH * dpr));
-  Object.assign(cv.style, {
-    left: `${rect.left - bleedX}px`,
-    top: `${rect.top - topPad}px`,
-    width: `${fullW}px`,
-    height: `${fullH}px`,
-  });
-
-  const ctx = cv.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, bleedX * dpr, topPad * dpr);
-
-  const slot = document.createElement('div');
-  slot.className = 'bs-slot';
-  slot.setAttribute('aria-hidden', 'true');
-  const slotPad = 14;
-  Object.assign(slot.style, {
-    left: `${rect.left - slotPad}px`,
-    top: `${rect.bottom - 1}px`,
-    width: `${rect.width + slotPad * 2}px`,
-  });
-
-  const N = BURN_SHRED_CFG.stripCount;
-  const SEGS = BURN_SHRED_CFG.stripSegments;
-  const w = rect.width;
-  const h = rect.height;
-  const sw = sourceCanvas.width / N;
-  const dw = w / N;
-
-  const strips = Array.from({ length: N }, (_, i) => ({
-    i,
-    sw,
-    dw,
-    sx: i * sw,
-    curl: (i % 2 ? 1 : -1) * (10 + Math.random() * 14),
-    freq: 0.7 + Math.random() * 0.65,
-    phase: Math.random() * Math.PI * 2,
-    drift: (Math.random() - 0.5) * 28,
-    speed: 0.93 + Math.random() * 0.14,
-  }));
-
-  return {
-    el: cv,
-    slot,
-    draw(progress, timeSec) {
-      ctx.clearRect(-bleedX, -topPad, fullW, fullH);
-
-      const feedP = Math.min(progress / 0.78, 1);
-      const feed = smoothstep(0, 1, feedP) * h;
-      const drop = Math.max(0, (progress - 0.68) / 0.32);
-
-      // Vibrate shredder hairline subtly during feeding
-      const vib = progress < 0.8 ? Math.sin(timeSec * 85) * 1.15 : 0;
-      const slotOp = progress < 0.08 ? progress / 0.08 : progress > 0.78 ? Math.max(0, 1 - (progress - 0.78) / 0.16) : 1;
-      slot.style.opacity = String(slotOp);
-      slot.style.transform = `translate3d(${vib.toFixed(2)}px, ${(vib * 0.45).toFixed(2)}px, 0)`;
-
-      // Unshredded upper card sliding downward into the slot at y = h
-      if (feed < h) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(-bleedX, -topPad, fullW, h + topPad);
-        ctx.clip();
-        ctx.drawImage(sourceCanvas, 0, 0, sourceCanvas.width, sourceCanvas.height, 0, feed, w, h);
-        ctx.restore();
-      }
-
-      // Sliced strips curling & cascading down below the slot (y >= h)
-      if (feed > 0.5) {
-        const fedRatio = feed / h;
-        const drawnLen = Math.min(feed, h);
-        const fadeOut = drop > 0.2 ? Math.max(0, 1 - (drop - 0.2) / 0.8) : 1;
-        ctx.globalAlpha = fadeOut;
-
-        for (const s of strips) {
-          const grav = drop * drop * 165 * s.speed;
-          const xBase = s.i * dw;
-          const segH = drawnLen / SEGS;
-          const srcSegH = (sourceCanvas.height * fedRatio) / SEGS;
-          const srcStart = Math.max(0, sourceCanvas.height * (1 - fedRatio));
-
-          for (let j = 0; j < SEGS; j += 1) {
-            const frac = j / SEGS;
-            const fracNext = (j + 1) / SEGS;
-            const y0 = h + j * segH + grav;
-            const curl0 = Math.sin(frac * Math.PI * 1.65 * s.freq + s.phase + drop * 2.2) * s.curl * frac + s.drift * drop * frac;
-            const curl1 = Math.sin(fracNext * Math.PI * 1.65 * s.freq + s.phase + drop * 2.2) * s.curl * fracNext + s.drift * drop * fracNext;
-            const x0 = xBase + curl0;
-            const x1 = xBase + curl1;
-            const skewX = (x1 - x0) / Math.max(0.5, segH);
-
-            ctx.save();
-            ctx.transform(1, 0, skewX, 1, x0, y0);
-            ctx.drawImage(
-              sourceCanvas,
-              s.sx,
-              srcStart + j * srcSegH,
-              Math.max(1, s.sw - 0.35),
-              Math.max(0.5, srcSegH),
-              0,
-              0,
-              Math.max(1, dw - 0.85),
-              segH + 0.6,
-            );
-            ctx.restore();
-          }
-        }
-        ctx.globalAlpha = 1;
-      }
-    },
-    destroy() {
-      slot.remove();
       cv.remove();
     },
   };
@@ -732,7 +575,7 @@ function captureSnapshot(el, opts = {}) {
     }
   }
 
-  const maxSide = BURN_SHRED_CFG.maxSide;
+  const maxSide = BURN_CFG.maxSide;
   const scale = Math.min(1, maxSide / Math.max(rect.width, rect.height));
   const cw = Math.max(24, Math.round(rect.width * scale));
   const ch = Math.max(24, Math.round(rect.height * scale));
@@ -767,7 +610,7 @@ function captureSnapshot(el, opts = {}) {
   }
 
   if (!painted && el.classList.contains('note-item')) {
-    paintNoteCard(ctx, cw, ch, scale, el, cs, opts);
+    paintNoteCard(ctx, cw, ch, scale, el, opts);
     painted = true;
   }
 
@@ -777,26 +620,24 @@ function captureSnapshot(el, opts = {}) {
   }
 
   if (!painted && opts.previewCard) {
-    paintPreviewCard(ctx, cw, ch, scale, cs, opts);
+    paintPreviewCard(ctx, cw, ch, scale, opts);
     painted = true;
   }
 
   if (!painted) {
-    // Fallback gradient tile or video frame
     const bg = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' ? cs.backgroundColor : '#262626';
     const g = ctx.createLinearGradient(0, 0, cw, ch);
     g.addColorStop(0, bg);
     g.addColorStop(1, '#141414');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, cw, ch);
-    // Subtle center emblem
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     ctx.beginPath();
     ctx.arc(cw / 2, ch / 2, Math.min(cw, ch) * 0.14, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  return { canvas: cv, rect, dustColor: cs.backgroundColor };
+  return { canvas: cv, rect };
 }
 
 function wrapLines(ctx, text, maxW, maxLines) {
@@ -817,18 +658,18 @@ function wrapLines(ctx, text, maxW, maxLines) {
   return lines;
 }
 
-function paintNoteCard(ctx, cw, ch, scale, el, cs, opts) {
-  const isDark = document.documentElement.dataset.theme === 'dark';
-  ctx.fillStyle = isDark ? '#141414' : '#ffffff';
+function paintNoteCard(ctx, cw, ch, scale, el, opts) {
+  const dark = isDarkTheme();
+  ctx.fillStyle = dark ? '#141414' : '#ffffff';
   ctx.fillRect(0, 0, cw, ch);
-  ctx.strokeStyle = isDark ? '#2a2a2a' : '#e0e0e0';
+  ctx.strokeStyle = dark ? '#2a2a2a' : '#e0e0e0';
   ctx.lineWidth = Math.max(1, scale);
   roundRectPath(ctx, 0.5, 0.5, cw - 1, ch - 1, 14 * scale);
   ctx.stroke();
 
   const pad = 14 * scale;
-  const fg = isDark ? '#f2f2f2' : '#111111';
-  const muted = isDark ? '#9a9a9a' : '#666666';
+  const fg = dark ? '#f2f2f2' : '#111111';
+  const muted = dark ? '#9a9a9a' : '#666666';
   const author = opts.author || el.querySelector('.note-head strong')?.textContent || 'Note';
   const rawBody = opts.text || el.querySelector('.note-rich')?.textContent || '';
 
@@ -845,8 +686,8 @@ function paintNoteCard(ctx, cw, ch, scale, el, cs, opts) {
 }
 
 function paintEventCard(ctx, cw, ch, scale, el, cs) {
-  const isDark = document.documentElement.dataset.theme === 'dark';
-  ctx.fillStyle = cs.backgroundColor || (isDark ? '#141414' : '#ffffff');
+  const dark = isDarkTheme();
+  ctx.fillStyle = cs.backgroundColor || (dark ? '#141414' : '#ffffff');
   ctx.fillRect(0, 0, cw, ch);
   const imgs = el.querySelectorAll('img');
   if (imgs.length && imgs[0].complete && imgs[0].naturalWidth > 0) {
@@ -855,15 +696,15 @@ function paintEventCard(ctx, cw, ch, scale, el, cs) {
     } catch { /* ignore */ }
   }
   const title = el.querySelector('.ecard-title')?.textContent || 'Event';
-  ctx.fillStyle = isDark ? '#f2f2f2' : '#111111';
+  ctx.fillStyle = dark ? '#f2f2f2' : '#111111';
   ctx.font = `700 ${Math.max(11, Math.round(14 * scale))}px -apple-system, BlinkMacSystemFont, sans-serif`;
   ctx.fillText(title.slice(0, 32), 14 * scale, ch * 0.78);
 }
 
-function paintPreviewCard(ctx, cw, ch, scale, cs, opts) {
-  const isDark = document.documentElement.dataset.theme === 'dark';
+function paintPreviewCard(ctx, cw, ch, scale, opts) {
+  const dark = isDarkTheme();
   const g = ctx.createLinearGradient(0, 0, cw, ch);
-  if (isDark) {
+  if (dark) {
     g.addColorStop(0, '#1d1d1d');
     g.addColorStop(1, '#0e0e0e');
   } else {
@@ -873,19 +714,17 @@ function paintPreviewCard(ctx, cw, ch, scale, cs, opts) {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, cw, ch);
 
-  ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)';
+  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.14)';
   ctx.lineWidth = Math.max(1, scale);
   roundRectPath(ctx, 1, 1, cw - 2, ch - 2, 12 * scale);
   ctx.stroke();
 
-  // Inner keepsake frame
   const m = 12 * scale;
-  ctx.fillStyle = isDark ? '#272727' : '#d9d5cc';
+  ctx.fillStyle = dark ? '#272727' : '#d9d5cc';
   roundRectPath(ctx, m, m, cw - m * 2, ch * 0.56, 8 * scale);
   ctx.fill();
 
-  // Minimal mountain silhouette inside keepsake frame
-  ctx.fillStyle = isDark ? '#3a3a3a' : '#b8b2a6';
+  ctx.fillStyle = dark ? '#3a3a3a' : '#b8b2a6';
   ctx.beginPath();
   ctx.moveTo(m, m + ch * 0.56);
   ctx.lineTo(m + (cw - m * 2) * 0.35, m + ch * 0.24);
@@ -895,12 +734,12 @@ function paintPreviewCard(ctx, cw, ch, scale, cs, opts) {
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = isDark ? '#f2f2f2' : '#111111';
+  ctx.fillStyle = dark ? '#f2f2f2' : '#111111';
   ctx.font = `700 ${Math.max(10, Math.round(13 * scale))}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  ctx.fillText(opts.title || 'Keepsake memory', m, ch * 0.78);
-  ctx.fillStyle = isDark ? '#9c9c9c' : '#666666';
+  ctx.fillText(opts.title || 'Sample keepsake', m, ch * 0.78);
+  ctx.fillStyle = dark ? '#9c9c9c' : '#666666';
   ctx.font = `500 ${Math.max(9, Math.round(11 * scale))}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  ctx.fillText(opts.subtitle || 'Instant burn or shred on delete', m, ch * 0.89);
+  ctx.fillText(opts.subtitle || 'Monochrome burn on delete', m, ch * 0.89);
 }
 
 function tick(ts) {
@@ -917,21 +756,15 @@ function tick(ts) {
     if (!job.mounted) {
       job.mounted = true;
       document.body.append(job.renderer.el);
-      if (job.renderer.slot) document.body.append(job.renderer.slot);
     }
 
     const elapsed = (ts - job.startAt) / 1000;
-    const dur = job.mode === 'burn' ? BURN_SHRED_CFG.burnDuration : BURN_SHRED_CFG.shredDuration;
-    const rawP = Math.min(1, elapsed / dur);
+    const rawP = Math.min(1, elapsed / BURN_CFG.burnDuration);
 
     job.renderer.draw(rawP, ts / 1000);
 
-    if (job.mode === 'burn') {
-      if (rawP < 0.86) emitFront(job, rawP, dt);
-      burnEnergy = Math.max(burnEnergy, Math.sin(rawP * Math.PI));
-    } else if (rawP < 0.78) {
-      emitShredDust(job, dt);
-    }
+    if (rawP < 0.86) emitFront(job, rawP, dt);
+    burnEnergy = Math.max(burnEnergy, Math.sin(rawP * Math.PI));
 
     if (rawP >= 1) {
       job.renderer.destroy();
@@ -943,7 +776,7 @@ function tick(ts) {
   stepParticles(dt, ts);
 
   if (engine.firelight) {
-    engine.firelight.style.opacity = burnEnergy > 0.01 ? String((0.75 * burnEnergy).toFixed(3)) : '0';
+    engine.firelight.style.opacity = burnEnergy > 0.01 ? String((0.72 * burnEnergy).toFixed(3)) : '0';
   }
 
   if (engine.jobs.length > 0 || engine.particles.length > 0) {
@@ -956,23 +789,18 @@ function tick(ts) {
   }
 }
 
-function scheduleJob(snap, mode, delayMs, onDone) {
+function scheduleJob(snap, delayMs, onDone) {
   ensureGlobalLayers();
   const seed = Math.random() * 14;
-  const renderer =
-    mode === 'shred'
-      ? makeShred(snap.canvas, snap.rect, BURN_SHRED_CFG.pad)
-      : makeWebGLBurn(snap.canvas, snap.rect, BURN_SHRED_CFG.pad, seed);
+  const renderer = makeWebGLBurn(snap.canvas, snap.rect, BURN_CFG.pad, seed);
 
   const area = snap.rect.width * snap.rect.height;
   const samples = area > 90000 ? 32 : area > 25000 ? 22 : 14;
 
   engine.jobs.push({
-    mode,
     rect: snap.rect,
     seed,
     samples,
-    dustColor: snap.dustColor,
     renderer,
     startAt: performance.now() + delayMs,
     mounted: false,
@@ -985,7 +813,7 @@ function scheduleJob(snap, mode, delayMs, onDone) {
   }
 }
 
-/* Trigger burn or shred immediately on deleted photo/video elements (call BEFORE React removes DOM nodes). */
+/* Trigger monochrome burn immediately on deleted photo/video elements (call BEFORE React removes DOM nodes). */
 export function destroyPhotosEffect(ids, opts = {}) {
   try {
     if (typeof window === 'undefined' || !Array.isArray(ids) || !ids.length) return;
@@ -996,10 +824,9 @@ export function destroyPhotosEffect(ids, opts = {}) {
       return;
     }
 
-    const mode = normalizeDeleteEffect(opts.mode || getDeleteEffectMode());
     const jobs = [];
     for (const id of ids) {
-      if (jobs.length >= BURN_SHRED_CFG.maxConcurrent) break;
+      if (jobs.length >= BURN_CFG.maxConcurrent) break;
       const el = findPhotoElement(id);
       if (!el) continue;
       const snap = captureSnapshot(el, opts);
@@ -1014,7 +841,7 @@ export function destroyPhotosEffect(ids, opts = {}) {
 
     let remaining = jobs.length;
     jobs.forEach((snap, idx) => {
-      scheduleJob(snap, mode, idx * BURN_SHRED_CFG.staggerMs, () => {
+      scheduleJob(snap, idx * BURN_CFG.staggerMs, () => {
         remaining -= 1;
         if (remaining === 0) {
           bumpBin(bin);
@@ -1027,7 +854,7 @@ export function destroyPhotosEffect(ids, opts = {}) {
   }
 }
 
-/* Trigger burn or shred immediately on any single DOM element (Note card, Event card, or Settings preview). */
+/* Trigger monochrome burn immediately on any single DOM element (Note card, Event card, or Settings preview). */
 export function destroyElementEffect(el, opts = {}) {
   try {
     if (typeof window === 'undefined' || !el) {
@@ -1041,7 +868,6 @@ export function destroyElementEffect(el, opts = {}) {
       return;
     }
 
-    const mode = normalizeDeleteEffect(opts.mode || getDeleteEffectMode());
     const snap = captureSnapshot(el, opts);
     if (!snap) {
       if (bin) bumpBin(bin);
@@ -1049,7 +875,7 @@ export function destroyElementEffect(el, opts = {}) {
       return;
     }
 
-    scheduleJob(snap, mode, 0, () => {
+    scheduleJob(snap, 0, () => {
       if (bin) bumpBin(bin);
       opts.onDone?.();
     });

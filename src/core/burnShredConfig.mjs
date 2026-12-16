@@ -1,17 +1,8 @@
-/* Pure constants and math helpers shared between the Burn/Shred renderer and tests. */
+/* Pure constants and math helpers shared between the monochrome Burn renderer and tests. */
 
-export const DELETE_EFFECT_KEY = 'nest-delete-effect';
-export const DELETE_EFFECT_EVENT = 'nest-delete-effect-change';
-export const DELETE_EFFECT_MODES = ['burn', 'shred'];
-
-export const BURN_SHRED_CFG = {
-  burnDuration: 1.85,
-  shredDuration: 1.75,
-  singeDuration: 0.08,
+export const BURN_CFG = {
+  burnDuration: 2.15,
   noiseScale: 6.8,
-  ember: [1, 0.31, 0.035],
-  stripCount: 28,
-  stripSegments: 32,
   pad: 34,
   maxParticles: 190,
   maxConcurrent: 8,
@@ -19,11 +10,7 @@ export const BURN_SHRED_CFG = {
   maxSide: 420,
 };
 
-export function normalizeDeleteEffect(value) {
-  return value === 'shred' ? 'shred' : 'burn';
-}
-
-/* Deterministic 2D value noise matching the GLSL burn front shader so particles hug the glowing flame edge. */
+/* Deterministic 2D value noise matching the GLSL burn front shader so particles hug the burning contour. */
 function hash21(x, y) {
   const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
   return s - Math.floor(s);
@@ -59,9 +46,9 @@ export function fbm2d(x, y, octaves = 5) {
   return v;
 }
 
-/* Normalized burn contour value at (u, v) in [0..1]x[0..1] for a given seed in [0..20].
+/* Normalized burn contour value at (u, v) in [0..1]x[0..1] for a given seed.
    Higher values burn later: bottom-center ignites first and sweeps upward + outward organically. */
-export function burnField(u, v, seed = 0, scale = BURN_SHRED_CFG.noiseScale) {
+export function burnField(u, v, seed = 0, scale = BURN_CFG.noiseScale) {
   const n = fbm2d(u * scale + seed * 3.17, v * scale + seed * 1.73, 5);
   return n * 0.42 + (1 - v) * 0.38 + (1 - Math.abs(u - 0.5)) * 0.2;
 }
@@ -91,7 +78,7 @@ export function computeFittedRect(box, mediaW, mediaH, objectFit = 'cover') {
   return { left: box.left + (box.width - w) / 2, top: box.top, width: w, height: box.height };
 }
 
-export function trimParticleQueue(list, max = BURN_SHRED_CFG.maxParticles) {
+export function trimParticleQueue(list, max = BURN_CFG.maxParticles) {
   if (!Array.isArray(list) || list.length <= max) return;
   list.splice(0, list.length - max);
 }
