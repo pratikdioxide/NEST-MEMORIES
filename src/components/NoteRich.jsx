@@ -12,6 +12,7 @@ import {
   toggleBulletLines,
 } from '../core/noteFormat.mjs';
 import { fmtDate } from '../core/utils';
+import { destroyElementEffect } from '../core/burnShred';
 
 function renderInline(tokens, keyPrefix = 'n') {
   return tokens.map((tok, i) => {
@@ -489,6 +490,7 @@ export function NoteItem({
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const itemRef = useRef(null);
 
   useEffect(() => {
     setEditing(false);
@@ -496,7 +498,7 @@ export function NoteItem({
   }, [note.id]);
 
   return (
-    <li className={`comment note-item ${editing ? 'is-editing' : ''}`}>
+    <li ref={itemRef} className={`comment note-item ${editing ? 'is-editing' : ''}`}>
       {authorUser
         ? <UserCircle user={authorUser.id} size={compact ? 'sm' : 'md'} />
         : <span className="avatar" aria-hidden="true">{String(note.author || '?').slice(0, 1)}</span>}
@@ -553,6 +555,10 @@ export function NoteItem({
                       disabled={busy}
                       onClick={async () => {
                         setBusy(true);
+                        destroyElementEffect(itemRef.current, {
+                          author: authorName,
+                          text: note.text,
+                        });
                         try {
                           await onDelete(note.id);
                         } finally {

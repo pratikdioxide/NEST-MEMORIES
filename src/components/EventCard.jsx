@@ -18,6 +18,7 @@ export default function EventCard({ album, photos = [], count = 0 }) {
     <>
       <Link
         href={`/albums/${album.id}`}
+        data-album-id={album.id}
         className="ecard"
         onClick={(e) => {
           if (e.target.closest('[data-edit]')) { e.preventDefault(); setEditing(true); }

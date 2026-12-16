@@ -9,6 +9,7 @@ import VaultLightbox, { VaultDateModal } from './VaultLightbox';
 import { useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { confirmDialog } from '../core/confirm';
+import { destroyPhotosEffect } from '../core/burnShred';
 import { notify } from '../core/toast';
 import { downloadPhotos } from '../core/download';
 import { MAX_BYTES, isImage, isVideo, uploadMany, uploadMedia } from '../core/media';
@@ -1419,6 +1420,7 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
         notify({ key: 'vault-err', type: 'error', title: d.error || 'Could not delete.' });
         return;
       }
+      destroyPhotosEffect(clean);
       const gone = new Set(clean);
       setPhotos((prev) => prev.filter((p) => !gone.has(p.id)));
       setComments((prev) => prev.filter((c) => !gone.has(c.targetId)));

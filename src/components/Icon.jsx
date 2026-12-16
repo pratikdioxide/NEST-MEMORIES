@@ -68,6 +68,8 @@ const P = {
   pip: (<><rect x="3" y="4.5" width="18" height="14" rx="2.5" /><rect x="12" y="11" width="7" height="5" rx="1.2" fill="currentColor" stroke="none" /></>),
   skipBack: (<><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9" /><path d="M4.5 4.5V9H9" /></>),
   skipFwd: (<><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9" /><path d="M19.5 4.5V9H15" /></>),
+  flame: <path d="M12 2.5c1.5 3.2 5 4.8 5 9a5 5 0 1 1-10 0c0-2 .9-3.8 2.2-5 .3 1.7 1.4 2.5 2.4 2.5 0-2.2.2-4.2.4-6.5z" />,
+  shred: (<><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5V9" /><path d="M2.5 9.5h19" /><path d="M6 13.5v6M10 13.5v5.5M14 13.5v6.5M18 13.5v5" /></>),
 };
 
 export default function Icon({ name, size = 22, className = '', strokeWidth = 2 }) {

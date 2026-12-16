@@ -409,7 +409,7 @@ export default function VideoPlayer({
 
   if (failed) {
     return (
-      <div className={`vid-fail ${className}`} style={style} role="alert">
+      <div data-photo-id={photoId || undefined} className={`vid-fail ${className}`} style={style} role="alert">
         <p>This video can’t be played in the browser.</p>
         {photoId && (
           <a className="btn btn-primary btn-sm" href={`/api/media/${photoId}?download=1`} download>
@@ -423,6 +423,7 @@ export default function VideoPlayer({
   return (
     <div
       ref={wrapRef}
+      data-photo-id={photoId || undefined}
       className={`vp ${className} ${controlsVisible || !playing ? 'vp-show' : 'vp-hide'} ${fullscreen ? 'vp-fs' : ''} ${dragging ? 'vp-scrubbing' : ''}`}
       style={style}
       onPointerMove={wakeControls}
