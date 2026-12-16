@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Icon from './Icon';
 import PhotoImg from './PhotoImg';
 import CommentBox from './CommentBox';
+import { NoteFormatInfo } from './NoteRich';
 import PhotoEditDialog from './PhotoEditDialog';
 import ImageEditor from './ImageEditor';
 import VideoRotator from './VideoRotator';
@@ -164,14 +165,20 @@ export default function Lightbox() {
                 {canEdit && <button type="button" className="lb-act danger" onClick={async () => { if (await confirmDeletePhotos(1)) actions.deletePhotos([photo.id]); }}><Icon name="trash" size={19} /><span>Delete</span></button>}
               </div>
               <div className="lb-comments">
-                <h3 className="lb-h">Comments</h3>
-                <CommentBox targetType="photo" targetId={photo.id} placeholder="Comment on this photo" />
+                <div className="lb-h-row">
+                  <h3 className="lb-h">Notes</h3>
+                  <NoteFormatInfo compact />
+                </div>
+                <CommentBox targetType="photo" targetId={photo.id} placeholder="Write a note on this photo" />
               </div>
             </div>
           ) : (
             <div className="lb-panel">
-              <p className="lb-note">Comments here are about the whole {album.type === 'event' ? 'event' : 'group'}, not one photo.</p>
-              <CommentBox targetType="album" targetId={album.id} placeholder={`Comment on ${album.title}`} />
+              <div className="lb-note-head">
+                <p className="lb-note">Notes here are about the whole {album.type === 'event' ? 'event' : 'group'}, not one photo.</p>
+                <NoteFormatInfo compact />
+              </div>
+              <CommentBox targetType="album" targetId={album.id} placeholder={`Write a note on ${album.title}`} />
             </div>
           )}
         </aside>

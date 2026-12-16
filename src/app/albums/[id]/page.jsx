@@ -7,6 +7,7 @@ import AlbumSkeleton from '../../../components/skeletons/AlbumSkeleton';
 import PhotoGrid from '../../../components/PhotoGrid';
 import PhotoImg from '../../../components/PhotoImg';
 import CommentBox from '../../../components/CommentBox';
+import { NoteFormatInfo } from '../../../components/NoteRich';
 import EventEditModal from '../../../components/EventEditModal';
 import PhotoEditDialog from '../../../components/PhotoEditDialog';
 import MoveDialog from '../../../components/MoveDialog';
@@ -171,8 +172,11 @@ function AlbumContent() {
       )}
 
       <section className="album-comments card-c">
-        <h2>Notes {notesCount > 0 ? `(${notesCount})` : ''}</h2>
-        <CommentBox targetType="album" targetId={album.id} placeholder="Add a note about this event" />
+        <div className="album-notes-head">
+          <h2>Notes {notesCount > 0 ? `(${notesCount})` : ''}</h2>
+          <NoteFormatInfo />
+        </div>
+        <CommentBox targetType="album" targetId={album.id} placeholder="Write a note about this event" />
       </section>
 
       {(prev || next) && (

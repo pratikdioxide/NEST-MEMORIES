@@ -384,8 +384,17 @@ async function apply(c, me, admin, op) {
       else await c.query(`insert into favourites (owner, kind, target_id) values ($1, 'album', $2) on conflict do nothing`, [me, id]);
       break;
     }
+    case 'updateComment': {
+      const id = str(op.id, 80);
+      const text = str(op.text, 4000).trim();
+      if (!id || !text) break;
+      if (admin) await c.query('update comments set text = $2 where id = $1', [id, text]);
+      else await c.query('update comments set text = $2 where id = $1 and author_id = $3', [id, text, me]);
+      break;
+    }
     case 'deleteComment':
-      await c.query(`delete from comments where id = $1 and (${admin ? 'true' : `author_id = '${me}'`})`, [str(op.id, 80)]);
+      if (admin) await c.query('delete from comments where id = $1', [str(op.id, 80)]);
+      else await c.query('delete from comments where id = $1 and author_id = $2', [str(op.id, 80), me]);
       break;
     default: break;
   }

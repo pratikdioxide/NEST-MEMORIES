@@ -127,6 +127,7 @@ function reducer(state, a) {
       return { ...state, favAlbums: [...set] };
     }
     case 'addComment': return { ...state, comments: [...state.comments, a.comment] };
+    case 'updateComment': return { ...state, comments: state.comments.map((c) => (c.id === a.id ? { ...c, text: a.text } : c)) };
     case 'deleteComment': return { ...state, comments: state.comments.filter((c) => c.id !== a.id) };
     default: return state;
   }
@@ -531,6 +532,7 @@ export function StoreProvider({ children }) {
     updateCircle: (id, patch) => act({ type: 'updateCircle', id, patch }),
     deleteCircle: (id, quiet = false) => { act({ type: 'deleteCircle', id, quiet }); if (!quiet) binToast('circle', [id], 'Circle moved to Recently deleted'); },
     addComment: (targetType, targetId, text) => act({ type: 'addComment', comment: { id: uid('c'), targetType, targetId, author: userRef.current?.name || 'Pratik', authorId: userRef.current?.id, text, at: new Date().toISOString() } }),
+    updateComment: (id, text) => act({ type: 'updateComment', id, text }),
     deleteComment: (id) => act({ type: 'deleteComment', id }),
     setFavPhotos: (ids, on = true) => { if (ids.length) act({ type: 'favPhotos', ids: [...ids].slice(0, 500), on }); },
     toggleFavPhoto: (id) => act({ type: 'favPhotos', ids: [id], on: !ref.current.favPhotos.includes(id) }),

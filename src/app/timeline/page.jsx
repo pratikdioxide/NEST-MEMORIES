@@ -6,6 +6,7 @@ import Icon from '../../components/Icon';
 import TimelineSkeleton from '../../components/skeletons/TimelineSkeleton';
 import Collage from '../../components/Collage';
 import CommentBox from '../../components/CommentBox';
+import { NoteFormatInfo } from '../../components/NoteRich';
 import Windowed from '../../components/Windowed';
 import CircleDialog, { circleVars } from '../../components/CircleDialog';
 import { splitCircles } from '../../core/circleColors';
@@ -70,12 +71,12 @@ function Post({ album, side, index, authorFor, only, narrow, onSeparate }) {
       const vw = window.innerWidth, vh = vv ? vv.height : window.innerHeight;
       const reserveBottom = vw <= 900 ? 100 : 12; // phone: the bottom bar sits there
       if (r.bottom < 0 || r.top > vh) { setCOpen(false); return; } // the icon scrolled out of sight
-      const w = Math.min(340, vw - 24);
+      const w = Math.min(372, vw - 24);
       const left = Math.min(Math.max(12, r.left), vw - w - 12);
       const roomBelow = vh - r.bottom - reserveBottom - 8, roomAbove = r.top - 12 - 8;
-      const want = Math.min(cPanel.current?.scrollHeight || 260, 380);
+      const want = Math.min(cPanel.current?.scrollHeight || 300, 440);
       const below = roomBelow >= want || roomBelow >= roomAbove;
-      const maxH = Math.max(150, Math.min(below ? roomBelow : roomAbove, 420));
+      const maxH = Math.max(180, Math.min(below ? roomBelow : roomAbove, 470));
       setCPos({ left, width: w, maxH, below, ax: Math.min(Math.max(r.left + r.width / 2 - left, 20), w - 20),
         ...(below ? { top: r.bottom + 8 } : { bottom: vh - r.top + 8 }) });
     };
@@ -88,9 +89,19 @@ function Post({ album, side, index, authorFor, only, narrow, onSeparate }) {
   }, [cOpen]);
   useEffect(() => {
     if (!cOpen) return undefined;
-    const draft = () => !!cPanel.current?.querySelector('input')?.value.trim();
-    const away = (e) => { if (!cPanel.current?.contains(e.target) && !cBtn.current?.contains(e.target) && !draft()) setCOpen(false); };
-    const esc = (e) => { if (e.key === 'Escape' && !draft()) { setCOpen(false); cBtn.current?.focus(); } };
+    const draft = () => {
+      const panel = cPanel.current;
+      if (!panel) return false;
+      if (panel.querySelector('.note-item.is-editing')) return true;
+      return [...panel.querySelectorAll('textarea, input')].some((el) => Boolean(el.value.trim()));
+    };
+    const away = (e) => {
+      if (e.target.closest?.('.note-info-pop')) return;
+      if (!cPanel.current?.contains(e.target) && !cBtn.current?.contains(e.target) && !draft()) setCOpen(false);
+    };
+    const esc = (e) => {
+      if (e.key === 'Escape' && !draft()) { setCOpen(false); cBtn.current?.focus(); }
+    };
     document.addEventListener('pointerdown', away);
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
@@ -137,7 +148,7 @@ function Post({ album, side, index, authorFor, only, narrow, onSeparate }) {
 
       <footer className="tl-actions">
         <button ref={cBtn} type="button" className={`tl-pill tl-cmt ${cOpen ? 'on' : ''}`} onClick={toggleComments} aria-expanded={cOpen} aria-haspopup="dialog" aria-controls={`tlc-${album.id}`}
-          title={comments ? plural(comments, 'comment') : 'Add a comment'} aria-label={comments ? plural(comments, 'comment') : 'Add a comment'}><Icon name="chat" size={15} />{comments}<i className="tl-caret" aria-hidden="true" /></button>
+          title={comments ? plural(comments, 'note') : 'Add a note'} aria-label={comments ? plural(comments, 'note') : 'Add a note'}><Icon name="chat" size={15} />{comments}<i className="tl-caret" aria-hidden="true" /></button>
         {images > 0 && <span className="tl-pill tl-count" title={plural(images, 'photo')} aria-label={plural(images, 'photo')}><Icon name="image" size={15} />{images}</span>}
         {videos > 0 && <span className="tl-pill tl-count tl-vid" title={plural(videos, 'video')} aria-label={plural(videos, 'video')}><Icon name="video" size={16} />{videos}</span>}
         {canSeparate && (
@@ -155,14 +166,15 @@ function Post({ album, side, index, authorFor, only, narrow, onSeparate }) {
       </footer>
 
       {cMounted && typeof document !== 'undefined' && createPortal(
-        <div ref={cPanel} id={`tlc-${album.id}`} role="dialog" aria-label={`Comments on ${album.title}`} hidden={!cOpen}
+        <div ref={cPanel} id={`tlc-${album.id}`} role="dialog" aria-label={`Notes on ${album.title}`} hidden={!cOpen}
           className={`tl-pop ${cPos?.below === false ? 'above' : 'below'}`}
           style={cPos ? { left: cPos.left, width: cPos.width, maxHeight: cPos.maxH, top: cPos.top, bottom: cPos.bottom, '--ax': `${cPos.ax}px` } : { left: 12, top: 0, visibility: 'hidden' }}>
           <div className="tl-pop-head">
-            <strong>Comments</strong>{comments > 0 && <b>{comments}</b>}
-            <button type="button" className="tl-pop-x" onClick={() => setCOpen(false)} aria-label="Close comments"><Icon name="close" size={14} /></button>
+            <strong>Notes</strong>{comments > 0 && <b>{comments}</b>}
+            <NoteFormatInfo compact />
+            <button type="button" className="tl-pop-x" onClick={() => setCOpen(false)} aria-label="Close notes"><Icon name="close" size={14} /></button>
           </div>
-          <CommentBox compact targetType="album" targetId={album.id} placeholder="Add a comment" focusKey={cOpen ? cKey : undefined} />
+          <CommentBox compact targetType="album" targetId={album.id} placeholder="Write a note" focusKey={cOpen ? cKey : undefined} />
         </div>,
         document.body
       )}

@@ -442,7 +442,7 @@ export async function addVaultComment(me, { photoId, text } = {}) {
   const pid = str(photoId, 80);
   const cleanText = str(text, 2000).trim();
   if (!pid) return { error: 'Photo not found.', status: 404 };
-  if (!cleanText) return { error: 'Enter a comment.', status: 400 };
+  if (!cleanText) return { error: 'Enter a note.', status: 400 };
 
   const owns = await query(
     'select id from photos where id = $1 and vault_owner = $2 and deleted_at is null limit 1',
@@ -466,10 +466,41 @@ export async function addVaultComment(me, { photoId, text } = {}) {
   };
 }
 
+export async function updateVaultComment(me, { id, text } = {}) {
+  if (!USERS[me]) return { error: 'Not signed in.', status: 401 };
+  const cid = str(id, 80);
+  const cleanText = str(text, 2000).trim();
+  if (!cid) return { error: 'Note not found.', status: 404 };
+  if (!cleanText) return { error: 'Enter a note.', status: 400 };
+
+  const res = await query(
+    `update comments c
+     set text = $3
+     from photos p
+     where c.id = $1 and c.target_type = 'photo' and p.id = c.target_id and p.vault_owner = $2
+     returning c.id, c.target_type, c.target_id, c.author, c.author_id, c.text, c.at`,
+    [cid, me, cleanText],
+  );
+  if (!res.rows.length) return { error: 'Note not found.', status: 404 };
+  const r = res.rows[0];
+  return {
+    ok: true,
+    comment: {
+      id: r.id,
+      targetType: r.target_type,
+      targetId: r.target_id,
+      author: r.author,
+      authorId: r.author_id,
+      text: r.text,
+      at: r.at,
+    },
+  };
+}
+
 export async function deleteVaultComment(me, { id } = {}) {
   if (!USERS[me]) return { error: 'Not signed in.', status: 401 };
   const cid = str(id, 80);
-  if (!cid) return { error: 'Comment not found.', status: 404 };
+  if (!cid) return { error: 'Note not found.', status: 404 };
 
   const res = await query(
     `delete from comments c
@@ -478,7 +509,7 @@ export async function deleteVaultComment(me, { id } = {}) {
      returning c.id`,
     [cid, me],
   );
-  if (!res.rows.length) return { error: 'Comment not found.', status: 404 };
+  if (!res.rows.length) return { error: 'Note not found.', status: 404 };
   return { ok: true, id: cid };
 }
 

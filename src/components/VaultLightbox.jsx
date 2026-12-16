@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon';
 import PhotoImg from './PhotoImg';
-import UserCircle from './UserCircle';
+import { NoteComposer, NoteFormatInfo, NoteItem } from './NoteRich';
 import ImageEditor from './ImageEditor';
 import VideoRotator from './VideoRotator';
 import { CopyButton, DownloadButton } from './PhotoActions';
@@ -12,9 +12,8 @@ import { userByName } from '../core/users';
 import { fmtBytes, fmtDate, plural } from '../core/utils';
 import { takenDate, takenTime } from '../core/photoDate';
 
-function VaultCommentBox({ photoId, comments, onAdd, onDelete }) {
+function VaultNoteBox({ photoId, comments, onAdd, onUpdate, onDelete }) {
   const { get } = useProfiles();
-  const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
 
   const list = useMemo(
@@ -22,60 +21,42 @@ function VaultCommentBox({ photoId, comments, onAdd, onDelete }) {
     [comments, photoId],
   );
 
-  const submit = async (e) => {
-    e.preventDefault();
-    const clean = text.trim();
-    if (!clean || busy) return;
-    setBusy(true);
-    try {
-      const ok = await onAdd(photoId, clean);
-      if (ok) setText('');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
-    <div className="comments">
+    <div className="comments notes-box">
       {list.length === 0 ? (
-        <p className="comments-empty">No comments yet. Add a private note on this item.</p>
+        <p className="comments-empty">No notes yet. Add a private note on this item.</p>
       ) : (
         <ul className="comment-list">
           {list.map((c) => {
             const who = get(c.authorId) || userByName(c.author);
             const shown = who ? get(who.id).name : c.author;
             return (
-              <li key={c.id} className="comment">
-                {who ? <UserCircle user={who.id} size="md" /> : <span className="avatar" aria-hidden="true">{String(c.author || '?').slice(0, 1)}</span>}
-                <div className="comment-body">
-                  <div className="comment-head"><strong>{shown}</strong><time dateTime={c.at}>{fmtDate(c.at)}</time></div>
-                  <p>{c.text}</p>
-                </div>
-                <button
-                  type="button"
-                  className="icon-btn tiny"
-                  onClick={() => onDelete(c.id)}
-                  aria-label="Delete comment"
-                  title="Delete comment"
-                >
-                  <Icon name="trash" size={15} />
-                </button>
-              </li>
+              <NoteItem
+                key={c.id}
+                note={c}
+                authorName={shown}
+                authorUser={who}
+                canModify
+                onUpdate={onUpdate}
+                onDelete={onDelete}
+              />
             );
           })}
         </ul>
       )}
-      <form className="comment-form" onSubmit={submit}>
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Comment on this item"
-          aria-label="Comment on this item"
-          maxLength={400}
-          disabled={busy}
-        />
-        <button className="btn btn-orange btn-sm" type="submit" disabled={busy || !text.trim()}>Post</button>
-      </form>
+      <NoteComposer
+        placeholder="Write a private note"
+        submitLabel="Save"
+        busy={busy}
+        onSubmit={async (clean) => {
+          setBusy(true);
+          try {
+            return await onAdd(photoId, clean);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -223,6 +204,7 @@ export default function VaultLightbox({
   onReplaceImage,
   onRotateVideo,
   onAddComment,
+  onUpdateComment,
   onDeleteComment,
 }) {
   const [closing, setClosing] = useState(false);
@@ -484,11 +466,15 @@ export default function VaultLightbox({
             </div>
 
             <div className="lb-comments">
-              <h3 className="lb-h">Comments</h3>
-              <VaultCommentBox
+              <div className="lb-h-row">
+                <h3 className="lb-h">Notes</h3>
+                <NoteFormatInfo compact />
+              </div>
+              <VaultNoteBox
                 photoId={photo.id}
                 comments={comments}
                 onAdd={onAddComment}
+                onUpdate={onUpdateComment}
                 onDelete={onDeleteComment}
               />
             </div>

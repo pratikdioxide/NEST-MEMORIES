@@ -23,6 +23,7 @@ import {
   renameVaultFolder,
   replaceVaultImage,
   setupVaultPin,
+  updateVaultComment,
   updateVaultPhoto,
   updateVaultPhotosDate,
   verifyVaultPinForUser,
@@ -208,6 +209,13 @@ export async function POST(req) {
     if (action === 'add-comment') {
       if (!unlocked) return NextResponse.json({ error: 'Unlock your Vault first.' }, { status: 403, headers: NO_STORE });
       const out = await addVaultComment(auth.userId, { photoId: body?.photoId, text: body?.text });
+      if (out.error) return NextResponse.json({ error: out.error }, { status: out.status || 400, headers: NO_STORE });
+      return NextResponse.json(out, { headers: NO_STORE });
+    }
+
+    if (action === 'update-comment') {
+      if (!unlocked) return NextResponse.json({ error: 'Unlock your Vault first.' }, { status: 403, headers: NO_STORE });
+      const out = await updateVaultComment(auth.userId, { id: body?.id, text: body?.text });
       if (out.error) return NextResponse.json({ error: out.error }, { status: out.status || 400, headers: NO_STORE });
       return NextResponse.json(out, { headers: NO_STORE });
     }

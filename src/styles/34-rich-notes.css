@@ -1,0 +1,505 @@
+/* =====================================================================
+   Rich Notes — composer, formatting toolbar, highlighter palette,
+   block/inline typography, under-note Edit/Confirm-Delete, & hover Guide
+   ===================================================================== */
+
+.lb-h-row,
+.album-notes-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.album-notes-head h2 { margin-bottom: 0; }
+.album-comments .album-notes-head { margin-bottom: 14px; }
+.lb-h-row .lb-h { margin: 0; }
+
+.lb-note-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lb-note-head .lb-note { margin: 0; flex: 1; min-width: 0; }
+
+/* Timeline popover header info button sits next to badge and before close X */
+.tl-pop-head .note-info { margin-left: 2px; }
+.tl-pop-head .tl-pop-x { margin-left: auto; }
+
+/* Note item grid drops old 3rd column since Edit / Delete sit right below the note */
+.comment.note-item {
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 10px;
+}
+.comments.compact .comment.note-item {
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 8px;
+}
+.note-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Rich parsed note content */
+.note-rich {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.comments.compact .note-rich {
+  font-size: 12.8px;
+  line-height: 1.42;
+  gap: 4px;
+}
+.note-p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.note-ul {
+  margin: 1px 0;
+  padding: 0 0 0 18px;
+  list-style: disc;
+  display: grid;
+  gap: 3px;
+}
+.note-ul li {
+  padding-left: 2px;
+}
+.note-ul li::marker {
+  color: var(--muted);
+}
+
+.note-quote-block {
+  margin: 2px 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-style: italic;
+}
+[data-theme='dark'] .note-quote-block {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+.note-quote-mark {
+  flex: none;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 18px;
+  line-height: 1;
+  font-style: normal;
+  color: var(--muted);
+}
+.note-quote-inline {
+  quotes: '“' '”';
+  font-style: italic;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--surface-2);
+}
+.note-b { font-weight: 700; color: var(--text); }
+.note-u {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2.5px;
+}
+
+/* 5-color highlighter marks tuned for high legibility in light & dark mode */
+.note-hl {
+  padding: 1px 5px;
+  border-radius: 5px;
+  color: inherit;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.note-hl.hl-yellow { background: rgba(250, 204, 21, 0.36); color: #2b2100; }
+.note-hl.hl-green { background: rgba(52, 211, 153, 0.30); color: #052e1b; }
+.note-hl.hl-blue { background: rgba(96, 165, 250, 0.30); color: #092242; }
+.note-hl.hl-pink { background: rgba(244, 114, 182, 0.28); color: #400a25; }
+.note-hl.hl-purple { background: rgba(168, 85, 247, 0.24); color: #290b47; }
+
+[data-theme='dark'] .note-hl.hl-yellow { background: rgba(250, 204, 21, 0.25); color: #fef08a; }
+[data-theme='dark'] .note-hl.hl-green { background: rgba(52, 211, 153, 0.23); color: #a7f3d0; }
+[data-theme='dark'] .note-hl.hl-blue { background: rgba(96, 165, 250, 0.25); color: #bfdbfe; }
+[data-theme='dark'] .note-hl.hl-pink { background: rgba(244, 114, 182, 0.25); color: #fbcfe8; }
+[data-theme='dark'] .note-hl.hl-purple { background: rgba(192, 132, 252, 0.25); color: #e9d5ff; }
+
+/* Under-note Edit / Delete / Confirm actions */
+.note-foot-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.note-act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s, border-color 0.14s;
+}
+.note-act-btn:hover,
+.note-act-btn:focus-visible {
+  background: var(--surface-2);
+  color: var(--text);
+  outline: none;
+}
+.note-act-btn.is-danger:hover,
+.note-act-btn.is-danger:focus-visible {
+  background: color-mix(in srgb, #e5484d 13%, transparent);
+  color: #e5484d;
+}
+.note-del-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 9px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, #e5484d 35%, var(--line));
+  background: color-mix(in srgb, #e5484d 7%, var(--surface));
+}
+.note-del-confirm > span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.note-act-btn.is-confirm {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
+}
+.note-act-btn.is-confirm:hover,
+.note-act-btn.is-confirm:focus-visible {
+  background: #b91c1c;
+  color: #ffffff;
+}
+
+/* Composer card */
+.note-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  transition: border-color 0.16s, background-color 0.16s;
+}
+.tl-pop .note-compose,
+[data-theme='dark'] .note-compose {
+  background: var(--surface-2);
+}
+.note-compose.editing {
+  margin-top: 4px;
+  padding: 7px 9px 6px;
+}
+.note-compose:focus-within {
+  border-color: var(--text);
+}
+.note-ta {
+  width: 100%;
+  min-height: 54px;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.note-compose.compact .note-ta {
+  min-height: 44px;
+  font-size: 13px;
+}
+.note-ta:focus { outline: none; }
+.note-ta::placeholder { color: var(--muted); }
+
+.note-compose-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+/* Toolbar buttons & color swatches */
+.note-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.note-hl-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 9px;
+  background: var(--surface-2);
+}
+.tl-pop .note-hl-group,
+[data-theme='dark'] .note-hl-group {
+  background: var(--surface-3);
+}
+.note-hl-ico {
+  display: inline-flex;
+  color: var(--muted);
+  margin-right: 1px;
+}
+.note-hl-dot {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+[data-theme='dark'] .note-hl-dot {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.note-hl-dot:hover { transform: scale(1.14); }
+.note-hl-dot.on {
+  box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 3px var(--text);
+}
+.note-hl-dot.hl-yellow { background: #facc15; }
+.note-hl-dot.hl-green { background: #34d399; }
+.note-hl-dot.hl-blue { background: #60a5fa; }
+.note-hl-dot.hl-pink { background: #f472b6; }
+.note-hl-dot.hl-purple { background: #c084fc; }
+
+.note-tool-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line-strong);
+  margin: 0 2px;
+}
+.note-tool-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-body), sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s;
+}
+.note-tool-btn:hover,
+.note-tool-btn:focus-visible {
+  background: var(--surface-3);
+  color: var(--text);
+  outline: none;
+}
+.note-tool-q {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  transform: translateY(3px);
+}
+
+.note-compose-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.note-save-btn {
+  min-height: 28px;
+  padding: 0 12px;
+}
+
+/* Hover / tap formatting guide info popover */
+.note-info {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.note-info-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s;
+}
+.note-info-btn:hover,
+.note-info-btn.on {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.note-info-pop {
+  position: fixed;
+  z-index: 220;
+  box-sizing: border-box;
+  padding: 12px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-body), sans-serif;
+  text-align: left;
+}
+.note-info-pop.is-hover-only {
+  pointer-events: none;
+}
+[data-theme='dark'] .note-info-pop {
+  background: #101010;
+  box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.9);
+}
+.note-info-pop::before {
+  content: '';
+  position: absolute;
+  left: calc(var(--ar, 20px) - 5px);
+  top: -6px;
+  width: 10px;
+  height: 10px;
+  background: var(--surface);
+  border-left: 1px solid var(--line-strong);
+  border-top: 1px solid var(--line-strong);
+  transform: rotate(45deg);
+}
+[data-theme='dark'] .note-info-pop::before {
+  background: #101010;
+}
+.note-info-pop.up::before {
+  top: auto;
+  bottom: -6px;
+  transform: rotate(225deg);
+}
+.note-info-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  margin-bottom: 8px;
+  color: var(--text);
+}
+.note-info-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.note-info-list li {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  font-size: 11.8px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.note-info-list li > span:last-child {
+  color: var(--text);
+  opacity: 0.92;
+}
+.note-info-key,
+.note-info-tag {
+  display: inline-block;
+  justify-self: start;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.8px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.note-info-tag {
+  font-family: var(--font-body), sans-serif;
+  font-size: 10.5px;
+}
+.note-info-hl {
+  justify-self: start;
+  font-size: 11px;
+  font-weight: 700;
+}
+.note-info-inline {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-size: 10.5px;
+}
+.note-info-list kbd {
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  font-family: inherit;
+  font-size: 10.5px;
+}
+
+/* Mobile responsiveness (stops iOS zoom on textarea focus and keeps touch targets ergonomic) */
+@media (max-width: 900px) {
+  .comments.compact .comment.note-item {
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 7px;
+  }
+  .comments.compact .note-rich {
+    font-size: 12.4px;
+  }
+  .note-ta,
+  .note-compose.compact .note-ta {
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .note-compose-bar {
+    gap: 8px;
+  }
+  .note-tool-btn {
+    width: 30px;
+    height: 30px;
+  }
+  .note-hl-dot {
+    width: 16px;
+    height: 16px;
+  }
+  .note-act-btn {
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+  .note-info-list li {
+    grid-template-columns: 68px minmax(0, 1fr);
+    font-size: 11.5px;
+  }
+}

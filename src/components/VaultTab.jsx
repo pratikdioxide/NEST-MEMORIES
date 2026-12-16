@@ -1310,12 +1310,36 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.comment) {
-        notify({ key: 'vault-c', type: 'error', title: d.error || 'Could not add comment.' });
+        notify({ key: 'vault-c', type: 'error', title: d.error || 'Could not add note.' });
         return false;
       }
       setComments((prev) => [...prev, d.comment]);
       return true;
     } catch {
+      notify({ key: 'vault-c', type: 'error', title: 'Could not reach the server.' });
+      return false;
+    }
+  };
+
+  const handleUpdateComment = async (commentId, text) => {
+    const prevList = comments;
+    setComments((cur) => cur.map((c) => (c.id === commentId ? { ...c, text } : c)));
+    try {
+      const r = await fetch('/api/vault', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update-comment', id: commentId, text }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.comment) {
+        setComments(prevList);
+        notify({ key: 'vault-c', type: 'error', title: d.error || 'Could not update note.' });
+        return false;
+      }
+      setComments((cur) => cur.map((c) => (c.id === commentId ? d.comment : c)));
+      return true;
+    } catch {
+      setComments(prevList);
       notify({ key: 'vault-c', type: 'error', title: 'Could not reach the server.' });
       return false;
     }
@@ -1843,8 +1867,8 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
                             <PhotoImg photo={p} showSize isVaulted />
                             {p.caption && <span className="tile-cap">{p.caption}</span>}
                             {cc > 0 && (
-                              <span className="tile-comments" aria-label={`${cc} comments`}>
-                                <Icon name="comment" size={12} />{cc}
+                              <span className="tile-comments" aria-label={`${cc} ${cc === 1 ? 'note' : 'notes'}`}>
+                                <Icon name="chat" size={12} />{cc}
                               </span>
                             )}
                           </button>
@@ -1933,6 +1957,7 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
           onReplaceImage={handleReplaceImage}
           onRotateVideo={handleRotateVideo}
           onAddComment={handleAddComment}
+          onUpdateComment={handleUpdateComment}
           onDeleteComment={handleDeleteComment}
         />
       )}
