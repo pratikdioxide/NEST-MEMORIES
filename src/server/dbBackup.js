@@ -2,7 +2,7 @@
    Keeps a full duplicate copy of all Nest tables so if the primary Neon DB is down/throttled,
    reads fall back automatically to Neon #2 with zero interruption.
    Strictly parameterized SQL; never throws into user requests. */
-import { backupConfigured, backupPool, hasRemoteDb, pool, ready } from './db';
+import { backupConfigured, backupPool, ensureBackupSchema, hasRemoteDb, pool, ready } from './db';
 
 const g = globalThis;
 const ST = (g.__nestDbMirror = g.__nestDbMirror || { running: false, lastSyncAt: 0, lastError: null, lastCounts: null });
@@ -92,6 +92,8 @@ export async function syncBackupDb() {
   ST.running = true;
   try {
     await ready();
+    const schemaOk = await ensureBackupSchema();
+    if (!schemaOk) throw new Error('Could not initialize tables on DATABASE_URL_BACKUP.');
     const src = pool();
     const dst = backupPool();
     const counts = {};

@@ -252,14 +252,19 @@ alter table photos add column if not exists sync_tries int not null default 0;
 create index if not exists photos_b2_sync_idx on photos (tg_sync_status, b2_sync_status) where deleted_at is null;
 `;
 
-function ensureBackupSchema() {
-  if (!hasRemoteDb() || !backupConfigured() || g.__nestBackupSchema) return;
-  g.__nestBackupSchema = backupPool()
-    .query(SCHEMA)
-    .catch((e) => {
-      g.__nestBackupSchema = null;
-      console.error('backup schema init skipped:', e?.message || e);
-    });
+export function ensureBackupSchema() {
+  if (!hasRemoteDb() || !backupConfigured()) return Promise.resolve(false);
+  if (!g.__nestBackupSchema) {
+    g.__nestBackupSchema = backupPool()
+      .query(SCHEMA)
+      .then(() => true)
+      .catch((e) => {
+        g.__nestBackupSchema = null;
+        console.error('backup schema init skipped:', e?.message || e);
+        return false;
+      });
+  }
+  return g.__nestBackupSchema;
 }
 
 function isReadQuery(text) {
@@ -286,7 +291,7 @@ export async function query(text, params) {
     } catch (primaryErr) {
       if (backupConfigured() && isReadQuery(text)) {
         try {
-          if (!g.__nestBackupSchema) ensureBackupSchema();
+          if (!g.__nestBackupSchema) await ensureBackupSchema();
           const res = await backupPool().query(text, params);
           g.__nestDbFallback = true;
           console.warn('[db] serving read from DATABASE_URL_BACKUP:', primaryErr?.message || primaryErr);

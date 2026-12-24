@@ -214,7 +214,8 @@ export default function CloudStorageCard() {
         );
         if (rw.online && qRunningRef.current) stopQueue(false);
       } else if (action === 'mirror-db') {
-        setNote(j.ok ? `Backup Neon DB mirrored (${j.tables || 0} tables).` : (j.reason || 'Backup DB not configured.'));
+        const tableCount = j.counts ? Object.keys(j.counts).length : 0;
+        setNote(j.ok ? `Backup Neon DB mirrored (${tableCount} tables).` : (j.error || j.reason || 'Backup DB not configured.'));
       } else if (okMsg) {
         setNote(okMsg);
       }
@@ -524,9 +525,9 @@ export default function CloudStorageCard() {
               <dt>Backup Neon DB #2</dt>
               <dd>{backup.configured ? 'Connected' : 'Not attached'}</dd>
               <dt>Last DB mirror</dt>
-              <dd>{fmtWhen(backup.lastMirrorAt)}</dd>
+              <dd>{fmtWhen(backup.lastSyncAt)}</dd>
               <dt>Reading from</dt>
-              <dd>{backup.usingFallback ? 'Backup DB #2' : 'Primary DB #1'}</dd>
+              <dd>{backup.readingFallback ? 'Backup DB #2' : 'Primary DB #1'}</dd>
               <dt>Media read order</dt>
               <dd>B2 → TG fallback</dd>
             </dl>
