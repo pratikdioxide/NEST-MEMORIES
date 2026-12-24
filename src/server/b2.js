@@ -646,73 +646,71 @@ export async function getBucketCors(accountId = 'b2_1', requestOrigin = '') {
   return { checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
 }
 
-/* Applies an S3 CORS policy on the Backblaze B2 bucket allowing direct browser PUT uploads and GET/HEAD playback. */
+const B2_AUTH_URL = 'https://api.backblazeb2.com/b2api/v4/b2_authorize_account';
+const CORS_RULE_NAME = 'nest-direct-media';
+
+async function b2NativeJson(url, options) {
+  const res = await fetch(url, { ...options, signal: AbortSignal.timeout(7000) });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json.message || json.code || `HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+
+/* Sets CORS through the B2 Native API. The S3 PutBucketCors call cannot change rules created by the
+   Backblaze web console, and the console presets allow downloads only (no s3_put). Needs writeBuckets. */
+export async function setBucketCorsNative({ keyId, applicationKey, bucket }) {
+  const auth = await b2NativeJson(B2_AUTH_URL, {
+    headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${applicationKey}`).toString('base64')}` },
+  });
+  const apiUrl = auth.apiInfo?.storageApi?.apiUrl;
+  const call = (name, body) => b2NativeJson(`${apiUrl}/b2api/v4/${name}`, {
+    method: 'POST',
+    headers: { Authorization: auth.authorizationToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const list = await call('b2_list_buckets', { accountId: auth.accountId, bucketName: bucket });
+  const found = list.buckets?.find((b) => b.bucketName === bucket);
+  if (!found) throw new Error(`Bucket "${bucket}" not found for this key`);
+
+  const rule = {
+    corsRuleName: CORS_RULE_NAME,
+    allowedOrigins: ['*'],
+    allowedHeaders: ['*'],
+    allowedOperations: ['s3_put', 's3_get', 's3_head', 'b2_download_file_by_id', 'b2_download_file_by_name'],
+    exposeHeaders: ['etag', 'content-range', 'content-length', 'accept-ranges'],
+    maxAgeSeconds: 3600,
+  };
+  // Our rule goes first; any other existing rules are kept.
+  const others = (found.corsRules || []).filter((r) => r.corsRuleName !== CORS_RULE_NAME);
+  await call('b2_update_bucket', { accountId: auth.accountId, bucketId: found.bucketId, corsRules: [rule, ...others] });
+}
+
+/* Allows direct browser PUT uploads and GET/HEAD playback on the bucket. */
 export async function applyBucketCors(accountId = 'b2_1', extraOrigin = '') {
   const acc = getB2Account(accountId);
   if (!acc) return { ok: false, id: accountId, error: 'Backblaze B2 account is not configured.' };
 
-  // Backblaze B2 S3 PutBucketCors strictly requires '*' to be the sole AllowedOrigin entry (matching "Share everything with every origin").
-  const xml = [
-    '<CORSConfiguration>',
-    '  <CORSRule>',
-    '    <ID>nest-direct-media</ID>',
-    '    <AllowedOrigin>*</AllowedOrigin>',
-    '    <AllowedMethod>PUT</AllowedMethod>',
-    '    <AllowedMethod>GET</AllowedMethod>',
-    '    <AllowedMethod>HEAD</AllowedMethod>',
-    '    <AllowedMethod>POST</AllowedMethod>',
-    '    <AllowedMethod>DELETE</AllowedMethod>',
-    '    <AllowedHeader>*</AllowedHeader>',
-    '    <ExposeHeader>ETag</ExposeHeader>',
-    '    <ExposeHeader>Content-Range</ExposeHeader>',
-    '    <ExposeHeader>Content-Length</ExposeHeader>',
-    '    <ExposeHeader>Accept-Ranges</ExposeHeader>',
-    '    <MaxAgeSeconds>3600</MaxAgeSeconds>',
-    '  </CORSRule>',
-    '</CORSConfiguration>',
-  ].join('\n');
+  const success = (extra = {}) => {
+    B2_PROBE_CACHE.ts = 0;
+    B2_PROBE_CACHE.value = null;
+    return { ok: true, id: acc.id, bucket: acc.bucket, origins: ['*'], ...extra };
+  };
 
-  const buf = Buffer.from(xml, 'utf8');
-  const payloadHash = sha256Hex(buf);
-  const contentMd5 = crypto.createHash('md5').update(buf).digest('base64');
-  const { url, headers } = signedRequestHeaders({
-    method: 'PUT',
-    key: '',
-    query: { cors: '' },
-    contentLength: buf.length,
-    contentType: 'application/xml',
-    contentMd5,
-    payloadHash,
-    config: acc,
-  });
-
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 7000);
-  timer.unref?.();
   try {
-    const res = await fetch(url, { method: 'PUT', headers, body: buf, signal: ac.signal });
-    if (res.ok) {
-      B2_PROBE_CACHE.ts = 0;
-      B2_PROBE_CACHE.value = null;
-      return { ok: true, id: acc.id, bucket: acc.bucket, origins: ['*'] };
-    }
-    // Check if live OPTIONS preflight ALREADY succeeds (e.g. enabled via Backblaze Web Console UI while API key lacks writeBucketCors)
-    const preflight = await probeCorsPreflight(acc, extraOrigin);
-    if (preflight.checked && preflight.originOk && preflight.hasPut) {
-      B2_PROBE_CACHE.ts = 0;
-      B2_PROBE_CACHE.value = null;
-      return { ok: true, id: acc.id, bucket: acc.bucket, origins: ['*'], alreadyEnabled: true };
-    }
-    const txt = await res.text().catch(() => '');
-    const msgMatch = extractXmlTags(txt, 'Message')[0] || txt.slice(0, 140);
-    const hint = res.status === 403
-      ? `Your B2 App Key does not have writeBucketCors permission (${msgMatch || '403 Forbidden'}). In Backblaze B2 → Bucket Settings → CORS Rules, select "Share everything in this bucket with every origin" + "Both", click Update CORS Rules, and wait ~1 minute.`
-      : `B2 PutBucketCors failed (HTTP ${res.status}): ${msgMatch || 'Unknown error'}`;
-    return { ok: false, id: acc.id, status: res.status, error: hint };
+    await setBucketCorsNative({ keyId: acc.keyId, applicationKey: acc.applicationKey, bucket: acc.bucket });
+    return success();
   } catch (e) {
-    return { ok: false, id: acc.id, error: String(e?.message || e).slice(0, 160) };
-  } finally {
-    clearTimeout(timer);
+    const preflight = await probeCorsPreflight(acc, extraOrigin);
+    if (preflight.checked && preflight.originOk && preflight.hasPut) return success({ alreadyEnabled: true });
+    const msg = String(e?.message || e).slice(0, 160);
+    const error = e?.status === 401 || e?.status === 403
+      ? `Your B2 App Key cannot change bucket settings (${msg}). Run "node scripts/enable-b2-cors.mjs" once with your Master Application Key (see README). The Backblaze web CORS options do not allow uploads.`
+      : `Could not update B2 CORS: ${msg}`;
+    return { ok: false, id: acc.id, status: e?.status, error };
   }
 }
 
