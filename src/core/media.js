@@ -173,7 +173,7 @@ function putDirectXhr(url, blob, contentType, onPct) {
       if (xhr.status >= 200 && xhr.status < 300) resolve();
       else reject(new Error(`Direct upload failed (${xhr.status})`));
     };
-    xhr.onerror = () => reject(new Error('Direct upload connection failed.'));
+    xhr.onerror = () => reject(new Error('B2 direct upload blocked by CORS. Open Settings → Storage and click "Enable CORS".'));
     xhr.send(blob);
   });
 }

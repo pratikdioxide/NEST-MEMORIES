@@ -825,6 +825,12 @@
 .cs-conn-name {
   flex-wrap: wrap;
 }
+.cs-foot-btns {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
 
 @media (max-width: 700px) {
   .cs-conn-grid { grid-template-columns: 1fr; }

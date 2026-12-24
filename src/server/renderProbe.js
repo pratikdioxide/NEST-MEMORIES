@@ -14,6 +14,14 @@ export function hasWorkerSecretEnv() {
   return Boolean(String(process.env.WORKER_SECRET || '').trim());
 }
 
+export function normalizeRenderBaseUrl(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  const u = new URL(trimmed);
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('invalid-protocol');
+  return u.origin;
+}
+
 export async function probeRenderWorker({ force = false } = {}) {
   const role = String(process.env.APP_ROLE || 'all').trim().toLowerCase() || 'all';
   if (role === 'worker' || role === 'all') {
@@ -28,8 +36,8 @@ export async function probeRenderWorker({ force = false } = {}) {
     };
   }
 
-  const base = String(process.env.RENDER_WORKER_URL || '').trim().replace(/\/+$/, '');
-  if (!base) {
+  const rawUrl = String(process.env.RENDER_WORKER_URL || '').trim();
+  if (!rawUrl) {
     return {
       configured: false,
       self: false,
@@ -46,9 +54,11 @@ export async function probeRenderWorker({ force = false } = {}) {
   }
 
   let target;
+  let targetHost = '';
   try {
-    const u = new URL(`${base}/api/ping`);
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error('invalid-protocol');
+    const origin = normalizeRenderBaseUrl(rawUrl);
+    const u = new URL(`${origin}/api/ping`);
+    targetHost = u.host;
     target = u.toString();
   } catch {
     const bad = {
@@ -58,7 +68,7 @@ export async function probeRenderWorker({ force = false } = {}) {
       status: 'offline',
       latencyMs: null,
       checkedAt: Date.now(),
-      error: 'Invalid RENDER_WORKER_URL',
+      error: 'Invalid RENDER_WORKER_URL (must start with https://)',
     };
     RENDER_PROBE_CACHE.ts = Date.now();
     RENDER_PROBE_CACHE.value = bad;
@@ -79,6 +89,7 @@ export async function probeRenderWorker({ force = false } = {}) {
         self: false,
         online: true,
         status: 'online',
+        targetHost,
         httpStatus: res.status,
         latencyMs,
         checkedAt: Date.now(),
@@ -90,10 +101,15 @@ export async function probeRenderWorker({ force = false } = {}) {
         self: false,
         online: false,
         status: 'offline',
+        targetHost,
         httpStatus: res.status,
         latencyMs,
         checkedAt: Date.now(),
-        error: res.status === 503 ? 'Service sleeping or suspended (503)' : `HTTP ${res.status}`,
+        error: res.status === 503
+          ? 'Service sleeping or suspended (503)'
+          : res.status === 404
+            ? `HTTP 404 (/api/ping not found on ${targetHost})`
+            : `HTTP ${res.status}`,
       };
     }
   } catch (e) {
@@ -103,6 +119,7 @@ export async function probeRenderWorker({ force = false } = {}) {
       self: false,
       online: false,
       status: 'offline',
+      targetHost,
       latencyMs: Date.now() - started,
       checkedAt: Date.now(),
       error: isAbort ? 'Timed out (sleeping or suspended)' : 'Unreachable',
@@ -117,14 +134,13 @@ export async function probeRenderWorker({ force = false } = {}) {
 
 /* Safe non-blocking wake call from Vercel -> Render worker (uses env-configured server URL + shared secret only). */
 export function notifyRemoteWorker(reason = 'change') {
-  const base = String(process.env.RENDER_WORKER_URL || '').trim().replace(/\/+$/, '');
+  const rawUrl = String(process.env.RENDER_WORKER_URL || '').trim();
   const secret = String(process.env.WORKER_SECRET || '').trim();
-  if (!base || !secret) return;
+  if (!rawUrl || !secret) return;
   let target;
   try {
-    const u = new URL(`${base}/api/worker/wake`);
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return;
-    target = u.toString();
+    const origin = normalizeRenderBaseUrl(rawUrl);
+    target = `${origin}/api/worker/wake`;
   } catch {
     return;
   }

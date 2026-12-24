@@ -340,11 +340,12 @@ export function mediaReadUrl({ key, accountId = 'b2_1', isVaulted = false, wantD
   };
 }
 
-function signedRequestHeaders({ method, key = '', contentLength, contentType, payloadHash = 'UNSIGNED-PAYLOAD', config = null, accountId = 'b2_1' }) {
+function signedRequestHeaders({ method, key = '', query = null, contentLength, contentType, contentMd5 = '', payloadHash = 'UNSIGNED-PAYLOAD', config = null, accountId = 'b2_1' }) {
   const c = resolveConfig(config, accountId);
   if (key) assertValidKey(key);
   const parsed = new URL(c.endpoint);
   const canonicalUri = key ? encodeObjectPath(c.bucket, key) : `/${encodeRfc3986(c.bucket)}`;
+  const canonicalQuery = query ? buildCanonicalQuery(query) : '';
   const { amzDate, dateStamp } = amzDateNow();
   const credentialScope = `${dateStamp}/${c.region}/s3/aws4_request`;
 
@@ -354,18 +355,20 @@ function signedRequestHeaders({ method, key = '', contentLength, contentType, pa
     'x-amz-content-sha256': payloadHash,
   };
   if (contentType) headers['content-type'] = contentType;
+  if (contentMd5) headers['content-md5'] = contentMd5;
   if (Number.isFinite(contentLength)) headers['content-length'] = String(contentLength);
 
   const sorted = Object.keys(headers).sort();
   const canonicalHeaders = sorted.map((h) => `${h}:${String(headers[h]).trim()}\n`).join('');
   const signedHeaders = sorted.join(';');
-  const canonicalRequest = [method, canonicalUri, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
+  const canonicalRequest = [method, canonicalUri, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\n');
   const stringToSign = ['AWS4-HMAC-SHA256', amzDate, credentialScope, sha256Hex(canonicalRequest)].join('\n');
   const signature = hmacHex(signingKey(c.applicationKey, dateStamp, c.region, 's3'), stringToSign);
 
   headers.authorization = `AWS4-HMAC-SHA256 Credential=${c.keyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
   delete headers.host;
-  return { url: `${parsed.origin}${canonicalUri}`, headers, accountId: c.id };
+  const fullUrl = canonicalQuery ? `${parsed.origin}${canonicalUri}?${canonicalQuery}` : `${parsed.origin}${canonicalUri}`;
+  return { url: fullUrl, headers, accountId: c.id };
 }
 
 export async function putObjectBuffer({ key, buffer, contentType = 'application/octet-stream', cacheControl = '', accountId = 'b2_1' }) {
@@ -464,7 +467,158 @@ export async function deleteObject(key, accountId = 'b2_1') {
 const B2_PROBE_CACHE = (g.__nestB2Probe = g.__nestB2Probe || { ts: 0, value: null });
 const B2_PROBE_TTL_MS = 25000;
 
-/* Lightweight live bucket connectivity check (never writes data, uses HEAD on bucket root). */
+function extractXmlTags(xml, tagName) {
+  const re = new RegExp(`<${tagName}>([\\s\\S]*?)<\\/${tagName}>`, 'gi');
+  const out = [];
+  let m;
+  while ((m = re.exec(String(xml || ''))) !== null) {
+    const val = String(m[1] || '').trim();
+    if (val) out.push(val);
+  }
+  return out;
+}
+
+export function corsOriginMatches(allowedOrigins = [], currentOrigin = '') {
+  if (!Array.isArray(allowedOrigins) || !allowedOrigins.length) return false;
+  const target = String(currentOrigin || '').trim().toLowerCase().replace(/\/+$/, '');
+  if (!target) return true;
+  for (const rawRule of allowedOrigins) {
+    const rule = String(rawRule || '').trim().toLowerCase().replace(/\/+$/, '');
+    if (!rule) continue;
+    if (rule === '*' || rule === target) return true;
+    if (rule.includes('*')) {
+      const escaped = rule.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+      if (new RegExp(`^${escaped}$`, 'i').test(target)) return true;
+    }
+  }
+  return false;
+}
+
+/* Reads Backblaze B2 S3 CORS rules (?cors=). Never mutates data; tolerates restricted keys cleanly. */
+export async function getBucketCors(accountId = 'b2_1') {
+  const acc = getB2Account(accountId);
+  if (!acc) return { checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
+  try {
+    const { url, headers } = signedRequestHeaders({
+      method: 'GET',
+      key: '',
+      query: { cors: '' },
+      payloadHash: sha256Hex(''),
+      config: acc,
+    });
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 4500);
+    timer.unref?.();
+    let res;
+    try {
+      res = await fetch(url, { method: 'GET', headers, signal: ac.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.status === 404) {
+      return { checked: true, configured: false, hasPut: false, hasRead: false, origins: [], error: 'No CORS rules on bucket yet' };
+    }
+    if (res.status === 403 || res.status === 401) {
+      return { checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
+    }
+    if (!res.ok) {
+      return { checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
+    }
+    const xml = await res.text().catch(() => '');
+    const rules = extractXmlTags(xml, 'CORSRule');
+    const allOrigins = new Set();
+    let hasPut = false;
+    let hasRead = false;
+    for (const r of (rules.length ? rules : [xml])) {
+      const methods = extractXmlTags(r, 'AllowedMethod').map((m) => m.toUpperCase());
+      const origins = extractXmlTags(r, 'AllowedOrigin');
+      for (const o of origins) allOrigins.add(o);
+      if (methods.includes('PUT')) hasPut = true;
+      if (methods.includes('GET') || methods.includes('HEAD')) hasRead = true;
+    }
+    const originsList = Array.from(allOrigins);
+    return {
+      checked: true,
+      configured: originsList.length > 0 && hasPut && hasRead,
+      hasPut,
+      hasRead,
+      origins: originsList,
+      error: originsList.length === 0 ? 'CORS rule has no AllowedOrigin' : !hasPut ? 'CORS rule is missing PUT permission' : null,
+    };
+  } catch {
+    return { checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
+  }
+}
+
+/* Applies an S3 CORS policy on the Backblaze B2 bucket allowing direct browser PUT uploads and GET/HEAD playback. */
+export async function applyBucketCors(accountId = 'b2_1', extraOrigin = '') {
+  const acc = getB2Account(accountId);
+  if (!acc) return { ok: false, id: accountId, error: 'Backblaze B2 account is not configured.' };
+
+  const originSet = new Set(['https://*.vercel.app', 'http://localhost:3000']);
+  const cleanExtra = String(extraOrigin || '').trim().replace(/\/+$/, '');
+  if (cleanExtra && /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(cleanExtra)) {
+    originSet.add(cleanExtra);
+  }
+  const originsXml = Array.from(originSet)
+    .map((o) => `    <AllowedOrigin>${o}</AllowedOrigin>`)
+    .join('\n');
+
+  const xml = [
+    '<CORSConfiguration>',
+    '  <CORSRule>',
+    '    <ID>nest-direct-media</ID>',
+    originsXml,
+    '    <AllowedMethod>PUT</AllowedMethod>',
+    '    <AllowedMethod>GET</AllowedMethod>',
+    '    <AllowedMethod>HEAD</AllowedMethod>',
+    '    <AllowedHeader>*</AllowedHeader>',
+    '    <ExposeHeader>ETag</ExposeHeader>',
+    '    <ExposeHeader>Content-Range</ExposeHeader>',
+    '    <ExposeHeader>Content-Length</ExposeHeader>',
+    '    <ExposeHeader>Accept-Ranges</ExposeHeader>',
+    '    <MaxAgeSeconds>3600</MaxAgeSeconds>',
+    '  </CORSRule>',
+    '</CORSConfiguration>',
+  ].join('\n');
+
+  const buf = Buffer.from(xml, 'utf8');
+  const payloadHash = sha256Hex(buf);
+  const contentMd5 = crypto.createHash('md5').update(buf).digest('base64');
+  const { url, headers } = signedRequestHeaders({
+    method: 'PUT',
+    key: '',
+    query: { cors: '' },
+    contentLength: buf.length,
+    contentType: 'application/xml',
+    contentMd5,
+    payloadHash,
+    config: acc,
+  });
+
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 7000);
+  timer.unref?.();
+  try {
+    const res = await fetch(url, { method: 'PUT', headers, body: buf, signal: ac.signal });
+    if (res.ok) {
+      B2_PROBE_CACHE.ts = 0;
+      B2_PROBE_CACHE.value = null;
+      return { ok: true, id: acc.id, bucket: acc.bucket, origins: Array.from(originSet) };
+    }
+    const txt = await res.text().catch(() => '');
+    const hint = res.status === 403
+      ? 'This B2 App Key does not have writeBucketCors permission. Enable CORS directly in Backblaze B2 Dashboard → Bucket Settings → CORS Rules → "Share everything in this bucket with every origin".'
+      : `B2 PutBucketCors failed (${res.status}): ${txt.slice(0, 140)}`;
+    return { ok: false, id: acc.id, status: res.status, error: hint };
+  } catch (e) {
+    return { ok: false, id: acc.id, error: String(e?.message || e).slice(0, 140) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/* Lightweight live bucket connectivity + CORS check (never writes data, uses HEAD on bucket root + GET ?cors). */
 export async function checkB2Connection(accountId = 'b2_1') {
   const acc = getB2Account(accountId);
   if (!acc) return { ok: false, id: accountId, error: 'Not configured', checkedAt: Date.now() };
@@ -482,7 +636,10 @@ export async function checkB2Connection(accountId = 'b2_1') {
     }
     const ms = Date.now() - started;
     const checkedAt = Date.now();
-    if (res.ok) return { ok: true, id: acc.id, label: acc.label, bucket: acc.bucket, ms, status: res.status, checkedAt };
+    if (res.ok) {
+      const cors = await getBucketCors(acc.id).catch(() => ({ checked: false }));
+      return { ok: true, id: acc.id, label: acc.label, bucket: acc.bucket, ms, status: res.status, checkedAt, cors };
+    }
     if (res.status === 404) {
       return { ok: false, id: acc.id, label: acc.label, bucket: acc.bucket, ms, status: 404, checkedAt, error: 'Bucket not found (check B2_BUCKET and B2_ENDPOINT).' };
     }

@@ -8,7 +8,7 @@ import { NextResponse } from 'next/server';
 import { requireApiUser } from '../../../../server/sessions';
 import { isAdmin } from '../../../../core/users';
 import { getAppRole, shouldRunWorkers } from '../../../../core/mediaPolicy.mjs';
-import { checkB2Connection, isValidB2AccountId, probeAllB2Connections } from '../../../../server/b2';
+import { applyBucketCors, checkB2Connection, isValidB2AccountId, probeAllB2Connections } from '../../../../server/b2';
 import { getCloudOverview } from '../../../../server/cloudStatus';
 import { hasRenderUrlEnv, notifyRemoteWorker, probeRenderWorker } from '../../../../server/renderProbe';
 import { syncBackupDb } from '../../../../server/dbBackup';
@@ -103,6 +103,13 @@ export async function POST(req) {
     const reqId = typeof body?.accountId === 'string' && isValidB2AccountId(body.accountId) ? body.accountId : null;
     const checks = reqId ? [await checkB2Connection(reqId)] : await probeAllB2Connections({ force: true });
     return NextResponse.json({ ok: true, checks }, { headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (body?.action === 'fix-b2-cors') {
+    const reqId = typeof body?.accountId === 'string' && isValidB2AccountId(body.accountId) ? body.accountId : 'b2_1';
+    const extraOrigin = typeof body?.origin === 'string' ? body.origin : req.headers.get('origin') || '';
+    const applied = await applyBucketCors(reqId, extraOrigin);
+    const checks = await probeAllB2Connections({ force: true });
+    return NextResponse.json({ ...applied, checks }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (body?.action === 'check-render') {
     const renderWorker = await probeRenderWorker({ force: true });

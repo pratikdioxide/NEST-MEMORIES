@@ -275,14 +275,14 @@ npm run build
 
 ## Backblaze B2 Bucket CORS Rule (Required for Direct Uploads & Video Player)
 
-In Backblaze B2 → **Buckets → CORS Rules → Custom JSON**, allow your Vercel domain (and `http://localhost:3000` for dev) to `PUT`, `GET`, and `HEAD`:
+You can click **Enable CORS** directly in **Settings → Storage → Cloud backup & sync**, or in Backblaze B2 → **Buckets → Bucket Settings → CORS Rules**, pick **Share everything in this bucket with every origin** (or apply custom JSON supporting `s3_put`, `s3_get`, `s3_head`):
 
 ```json
 [
   {
     "corsRuleName": "nest-direct-media",
-    "allowedOrigins": ["https://YOUR-APP.vercel.app", "http://localhost:3000"],
-    "allowedHeaders": ["content-type", "range"],
+    "allowedOrigins": ["https://*.vercel.app", "http://localhost:3000"],
+    "allowedHeaders": ["*"],
     "allowedOperations": ["s3_put", "s3_get", "s3_head"],
     "exposeHeaders": ["etag", "content-range", "content-length", "accept-ranges"],
     "maxAgeSeconds": 3600

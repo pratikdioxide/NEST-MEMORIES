@@ -249,4 +249,21 @@ test('isAdmin recognizes both admin userId strings and user objects', async () =
   assert.equal(isAdmin(''), false);
 });
 
+test('normalizeRenderBaseUrl strips accidental paths and corsOriginMatches validates wildcard origins', async () => {
+  const { normalizeRenderBaseUrl } = await import('../src/server/renderProbe.js');
+  const { corsOriginMatches } = await import('../src/server/b2.js');
+
+  assert.equal(normalizeRenderBaseUrl('https://nest-worker.onrender.com/'), 'https://nest-worker.onrender.com');
+  assert.equal(normalizeRenderBaseUrl('https://nest-worker.onrender.com/login'), 'https://nest-worker.onrender.com');
+  assert.equal(normalizeRenderBaseUrl('https://nest-worker.onrender.com/api/ping?x=1'), 'https://nest-worker.onrender.com');
+  assert.throws(() => normalizeRenderBaseUrl('ftp://bad.example'), /invalid-protocol/);
+
+  assert.equal(corsOriginMatches(['*'], 'https://nest-memories-abc.vercel.app'), true);
+  assert.equal(corsOriginMatches(['https://*.vercel.app'], 'https://nest-memories-abc.vercel.app'), true);
+  assert.equal(corsOriginMatches(['https://other.example'], 'https://nest-memories-abc.vercel.app'), false);
+  assert.equal(corsOriginMatches(['http://localhost:3000'], 'http://localhost:3000'), true);
+  assert.equal(corsOriginMatches([], 'https://nest-memories-abc.vercel.app'), false);
+});
+
+
 

@@ -46,6 +46,22 @@ function statusText(status) {
   return 'Standby';
 }
 
+function corsOriginMatchesClient(allowedOrigins = [], currentOrigin = '') {
+  if (!Array.isArray(allowedOrigins) || !allowedOrigins.length) return false;
+  const target = String(currentOrigin || '').trim().toLowerCase().replace(/\/+$/, '');
+  if (!target) return true;
+  for (const rawRule of allowedOrigins) {
+    const rule = String(rawRule || '').trim().toLowerCase().replace(/\/+$/, '');
+    if (!rule) continue;
+    if (rule === '*' || rule === target) return true;
+    if (rule.includes('*')) {
+      const escaped = rule.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+      if (new RegExp(`^${escaped}$`, 'i').test(target)) return true;
+    }
+  }
+  return false;
+}
+
 function summarizeRenderHealth(rw, st, apiErr) {
   if (apiErr && !st) {
     return {
@@ -80,14 +96,20 @@ function summarizeRenderHealth(rw, st, apiErr) {
       label: rw.self ? 'Connected (local)' : `Connected · ${rw.latencyMs ?? 0} ms`,
       meta: rw.self
         ? 'Worker running in this process (two-way sync, ffmpeg previews & sprites active).'
-        : `Render worker online. Checked ${fmtWhen(rw.checkedAt)}.`,
+        : `Render worker online${rw.targetHost ? ` (${rw.targetHost})` : ''}. Checked ${fmtWhen(rw.checkedAt)}.`,
       fixes: [],
     };
   }
-  const fixes = [
-    'Open Render dashboard to check if the worker is sleeping or suspended.',
-    'Click Check Render or point UptimeRobot at YOUR_RENDER_URL/api/ping (every 5 min).',
-  ];
+  const is404 = rw.httpStatus === 404 || /404/.test(rw.error || '');
+  const fixes = is404
+    ? [
+        `Check RENDER_WORKER_URL on Vercel matches your live Render Web Service URL (${rw.targetHost || 'https://YOUR-WORKER.onrender.com'}).`,
+        'On Render, verify APP_ROLE=worker and click Manual Deploy → Deploy latest commit so /api/ping is live.',
+      ]
+    : [
+        'Open Render dashboard to check if the worker is sleeping or suspended.',
+        'Click Check Render or point UptimeRobot at YOUR_RENDER_URL/api/ping (every 5 min).',
+      ];
   if (st?.hasWorkerSecret === false) {
     fixes.unshift('Set matching WORKER_SECRET on Vercel and Render, then redeploy.');
   }
@@ -178,7 +200,7 @@ function summarizeDbHealth(st, backup, apiErr) {
   };
 }
 
-function summarizeB2AccountHealth(acc, chk) {
+function summarizeB2AccountHealth(acc, chk, currentOrigin = '') {
   if (chk && !chk.ok) {
     const firstErr = chk.error || 'Unreachable';
     const fixes = [];
@@ -189,11 +211,35 @@ function summarizeB2AccountHealth(acc, chk) {
     } else {
       fixes.push('Verify ENDPOINT & REGION in Vercel and Render env vars.');
     }
-    return { state: 'bad', label: 'Error', meta: firstErr, fixes };
+    return { state: 'bad', needsCors: false, label: 'Error', meta: firstErr, fixes };
+  }
+  if (chk?.ok && chk.cors?.checked) {
+    if (!chk.cors.configured || !chk.cors.hasPut) {
+      return {
+        state: 'warn',
+        needsCors: true,
+        label: 'CORS missing',
+        meta: `Connected (${chk.ms} ms) · Direct browser uploads blocked until bucket CORS allows PUT & GET.`,
+        fixes: [
+          'Click Enable CORS below to configure S3 CORS automatically.',
+          'Or in Backblaze B2 → Bucket Settings → CORS Rules, select "Share everything in this bucket with every origin".',
+        ],
+      };
+    }
+    if (currentOrigin && !corsOriginMatchesClient(chk.cors.origins, currentOrigin)) {
+      return {
+        state: 'warn',
+        needsCors: true,
+        label: 'CORS mismatch',
+        meta: `Connected (${chk.ms} ms) · Bucket CORS does not include ${currentOrigin}.`,
+        fixes: ['Click Enable CORS below to add *.vercel.app and this origin automatically.'],
+      };
+    }
   }
   if (acc.isFull) {
     return {
       state: 'warn',
+      needsCors: false,
       label: chk?.ok ? `Full · ${chk.ms} ms` : 'Full',
       meta: acc.fullReason || 'Account reached storage limit — new uploads route to next B2 account.',
       fixes: [],
@@ -202,13 +248,15 @@ function summarizeB2AccountHealth(acc, chk) {
   if (chk?.ok) {
     return {
       state: 'ok',
+      needsCors: !chk.cors?.checked,
       label: `Connected · ${chk.ms} ms`,
-      meta: `Bucket: ${acc.bucket} · ${acc.region}`,
+      meta: `Bucket: ${acc.bucket} · ${acc.region}${chk.cors?.checked ? ' · CORS OK' : ''}`,
       fixes: [],
     };
   }
   return {
     state: 'ok',
+    needsCors: true,
     label: statusText(acc.status),
     meta: `Bucket: ${acc.bucket} · ${acc.region}`,
     fixes: [],
@@ -379,13 +427,29 @@ export default function CloudStorageCard() {
           return next;
         });
         const bad = j.checks.filter((c) => !c.ok).length;
+        const missingCors = j.checks.filter((c) => c.ok && c.cors?.checked && (!c.cors.configured || !c.cors.hasPut)).length;
         setNote(
           !j.checks.length
             ? 'No Backblaze B2 accounts configured yet.'
             : bad
               ? `${bad} Backblaze B2 bucket${bad === 1 ? '' : 's'} unreachable.`
-              : `Backblaze B2 connected (${j.checks.length} bucket${j.checks.length === 1 ? '' : 's'} online).`
+              : missingCors
+                ? `Backblaze B2 connected, but ${missingCors} bucket${missingCors === 1 ? '' : 's'} need CORS enabled for direct uploads.`
+                : `Backblaze B2 connected (${j.checks.length} bucket${j.checks.length === 1 ? '' : 's'} online).`
         );
+      } else if (action === 'fix-b2-cors') {
+        if (Array.isArray(j.checks)) {
+          const next = {};
+          for (const c of j.checks) {
+            if (c?.id) next[c.id] = c;
+          }
+          setChecks(next);
+        }
+        if (j.ok) {
+          setNote(`CORS enabled on bucket ${j.bucket || extra.accountId}. Try uploading photos/videos now.`);
+        } else {
+          setErr(j.error || 'Could not update Backblaze B2 CORS rule.');
+        }
       } else if (action === 'check-render' && j.renderWorker) {
         const rw = j.renderWorker;
         setNote(
@@ -709,8 +773,10 @@ export default function CloudStorageCard() {
             ) : (
               accounts.map((acc) => {
                 const chk = checks[acc.id];
-                const accHealth = summarizeB2AccountHealth(acc, chk);
+                const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+                const accHealth = summarizeB2AccountHealth(acc, chk, currentOrigin);
                 const isTestingThis = busy === `check-b2:${acc.id}` || busy === 'check-b2';
+                const isFixingCors = busy === `fix-b2-cors:${acc.id}`;
                 return (
                   <div key={acc.id} className={`cs-conn-card is-${accHealth.state}`}>
                     <div className="cs-conn-top">
@@ -741,15 +807,28 @@ export default function CloudStorageCard() {
 
                     <div className="cs-conn-foot">
                       <span className="cs-sec-note">Slot #{acc.slot} · Private Vault signed</span>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        disabled={Boolean(busy)}
-                        onClick={() => runAction('check-b2', '', { accountId: acc.id })}
-                      >
-                        <Icon name="check" size={14} strokeWidth={2.2} />
-                        {isTestingThis ? 'Testing…' : 'Test B2'}
-                      </button>
+                      <div className="cs-foot-btns">
+                        {accHealth.needsCors && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={Boolean(busy)}
+                            onClick={() => runAction('fix-b2-cors', '', { accountId: acc.id, origin: currentOrigin })}
+                          >
+                            <Icon name="check" size={14} strokeWidth={2.2} />
+                            {isFixingCors ? 'Applying CORS…' : 'Enable CORS'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={Boolean(busy)}
+                          onClick={() => runAction('check-b2', '', { accountId: acc.id })}
+                        >
+                          <Icon name="check" size={14} strokeWidth={2.2} />
+                          {isTestingThis ? 'Testing…' : 'Test B2'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
