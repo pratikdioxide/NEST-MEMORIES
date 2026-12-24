@@ -8,7 +8,7 @@ import { NextResponse } from 'next/server';
 import { requireApiUser } from '../../../../server/sessions';
 import { isAdmin } from '../../../../core/users';
 import { getAppRole, shouldRunWorkers } from '../../../../core/mediaPolicy.mjs';
-import { probeAllB2Connections } from '../../../../server/b2';
+import { checkB2Connection, isValidB2AccountId, probeAllB2Connections } from '../../../../server/b2';
 import { getCloudOverview } from '../../../../server/cloudStatus';
 import { hasRenderUrlEnv, notifyRemoteWorker, probeRenderWorker } from '../../../../server/renderProbe';
 import { syncBackupDb } from '../../../../server/dbBackup';
@@ -100,7 +100,8 @@ export async function POST(req) {
     return NextResponse.json(res, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (body?.action === 'check-b2') {
-    const checks = await probeAllB2Connections({ force: true });
+    const reqId = typeof body?.accountId === 'string' && isValidB2AccountId(body.accountId) ? body.accountId : null;
+    const checks = reqId ? [await checkB2Connection(reqId)] : await probeAllB2Connections({ force: true });
     return NextResponse.json({ ok: true, checks }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (body?.action === 'check-render') {

@@ -22,8 +22,8 @@ function buildEnvTemplate(prefix, slot) {
     `${prefix}KEY_ID=`,
     `${prefix}APPLICATION_KEY=`,
     `${prefix}BUCKET=`,
-    `${prefix}ENDPOINT=https://s3.us-west-004.backblazeb2.com`,
-    `${prefix}REGION=us-west-004`,
+    `${prefix}ENDPOINT=s3.us-east-005.backblazeb2.com`,
+    `${prefix}REGION=us-east-005`,
     `${prefix}MAX_GB=10`,
     `${prefix}LABEL=Backblaze #${slot}`,
     `${prefix}CDN_URL=`,
@@ -46,123 +46,180 @@ function statusText(status) {
   return 'Standby';
 }
 
-function summarizeB2Health(b2, checksById) {
-  if (!b2?.configured) {
+function summarizeRenderHealth(rw, st, apiErr) {
+  if (apiErr && !st) {
     return {
       state: 'bad',
-      label: 'Not configured',
-      meta: 'No Backblaze B2 credentials detected on this running deployment.',
-      fixes: [
-        'Create a private Backblaze B2 bucket + S3 App Key.',
-        'Add B2_KEY_ID, B2_APPLICATION_KEY, B2_BUCKET, B2_ENDPOINT, and B2_REGION to Vercel and Render env vars.',
-        'If you already added them in Vercel Settings, go to Deployments → Redeploy so live traffic picks them up.',
-        'Add the CORS rule from README to your bucket so direct uploads & previews work.',
-      ],
+      label: 'Disconnected',
+      meta: 'Could not reach server to check Render Worker.',
+      fixes: ['Fix the server connection / admin session error above, then click Check Render.'],
     };
   }
-  const accounts = Array.isArray(b2.accounts) ? b2.accounts : [];
-  const results = accounts.map((a) => checksById[a.id]).filter(Boolean);
-  if (!results.length) {
-    return {
-      state: b2.allFull ? 'warn' : 'ok',
-      label: b2.allFull ? 'Full' : 'Configured',
-      meta: `${accounts.length} account${accounts.length === 1 ? '' : 's'} · click Test B2 to verify live reachability.`,
-      fixes: b2.allFull
-        ? [`All accounts are full. Add ${b2.nextSlotPrefix || 'B2_2_'}* in Vercel & Render env and redeploy.`]
-        : [],
-    };
-  }
-  const okCount = results.filter((c) => c.ok).length;
-  const badList = results.filter((c) => !c.ok);
-  const fastest = results.filter((c) => c.ok).sort((a, b) => (a.ms || 0) - (b.ms || 0))[0];
-
-  if (okCount === accounts.length) {
-    return {
-      state: b2.allFull ? 'warn' : 'ok',
-      label: b2.allFull ? `Connected (Full)` : `Connected · ${fastest?.ms ?? 0} ms`,
-      meta: `All ${accounts.length} B2 bucket${accounts.length === 1 ? '' : 's'} reachable${b2.hasCdn ? ' · Cloudflare CDN active' : ''}. Checked ${fmtWhen(fastest?.checkedAt)}.`,
-      fixes: b2.allFull
-        ? [`All B2 buckets are at capacity. Connect ${b2.nextSlotPrefix || 'B2_2_'}* below so new uploads keep working.`]
-        : [],
-    };
-  }
-
-  const firstErr = badList[0]?.error || 'Unreachable';
-  const fixes = [];
-  if (/access denied|403/i.test(firstErr)) {
-    fixes.push('Verify B2_KEY_ID, B2_APPLICATION_KEY, and bucket permissions (readFiles, writeFiles, deleteFiles, listBuckets).');
-  } else if (/bucket not found|404/i.test(firstErr)) {
-    fixes.push('Check B2_BUCKET spelling and confirm B2_ENDPOINT / B2_REGION match that bucket.');
-  } else {
-    fixes.push('Verify B2_ENDPOINT (e.g. https://s3.us-east-005.backblazeb2.com) and B2_REGION in Vercel & Render env.');
-  }
-  fixes.push('Make sure the exact same B2_* env vars exist in both Vercel and Render, then redeploy if updated.');
-
-  return {
-    state: okCount > 0 ? 'warn' : 'bad',
-    label: okCount > 0 ? `${okCount}/${accounts.length} Online` : 'Disconnected',
-    meta: `${badList.length} bucket${badList.length === 1 ? '' : 's'} failed: ${firstErr}`,
-    fixes,
-  };
-}
-
-function summarizeRenderHealth(rw, st) {
   if (!rw || !rw.configured) {
     return {
       state: 'bad',
       label: 'Not configured',
-      meta: 'RENDER_WORKER_URL is not detected on this running deployment.',
+      meta: 'RENDER_WORKER_URL is not detected on this deployment.',
       fixes: [
         'Deploy the worker service on Render (APP_ROLE=worker) using render.yaml.',
-        'Set RENDER_WORKER_URL and WORKER_SECRET in Vercel env vars.',
-        'Already added them in Vercel? Go to Deployments → Redeploy — Vercel keeps old env vars until a new deploy runs.',
+        'Set RENDER_WORKER_URL and WORKER_SECRET in Vercel env vars, then click Deployments → Redeploy.',
       ],
     };
   }
   if (rw.online) {
-    const missingSecret = !rw.self && st?.hasWorkerSecret === false;
-    if (missingSecret) {
+    if (!rw.self && st?.hasWorkerSecret === false) {
       return {
         state: 'warn',
-        label: `Online (missing secret)`,
+        label: 'Online (no secret)',
         meta: `Render responded in ${rw.latencyMs ?? 0} ms, but WORKER_SECRET is missing on Vercel.`,
-        fixes: [
-          'Add matching WORKER_SECRET to both Vercel and Render env vars and redeploy so Vercel can wake Render on new uploads.',
-        ],
+        fixes: ['Add matching WORKER_SECRET to both Vercel and Render env vars and redeploy.'],
       };
     }
     return {
       state: 'ok',
       label: rw.self ? 'Connected (local)' : `Connected · ${rw.latencyMs ?? 0} ms`,
       meta: rw.self
-        ? 'Worker is running inside this process (two-way sync, ffmpeg previews & sprites active).'
-        : `Render worker responded normally. Last checked ${fmtWhen(rw.checkedAt)}.`,
+        ? 'Worker running in this process (two-way sync, ffmpeg previews & sprites active).'
+        : `Render worker online. Checked ${fmtWhen(rw.checkedAt)}.`,
       fixes: [],
     };
   }
-  const errMsg = rw.error || 'Offline or suspended';
   const fixes = [
-    'Open your Render dashboard to check if the service is suspended, sleeping, or crashed.',
-    'If sleeping on Render free tier, click Check Render or point UptimeRobot at YOUR_RENDER_URL/api/ping (every 5 min).',
-    'While offline: web uploads still go straight to Backblaze B2, and this browser builds previews & 5×5 sprites 1-by-1 below.',
+    'Open Render dashboard to check if the worker is sleeping or suspended.',
+    'Click Check Render or point UptimeRobot at YOUR_RENDER_URL/api/ping (every 5 min).',
   ];
   if (st?.hasWorkerSecret === false) {
-    fixes.unshift('Also set WORKER_SECRET on both Vercel and Render (missing on Vercel right now) and redeploy.');
+    fixes.unshift('Set matching WORKER_SECRET on Vercel and Render, then redeploy.');
   }
   return {
     state: 'bad',
-    label: 'Disconnected / Off',
-    meta: `${errMsg} · Checked ${fmtWhen(rw.checkedAt)}.`,
+    label: 'Offline',
+    meta: `${rw.error || 'Offline or suspended'} · Checked ${fmtWhen(rw.checkedAt)}.`,
     fixes,
   };
 }
 
+function summarizeTelegramHealth(st, counts, apiErr) {
+  if (apiErr && !st) {
+    return {
+      state: 'bad',
+      label: 'Disconnected',
+      meta: 'Waiting for server status.',
+      fixes: ['Sign in as Admin and click Refresh to verify Telegram sync status.'],
+    };
+  }
+  if (!st?.telegramConfigured) {
+    return {
+      state: 'bad',
+      label: 'Not configured',
+      meta: 'Telegram channel backup is not connected.',
+      fixes: [
+        'Add TELEGRAM_API_ID, TELEGRAM_API_HASH, TELEGRAM_SESSION, and TELEGRAM_CHAT_ID to Render and Vercel, then redeploy.',
+      ],
+    };
+  }
+  const pending = (counts.pendingToTelegram || 0) + (counts.pendingToB2 || 0);
+  if ((counts.failed || 0) > 0) {
+    return {
+      state: 'warn',
+      label: 'Linked (retries)',
+      meta: `${counts.failed} item${counts.failed === 1 ? '' : 's'} hit sync retry limit.`,
+      fixes: ['Check Render logs and click Sync now.'],
+    };
+  }
+  return {
+    state: 'ok',
+    label: pending > 0 ? `Syncing (${pending})` : 'Connected',
+    meta: 'Forever-deleted items stay in Telegram & are wiped from B2.',
+    fixes: [],
+  };
+}
+
+function summarizeDbHealth(st, backup, apiErr) {
+  if (apiErr && !st) {
+    return {
+      state: 'bad',
+      label: 'Disconnected',
+      meta: 'Could not verify Neon DB #1 & #2 status.',
+      fixes: ['Verify DATABASE_URL & DATABASE_URL_BACKUP in Vercel and Redeploy.'],
+    };
+  }
+  if (st?.dbError) {
+    return {
+      state: 'bad',
+      label: 'DB #1 Error',
+      meta: st.dbError,
+      fixes: ['Check DATABASE_URL on Vercel/Neon and click Refresh.'],
+    };
+  }
+  if (!backup?.configured) {
+    return {
+      state: 'warn',
+      label: 'DB #2 missing',
+      meta: 'Primary Neon DB #1 connected · Backup DB #2 not attached.',
+      fixes: [
+        'Add DATABASE_URL_BACKUP to Vercel and Render, redeploy, then click Mirror DB #2.',
+      ],
+    };
+  }
+  if (backup.lastError) {
+    return {
+      state: 'warn',
+      label: 'Mirror issue',
+      meta: backup.lastError,
+      fixes: ['Confirm DATABASE_URL_BACKUP is reachable from Neon, then click Mirror DB #2.'],
+    };
+  }
+  return {
+    state: 'ok',
+    label: backup.readingFallback ? 'Fallback DB #2' : 'Both Connected',
+    meta: `Primary #1 + Backup #2 active · Role: ${st?.role || 'all'}`,
+    fixes: [],
+  };
+}
+
+function summarizeB2AccountHealth(acc, chk) {
+  if (chk && !chk.ok) {
+    const firstErr = chk.error || 'Unreachable';
+    const fixes = [];
+    if (/access denied|403/i.test(firstErr)) {
+      fixes.push(`Verify ${acc.id === 'b2_1' ? 'B2_' : `B2_${acc.slot}_`}KEY_ID, APPLICATION_KEY, and bucket permissions.`);
+    } else if (/bucket not found|404/i.test(firstErr)) {
+      fixes.push(`Check ${acc.id === 'b2_1' ? 'B2_' : `B2_${acc.slot}_`}BUCKET spelling and matching ENDPOINT / REGION.`);
+    } else {
+      fixes.push('Verify ENDPOINT & REGION in Vercel and Render env vars.');
+    }
+    return { state: 'bad', label: 'Error', meta: firstErr, fixes };
+  }
+  if (acc.isFull) {
+    return {
+      state: 'warn',
+      label: chk?.ok ? `Full · ${chk.ms} ms` : 'Full',
+      meta: acc.fullReason || 'Account reached storage limit — new uploads route to next B2 account.',
+      fixes: [],
+    };
+  }
+  if (chk?.ok) {
+    return {
+      state: 'ok',
+      label: `Connected · ${chk.ms} ms`,
+      meta: `Bucket: ${acc.bucket} · ${acc.region}`,
+      fixes: [],
+    };
+  }
+  return {
+    state: 'ok',
+    label: statusText(acc.status),
+    meta: `Bucket: ${acc.bucket} · ${acc.region}`,
+    fixes: [],
+  };
+}
+
 /* Settings -> Storage -> Cloud backup & sync (admin only).
-   Cleanly separates:
-   1. Connections (Backblaze B2 & Render Worker) with live glowing green/red dots + "What to do" troubleshooting.
-   2. Backblaze B2 Storage & Accounts (including Private Vault B2 confirmation, capacity bars & multi-account template).
-   3. Offline Browser Queue (exact 1-by-1 previews & 5x5 sprites strictly when Render is OFF).
-   4. Telegram <-> B2 Sync & Dual Neon DBs (#1 + #2). */
+   2-per-row PC grid for all live connections:
+   - Fixed boxes: Render Worker, Telegram Storage, Neon Databases (#1 & #2)
+   - Dynamic Backblaze B2 boxes: 1 box when unconfigured, or 1 dedicated box per connected Backblaze account (scales automatically as you add B2_2_, B2_3_, ...)
+   Plus combined B2 storage total, Next Account env template, and Offline 1-by-1 Browser Queue when Render is OFF. */
 export default function CloudStorageCard() {
   const me = useSession();
   const admin = isAdmin(me);
@@ -300,31 +357,34 @@ export default function CloudStorageCard() {
     }
   }, [load, loadQueue]);
 
-  const runAction = useCallback(async (action, okMsg) => {
-    setBusy(action);
+  const runAction = useCallback(async (action, okMsg, extra = {}) => {
+    const busyKey = extra.accountId ? `${action}:${extra.accountId}` : action;
+    setBusy(busyKey);
     setNote('');
     setErr('');
     try {
       const r = await fetch('/api/worker/status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
+        body: JSON.stringify({ action, ...extra }),
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'Action failed.');
+      if (!r.ok) throw new Error(`HTTP ${r.status}: ${j.error || 'Action failed.'}`);
       if (action === 'check-b2' && Array.isArray(j.checks)) {
-        const next = {};
-        for (const c of j.checks) {
-          if (c?.id) next[c.id] = c;
-        }
-        setChecks(next);
+        setChecks((prev) => {
+          const next = extra.accountId ? { ...prev } : {};
+          for (const c of j.checks) {
+            if (c?.id) next[c.id] = c;
+          }
+          return next;
+        });
         const bad = j.checks.filter((c) => !c.ok).length;
         setNote(
           !j.checks.length
             ? 'No Backblaze B2 accounts configured yet.'
             : bad
-              ? `${bad} Backblaze B2 account${bad === 1 ? '' : 's'} unreachable.`
-              : `Backblaze B2 connected (${j.checks.length} account${j.checks.length === 1 ? '' : 's'} online).`
+              ? `${bad} Backblaze B2 bucket${bad === 1 ? '' : 's'} unreachable.`
+              : `Backblaze B2 connected (${j.checks.length} bucket${j.checks.length === 1 ? '' : 's'} online).`
         );
       } else if (action === 'check-render' && j.renderWorker) {
         const rw = j.renderWorker;
@@ -338,7 +398,7 @@ export default function CloudStorageCard() {
         if (rw.online && qRunningRef.current) stopQueue(false);
       } else if (action === 'mirror-db') {
         const tableCount = j.counts ? Object.keys(j.counts).length : 0;
-        setNote(j.ok ? `Backup Neon DB mirrored (${tableCount} tables).` : (j.error || j.reason || 'Backup DB not configured.'));
+        setNote(j.ok ? `Backup Neon DB #2 mirrored (${tableCount} tables).` : (j.error || j.reason || 'Backup DB not configured.'));
       } else if (okMsg) {
         setNote(okMsg);
       }
@@ -401,61 +461,20 @@ export default function CloudStorageCard() {
 
   if (!admin || (!st && !err)) return null;
 
-  if (!st && err) {
-    return (
-      <section className="card-a m-storage m-cloud">
-        <div className="ss-head">
-          <div className="cs-head-row">
-            <h2 className="vp-title">Cloud backup &amp; sync</h2>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={Boolean(busy)}
-              onClick={() => { load(); loadQueue(); }}
-            >
-              <Icon name="refresh" size={14} strokeWidth={2.2} />Retry
-            </button>
-          </div>
-        </div>
-        <div className="cs-sections" role="alert">
-          <div className="cs-conn-card is-bad">
-            <div className="cs-conn-top">
-              <div className="cs-conn-name">
-                <GlowDot state="bad" />
-                <strong>Could not read Cloud Backup &amp; Sync status</strong>
-              </div>
-              <span className="cs-conn-state is-bad">
-                <GlowDot state="bad" size="sm" />
-                Status Error
-              </span>
-            </div>
-            <p className="cs-conn-meta">{err}</p>
-            <div className="cs-fix">
-              <strong>What to do:</strong>
-              <ul>
-                <li>If you just added or updated Vercel Environment Variables (RENDER_WORKER_URL, WORKER_SECRET, B2_*, DATABASE_URL_BACKUP), click <strong>Deployments → Redeploy</strong> in Vercel so live traffic uses them.</li>
-                <li>Make sure you are signed in as Admin, then click <strong>Retry</strong> above.</li>
-                <li>If this shows HTTP 500 or 504, check your Vercel Function Logs for <code>/api/worker/status</code>.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </section>
-    );
-  }
-
   const b2 = st?.b2 || { configured: false, accounts: [], needsMoreSpace: true, allFull: false, nextSlot: 1, nextSlotPrefix: 'B2_' };
   const accounts = Array.isArray(b2.accounts) ? b2.accounts : [];
   const counts = st?.counts || {};
   const backup = st?.backupDb || {};
   const rw = st?.renderWorker || null;
-  const b2Health = summarizeB2Health(b2, checks);
-  const renderHealth = summarizeRenderHealth(rw, st);
+
+  const renderHealth = summarizeRenderHealth(rw, st, err);
+  const tgHealth = summarizeTelegramHealth(st, counts, err);
+  const dbHealth = summarizeDbHealth(st, backup, err);
 
   const nextPrefix = b2.nextSlotPrefix || 'B2_';
   const nextSlot = b2.nextSlot || (accounts.length + 1);
   const template = buildEnvTemplate(nextPrefix, nextSlot);
-  const alertOpen = !b2.configured || b2.allFull || b2.needsMoreSpace;
+  const alertOpen = Boolean(st) && (!b2.configured || b2.allFull || b2.needsMoreSpace);
   const totalPct = b2.totalMaxBytes > 0 ? Math.min(100, Math.round((b2.totalUsedBytes / b2.totalMaxBytes) * 1000) / 10) : 0;
   const renderIsOffline = Boolean(rw && !rw.online);
   const showOfflineBox = b2.configured && (renderIsOffline || queueCount > 0 || qRunning);
@@ -488,12 +507,12 @@ export default function CloudStorageCard() {
             <div className="cs-alert is-full" role="alert">
               <Icon name="alert" size={16} strokeWidth={2.2} />
               <div>
-                <strong>Refresh error</strong>
+                <strong>Status error</strong>
                 <p>{err}</p>
               </div>
             </div>
           )}
-          {st?.dbError && (
+          {st?.dbError && !err && (
             <div className="cs-alert is-full" role="alert">
               <Icon name="alert" size={16} strokeWidth={2.2} />
               <div>
@@ -514,73 +533,17 @@ export default function CloudStorageCard() {
       )}
 
       <div className="cs-sections" role="status">
-        {/* SECTION 1: LIVE CONNECTIONS (completely separated from storage & sync boxes) */}
+        {/* SECTION 1: UNIFIED 2-IN-A-ROW PC CONNECTIONS GRID
+            Always shows Render Worker, Telegram Storage, Neon Databases (#1 & #2),
+            plus 1 Backblaze B2 box per connected account (or 1 setup box if none connected). */}
         <div className="cs-section is-first">
           <div className="cs-sec-head">
-            <h3 className="cs-sec-title">Live Connections</h3>
-            <span className="cs-sec-note">Media read order: Backblaze B2 → Telegram fallback</span>
+            <h3 className="cs-sec-title">Connections &amp; Storage Nodes</h3>
+            <span className="cs-sec-note">Reads: Backblaze B2 → Telegram fallback · Forever-deleted items wiped from B2, kept in TG</span>
           </div>
 
           <div className="cs-conn-grid">
-            {/* Connection 1: Backblaze B2 */}
-            <div className={`cs-conn-card is-${b2Health.state}`}>
-              <div className="cs-conn-top">
-                <div className="cs-conn-name">
-                  <GlowDot state={b2Health.state} />
-                  <strong>Backblaze B2</strong>
-                </div>
-                <span className={`cs-conn-state is-${b2Health.state}`}>
-                  <GlowDot state={b2Health.state} size="sm" />
-                  {b2Health.label}
-                </span>
-              </div>
-
-              <p className="cs-conn-meta">{b2Health.meta}</p>
-
-              {accounts.length > 0 && (
-                <ul className="cs-conn-list">
-                  {accounts.map((acc) => {
-                    const chk = checks[acc.id];
-                    const dotState = chk ? (chk.ok ? 'ok' : 'bad') : (acc.isFull ? 'warn' : 'ok');
-                    return (
-                      <li key={acc.id}>
-                        <span>
-                          <GlowDot state={dotState} size="sm" />
-                          {acc.label} ({acc.bucket})
-                        </span>
-                        <span>{chk ? (chk.ok ? `${chk.ms} ms` : 'Error') : statusText(acc.status)}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              {b2Health.fixes.length > 0 && (
-                <div className="cs-fix">
-                  <strong>What to do:</strong>
-                  <ul>
-                    {b2Health.fixes.map((f, i) => <li key={i}>{f}</li>)}
-                  </ul>
-                </div>
-              )}
-
-              <div className="cs-conn-foot">
-                <span className="cs-sec-note">
-                  {b2.configured ? `${accounts.length} bucket${accounts.length === 1 ? '' : 's'} linked` : 'Setup required'}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={Boolean(busy) || !b2.configured}
-                  onClick={() => runAction('check-b2')}
-                >
-                  <Icon name="check" size={14} strokeWidth={2.2} />
-                  {busy === 'check-b2' ? 'Testing…' : 'Test B2'}
-                </button>
-              </div>
-            </div>
-
-            {/* Connection 2: Render Worker */}
+            {/* 1. Render Worker */}
             <div className={`cs-conn-card is-${renderHealth.state}`}>
               <div className="cs-conn-top">
                 <div className="cs-conn-name">
@@ -592,21 +555,16 @@ export default function CloudStorageCard() {
                   {renderHealth.label}
                 </span>
               </div>
-
               <p className="cs-conn-meta">{renderHealth.meta}</p>
-
               {renderHealth.fixes.length > 0 && (
                 <div className="cs-fix">
                   <strong>What to do:</strong>
-                  <ul>
-                    {renderHealth.fixes.map((f, i) => <li key={i}>{f}</li>)}
-                  </ul>
+                  <ul>{renderHealth.fixes.map((f, i) => <li key={i}>{f}</li>)}</ul>
                 </div>
               )}
-
               <div className="cs-conn-foot">
                 <span className="cs-sec-note">
-                  {rw?.online ? 'Handles previews ≤ 500 MB & B2 ↔ TG sync' : 'Web & B2 reads stay online without Render'}
+                  {rw?.online ? 'Previews ≤ 500 MB & sync active' : 'Web & B2 stay online without Render'}
                 </span>
                 <button
                   type="button"
@@ -619,13 +577,191 @@ export default function CloudStorageCard() {
                 </button>
               </div>
             </div>
+
+            {/* 2. Telegram Storage */}
+            <div className={`cs-conn-card is-${tgHealth.state}`}>
+              <div className="cs-conn-top">
+                <div className="cs-conn-name">
+                  <GlowDot state={tgHealth.state} />
+                  <strong>Telegram Storage</strong>
+                </div>
+                <span className={`cs-conn-state is-${tgHealth.state}`}>
+                  <GlowDot state={tgHealth.state} size="sm" />
+                  {tgHealth.label}
+                </span>
+              </div>
+              <dl className="cs-kv">
+                <dt>In Telegram</dt>
+                <dd>{counts.inTelegram || 0} / {counts.total || 0}</dd>
+                <dt>In Backblaze B2</dt>
+                <dd>{counts.inB2 || 0} / {counts.total || 0}</dd>
+                <dt>Waiting B2 → TG</dt>
+                <dd>{counts.pendingToTelegram || 0}</dd>
+                <dt>Waiting TG → B2</dt>
+                <dd>{counts.pendingToB2 || 0}</dd>
+              </dl>
+              {st?.current && (
+                <p className="cs-conn-meta">
+                  Syncing ({st.current.dir}): {st.current.name || st.current.id} · {st.current.stage}
+                  {st.current.pct ? ` ${st.current.pct}%` : ''}
+                </p>
+              )}
+              {tgHealth.fixes.length > 0 && (
+                <div className="cs-fix">
+                  <strong>What to do:</strong>
+                  <ul>{tgHealth.fixes.map((f, i) => <li key={i}>{f}</li>)}</ul>
+                </div>
+              )}
+              <div className="cs-conn-foot">
+                <span className="cs-sec-note">{tgHealth.meta}</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={Boolean(busy)}
+                  onClick={() => runAction('wake', 'Sync signal sent to worker.')}
+                >
+                  <Icon name="upload" size={14} strokeWidth={2.2} />
+                  {busy === 'wake' ? 'Waking…' : 'Sync now'}
+                </button>
+              </div>
+            </div>
+
+            {/* 3. Dual Neon Databases */}
+            <div className={`cs-conn-card is-${dbHealth.state}`}>
+              <div className="cs-conn-top">
+                <div className="cs-conn-name">
+                  <GlowDot state={dbHealth.state} />
+                  <strong>Neon Databases (#1 &amp; #2)</strong>
+                </div>
+                <span className={`cs-conn-state is-${dbHealth.state}`}>
+                  <GlowDot state={dbHealth.state} size="sm" />
+                  {dbHealth.label}
+                </span>
+              </div>
+              <dl className="cs-kv">
+                <dt>Primary Neon DB #1</dt>
+                <dd>{err && !st ? 'Unknown' : st?.dbError ? 'Error' : backup.readingFallback ? 'Fallback active' : st?.hasPrimaryDb === false ? 'Not set' : 'Connected'}</dd>
+                <dt>Backup Neon DB #2</dt>
+                <dd>{err && !st ? 'Unknown' : backup.configured ? 'Connected' : 'Not attached'}</dd>
+                <dt>Last DB mirror</dt>
+                <dd>{fmtWhen(backup.lastSyncAt)}</dd>
+                <dt>Active read DB</dt>
+                <dd>{backup.readingFallback ? 'Backup DB #2' : 'Primary DB #1'}</dd>
+              </dl>
+              {dbHealth.fixes.length > 0 && (
+                <div className="cs-fix">
+                  <strong>What to do:</strong>
+                  <ul>{dbHealth.fixes.map((f, i) => <li key={i}>{f}</li>)}</ul>
+                </div>
+              )}
+              <div className="cs-conn-foot">
+                <span className="cs-sec-note">Role: {st?.role || '—'}</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  disabled={Boolean(busy) || !backup.configured}
+                  onClick={() => runAction('mirror-db')}
+                >
+                  <Icon name="layers" size={14} strokeWidth={2.2} />
+                  {busy === 'mirror-db' ? 'Mirroring…' : 'Mirror DB #2'}
+                </button>
+              </div>
+            </div>
+
+            {/* 4+. Backblaze B2 Boxes (1 box when disconnected/unconfigured; expands 1 box per B2 account added) */}
+            {accounts.length === 0 ? (
+              <div className="cs-conn-card is-bad">
+                <div className="cs-conn-top">
+                  <div className="cs-conn-name">
+                    <GlowDot state="bad" />
+                    <strong>Backblaze B2</strong>
+                  </div>
+                  <span className="cs-conn-state is-bad">
+                    <GlowDot state="bad" size="sm" />
+                    {err && !st ? 'Disconnected' : 'Not configured'}
+                  </span>
+                </div>
+                <p className="cs-conn-meta">
+                  {err && !st
+                    ? 'Waiting for server connection to check Backblaze B2 buckets.'
+                    : 'No Backblaze B2 buckets connected yet. Includes Private Vault (signed URLs only).'}
+                </p>
+                <div className="cs-fix">
+                  <strong>What to do:</strong>
+                  <ul>
+                    <li>Add B2_KEY_ID, B2_APPLICATION_KEY, B2_BUCKET, B2_ENDPOINT, and B2_REGION to Vercel &amp; Render env vars.</li>
+                    <li>Already added them? Go to Vercel → Deployments → Redeploy.</li>
+                  </ul>
+                </div>
+                <div className="cs-conn-foot">
+                  <span className="cs-sec-note">0 buckets linked</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={Boolean(busy)}
+                    onClick={() => runAction('check-b2')}
+                  >
+                    <Icon name="check" size={14} strokeWidth={2.2} />
+                    {busy === 'check-b2' ? 'Testing…' : 'Test B2'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              accounts.map((acc) => {
+                const chk = checks[acc.id];
+                const accHealth = summarizeB2AccountHealth(acc, chk);
+                const isTestingThis = busy === `check-b2:${acc.id}` || busy === 'check-b2';
+                return (
+                  <div key={acc.id} className={`cs-conn-card is-${accHealth.state}`}>
+                    <div className="cs-conn-top">
+                      <div className="cs-conn-name">
+                        <GlowDot state={accHealth.state} />
+                        <strong>{acc.label}</strong>
+                        <span className={`cs-tag is-${acc.status}`}>{statusText(acc.status)}</span>
+                        {acc.hasCdn && <span className="cs-tag">CDN</span>}
+                      </div>
+                      <span className={`cs-conn-state is-${accHealth.state}`}>
+                        <GlowDot state={accHealth.state} size="sm" />
+                        {accHealth.label}
+                      </span>
+                    </div>
+
+                    <div className="ss-job-count">
+                      <b>{fmtBytes(acc.usedBytes)}</b> / {acc.maxGb} GB ({acc.pct}%)
+                    </div>
+                    <Bar value={acc.usedBytes} total={acc.maxBytes} />
+                    <p className="cs-conn-meta">{accHealth.meta}</p>
+
+                    {accHealth.fixes.length > 0 && (
+                      <div className="cs-fix">
+                        <strong>What to do:</strong>
+                        <ul>{accHealth.fixes.map((f, i) => <li key={i}>{f}</li>)}</ul>
+                      </div>
+                    )}
+
+                    <div className="cs-conn-foot">
+                      <span className="cs-sec-note">Slot #{acc.slot} · Private Vault signed</span>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={Boolean(busy)}
+                        onClick={() => runAction('check-b2', '', { accountId: acc.id })}
+                      >
+                        <Icon name="check" size={14} strokeWidth={2.2} />
+                        {isTestingThis ? 'Testing…' : 'Test B2'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
 
-        {/* SECTION 2: BACKBLAZE B2 STORAGE & MULTI-ACCOUNT SPACE */}
+        {/* SECTION 2: COMBINED BACKBLAZE SPACE & ADD NEXT ACCOUNT */}
         <div className="cs-section">
           <div className="cs-sec-head">
-            <h3 className="cs-sec-title">Backblaze B2 Storage &amp; Accounts</h3>
+            <h3 className="cs-sec-title">Total Backblaze B2 Space &amp; Expansion</h3>
             <span className="cs-sec-note">Includes Private Vault (signed private URLs only)</span>
           </div>
 
@@ -651,43 +787,9 @@ export default function CloudStorageCard() {
                 <p>
                   {!b2.configured
                     ? `Add the ${nextPrefix}* variables below to Vercel and Render so new uploads and Telegram backups save to Backblaze B2.`
-                    : `Create a new free Backblaze B2 bucket and paste the ${nextPrefix}* variables into Vercel and Render, then redeploy. New uploads switch automatically; older files keep reading from their existing bucket.`}
+                    : `Create another Backblaze B2 bucket and add ${nextPrefix}* in Vercel and Render, then redeploy. New uploads switch automatically; existing files keep loading from their current bucket.`}
                 </p>
               </div>
-            </div>
-          )}
-
-          {accounts.length > 0 && (
-            <div className="cs-accounts">
-              {accounts.map((acc) => {
-                const chk = checks[acc.id];
-                const dotState = chk ? (chk.ok ? 'ok' : 'bad') : (acc.isFull ? 'warn' : 'ok');
-                return (
-                  <div key={acc.id} className="cs-acc">
-                    <div className="cs-acc-top">
-                      <div className="cs-acc-title">
-                        <GlowDot state={dotState} size="sm" />
-                        <strong>{acc.label}</strong>
-                        <span className={`cs-tag is-${acc.status}`}>{statusText(acc.status)}</span>
-                        {acc.hasCdn && <span className="cs-tag">CDN</span>}
-                      </div>
-                      <span className="cs-acc-usage">
-                        {fmtBytes(acc.usedBytes)} / {acc.maxGb} GB ({acc.pct}%)
-                      </span>
-                    </div>
-                    <Bar value={acc.usedBytes} total={acc.maxBytes} />
-                    <div className="cs-acc-meta">
-                      <span>Bucket: {acc.bucket} · {acc.region}</span>
-                      {chk && (
-                        <span className={chk.ok ? 'cs-acc-ok' : 'cs-acc-bad'}>
-                          {chk.ok ? `Connected (${chk.ms} ms)` : `Error: ${chk.error || 'Unreachable'}`}
-                        </span>
-                      )}
-                    </div>
-                    {acc.fullReason && <p className="hint">{acc.fullReason}</p>}
-                  </div>
-                );
-              })}
             </div>
           )}
 
@@ -711,8 +813,19 @@ export default function CloudStorageCard() {
             </div>
           )}
 
-          {!alertOpen && (
-            <div>
+          <div className="ss-job-btns">
+            {accounts.length > 1 && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={Boolean(busy)}
+                onClick={() => runAction('check-b2')}
+              >
+                <Icon name="check" size={14} strokeWidth={2.2} />
+                {busy === 'check-b2' ? 'Testing all…' : `Test all ${accounts.length} B2 buckets`}
+              </button>
+            )}
+            {!alertOpen && (
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -721,8 +834,8 @@ export default function CloudStorageCard() {
                 <Icon name="plus" size={14} strokeWidth={2.2} />
                 {showTemplate ? 'Hide add B2 account' : 'Add another B2 account'}
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
         {/* SECTION 3: OFFLINE BROWSER QUEUE (strictly when Render is OFF) */}
@@ -802,105 +915,6 @@ export default function CloudStorageCard() {
             </div>
           </div>
         )}
-
-        {/* SECTION 4: TWO-WAY SYNC & DUAL NEON DATABASES (separate boxes) */}
-        <div className="cs-section">
-          <div className="cs-sec-head">
-            <h3 className="cs-sec-title">Sync &amp; Databases</h3>
-            <span className="cs-sec-note">Forever-deleted items are wiped from B2 and kept only in Telegram</span>
-          </div>
-
-          <div className="cs-grid" style={{ marginTop: 0 }}>
-            <div className="cs-box">
-              <div className="cs-box-head">
-                <strong>
-                  <GlowDot state={st?.telegramConfigured ? 'ok' : 'bad'} size="sm" />
-                  Telegram ↔ B2 Sync
-                </strong>
-                <span>{st?.telegramConfigured ? 'TG linked' : 'TG off'}</span>
-              </div>
-              <dl className="cs-kv">
-                <dt>In Backblaze B2</dt>
-                <dd>{counts.inB2 || 0} / {counts.total || 0}</dd>
-                <dt>In Telegram</dt>
-                <dd>{counts.inTelegram || 0} / {counts.total || 0}</dd>
-                <dt>Waiting B2 → TG</dt>
-                <dd>{counts.pendingToTelegram || 0}</dd>
-                <dt>Waiting TG → B2</dt>
-                <dd>{counts.pendingToB2 || 0}</dd>
-                {(counts.failed || 0) > 0 && (
-                  <>
-                    <dt>Sync retries maxed</dt>
-                    <dd>{counts.failed}</dd>
-                  </>
-                )}
-              </dl>
-              {!st?.telegramConfigured && (
-                <div className="cs-fix">
-                  <strong>What to do:</strong>
-                  Add TELEGRAM_API_ID, TELEGRAM_API_HASH, TELEGRAM_SESSION, and TELEGRAM_CHAT_ID to Render (and Vercel if you want fallback streaming).
-                </div>
-              )}
-              {st?.current && (
-                <p className="hint">
-                  Syncing ({st.current.dir}): {st.current.name || st.current.id} · {st.current.stage}
-                  {st.current.pct ? ` ${st.current.pct}%` : ''}
-                </p>
-              )}
-              <div className="cs-conn-foot">
-                <span />
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={Boolean(busy)}
-                  onClick={() => runAction('wake', 'Sync signal sent to worker.')}
-                >
-                  <Icon name="upload" size={14} strokeWidth={2.2} />
-                  {busy === 'wake' ? 'Waking…' : 'Sync now'}
-                </button>
-              </div>
-            </div>
-
-            <div className="cs-box">
-              <div className="cs-box-head">
-                <strong>
-                  <GlowDot state={st?.dbError ? 'bad' : backup.configured ? (backup.lastError ? 'warn' : 'ok') : 'bad'} size="sm" />
-                  Dual Neon Databases
-                </strong>
-                <span>Role: {st?.role || 'all'}</span>
-              </div>
-              <dl className="cs-kv">
-                <dt>Primary Neon DB #1</dt>
-                <dd>{st?.dbError ? 'Error' : backup.readingFallback ? 'Fallback active' : st?.hasPrimaryDb === false ? 'Not set' : 'Connected'}</dd>
-                <dt>Backup Neon DB #2</dt>
-                <dd>{backup.configured ? 'Connected' : 'Not attached'}</dd>
-                <dt>Last DB mirror</dt>
-                <dd>{fmtWhen(backup.lastSyncAt)}</dd>
-                <dt>Active read DB</dt>
-                <dd>{backup.readingFallback ? 'Backup DB #2' : 'Primary DB #1'}</dd>
-              </dl>
-              {!backup.configured && (
-                <div className="cs-fix">
-                  <strong>What to do:</strong>
-                  Create a 2nd Neon database and add its URL as DATABASE_URL_BACKUP in Vercel and Render (redeploy if just added), then click Mirror DB #2.
-                </div>
-              )}
-              {backup.lastError && <p className="hint">Backup DB note: {backup.lastError}</p>}
-              <div className="cs-conn-foot">
-                <span />
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  disabled={Boolean(busy) || !backup.configured}
-                  onClick={() => runAction('mirror-db')}
-                >
-                  <Icon name="layers" size={14} strokeWidth={2.2} />
-                  {busy === 'mirror-db' ? 'Mirroring…' : 'Mirror DB #2'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
 
         {st?.lastError && (
           <div className="cs-section">

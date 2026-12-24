@@ -63,7 +63,7 @@ export function backupPool() {
       ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: false },
       max: 3,
       idleTimeoutMillis: 20000,
-      connectionTimeoutMillis: 12000,
+      connectionTimeoutMillis: 25000,
     });
     g.__nestBackupPool.on('error', (e) => console.error('pg backup pool error:', e.message));
   }
@@ -274,7 +274,7 @@ function isReadQuery(text) {
 export function ready() {
   if (!g.__nestSchema) {
     g.__nestSchema = (hasRemoteDb()
-      ? pool().query(SCHEMA).then((r) => { ensureBackupSchema(); return r; })
+      ? pool().query(SCHEMA)
       : getPglite().then((db) => db.exec(SCHEMA))
     ).catch((e) => { g.__nestSchema = null; throw e; });
   }

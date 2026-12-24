@@ -239,3 +239,14 @@ test('hasWorkerSecretEnv and hasRenderUrlEnv check trimmed env vars cleanly', as
   }
 });
 
+test('isAdmin recognizes both admin userId strings and user objects', async () => {
+  const { isAdmin, USERS } = await import('../src/core/users.js');
+  assert.equal(isAdmin('pratik'), true);
+  assert.equal(isAdmin(USERS.pratik), true);
+  assert.equal(isAdmin('ashish'), false);
+  assert.equal(isAdmin(USERS.ashish), false);
+  assert.equal(isAdmin(null), false);
+  assert.equal(isAdmin(''), false);
+});
+
+
