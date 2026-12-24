@@ -10,10 +10,12 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { query } from './db';
+import { b2Configured, getObjectToFile, putObjectFromFile } from './b2';
 import { clearAccessCache } from './library';
 import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
+import { buildSafeB2Key } from '../core/mediaPolicy.mjs';
 import { probe } from './spriteBuild.mjs';
-import { makeThumb, THUMB_VERSION } from './thumbBuild.mjs';
+import { makeImageThumb, makeThumb, THUMB_VERSION } from './thumbBuild.mjs';
 
 const g = globalThis;
 const ST = (g.__nestThumbs = g.__nestThumbs || { started: false, timer: null, busy: false, current: null, lastError: null });
@@ -92,9 +94,23 @@ export async function retryThumbsFailed() {
 /* ---------- one video ---------- */
 async function nextVideo(newOnly = false) {
   const { rows } = await query(
-    `select id, name, size, duration, tg_msg_id from photos
+    `select id, owner, name, size, duration, tg_msg_id, b2_key, b2_account from photos
      where ${ELIGIBLE} and coalesce(thumb_ver, 0) < ${THUMB_VERSION} and coalesce(thumb_tries, 0) < ${MAX_TRIES} and size <= $1
+     and (tg_msg_id > 0 or b2_key is not null)
      ${newOnly ? `and ${AUTO_WINDOW}` : ''}
+     order by created_at desc limit 1`, [MAX_BYTES]);
+  return rows[0] || null;
+}
+
+/* Also generates crisp server-side previews for newly uploaded images <= 500 MB so browsers don't do thumbnail work. */
+async function nextNewImage() {
+  const { rows } = await query(
+    `select id, owner, name, size, tg_msg_id, b2_key, b2_account from photos
+     where kind = 'image' and deleted_at is null and vault_owner is null
+       and thumb_msg_id is null and b2_thumb_key is null
+       and coalesce(thumb_tries, 0) < ${MAX_TRIES} and size <= $1
+       and (tg_msg_id > 0 or b2_key is not null)
+       and ${AUTO_WINDOW}
      order by created_at desc limit 1`, [MAX_BYTES]);
   return rows[0] || null;
 }
@@ -114,6 +130,58 @@ async function download(msgId, dest, bytes, total) {
   if (written < bytes) throw new Error('download-incomplete');
 }
 
+async function uploadThumbToStores({ id, owner, jpg, accountId = 'b2_1' }) {
+  const safeId = String(id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+  const size = (await fs.promises.stat(jpg)).size;
+  let msgId = null;
+  let b2ThumbKey = null;
+  if (telegramConfigured()) {
+    msgId = Number(await uploadFromDisk({ path: jpg, name: `nest-thumb-${safeId}.jpg`, size, uploadId: null, video: null }));
+  }
+  if (b2Configured()) {
+    b2ThumbKey = buildSafeB2Key({ scope: 'thumbs', owner: owner || 'u', id: `${safeId}_thumb`, name: 'thumb.jpg' });
+    await putObjectFromFile({ key: b2ThumbKey, accountId, filePath: jpg, contentType: 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' });
+  }
+  return { msgId, b2ThumbKey };
+}
+
+async function processImage(img) {
+  const dir = path.join(os.tmpdir(), `nest_ithb_${crypto.randomBytes(6).toString('hex')}`);
+  await fs.promises.mkdir(dir, { recursive: true });
+  const accountId = img.b2_account || 'b2_1';
+  try {
+    const bin = (await import('ffmpeg-static')).default;
+    if (!bin) throw new Error('ffmpeg-static has no binary for this system');
+    const file = path.join(dir, 'image.bin');
+    ST.current.stage = 'download';
+    if (img.b2_key && b2Configured()) {
+      await getObjectToFile({ key: img.b2_key, accountId, destPath: file, onProgress: (p) => { if (ST.current) ST.current.pct = p; } });
+    } else if (Number(img.tg_msg_id) > 0 && telegramConfigured()) {
+      const info = await getDocInfo(Number(img.tg_msg_id));
+      if (!info?.size) throw new Error('video-not-found-in-telegram');
+      await download(Number(img.tg_msg_id), file, Number(info.size), Number(info.size));
+    } else {
+      throw new Error('video-not-found-in-telegram');
+    }
+    ST.current.stage = 'ffmpeg';
+    const jpg = await makeImageThumb({ bin, file, dir });
+    if (!jpg) throw new Error('no-frame');
+    fs.unlink(file, () => {});
+    ST.current.stage = 'upload';
+    const { msgId, b2ThumbKey } = await uploadThumbToStores({ id: img.id, owner: img.owner, jpg, accountId });
+    await query(
+      `update photos set thumb_msg_id = coalesce($2, thumb_msg_id), b2_thumb_key = coalesce($3, b2_thumb_key),
+                          edited_v = $4, thumb_ver = ${THUMB_VERSION}, thumb_error = null
+       where id = $1`,
+      [img.id, msgId, b2ThumbKey, Date.now()]
+    );
+    clearAccessCache();
+    return { ok: true };
+  } finally {
+    fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function processVideo(v) {
   const dir = path.join(os.tmpdir(), `nest_thb_job_${crypto.randomBytes(6).toString('hex')}`);
   await fs.promises.mkdir(dir, { recursive: true });
@@ -121,44 +189,57 @@ async function processVideo(v) {
     const bin = (await import('ffmpeg-static')).default;
     if (!bin) throw new Error('ffmpeg-static has no binary for this system');
 
-    const info = await getDocInfo(Number(v.tg_msg_id));
-    if (!info?.size) throw new Error('video-not-found-in-telegram');
-    const total = Number(info.size);
-    if (total > MAX_BYTES) {
-      await query('update photos set size = $2, thumb_tries = 0, thumb_error = null where id = $1', [v.id, total]);
-      return { skippedTooBig: true };
-    }
     const file = path.join(dir, 'video.bin');
     const duration = Number(v.duration) || 0;
+    let jpg = null;
 
-    // 1) just the start of the video (fast)
-    ST.current.stage = 'download';
-    const headBytes = Math.min(total, HEAD_BYTES);
-    await download(Number(v.tg_msg_id), file, headBytes, total);
-    ST.current.stage = 'ffmpeg';
-    let jpg = await makeThumb({ bin, file, dir, duration, partial: headBytes < total });
-
-    // 2) the index sits at the end of the file: download all of it (it fits under MAX_BYTES)
-    if (!jpg && headBytes < total) {
+    const accountId = v.b2_account || 'b2_1';
+    if (v.b2_key && b2Configured()) {
       ST.current.stage = 'download';
-      ST.current.pct = 0;
-      await fs.promises.rm(file, { force: true });
-      await download(Number(v.tg_msg_id), file, total, total);
+      const dl = await getObjectToFile({ key: v.b2_key, accountId, destPath: file, onProgress: (p) => { if (ST.current) ST.current.pct = p; } });
+      if (dl.size > MAX_BYTES) {
+        await query('update photos set size = $2, thumb_tries = 0, thumb_error = null where id = $1', [v.id, dl.size]);
+        return { skippedTooBig: true };
+      }
       ST.current.stage = 'ffmpeg';
       const d = duration || (await probe(bin, file)).duration || 0;
       jpg = await makeThumb({ bin, file, dir, duration: d, partial: false });
+    } else {
+      const info = await getDocInfo(Number(v.tg_msg_id));
+      if (!info?.size) throw new Error('video-not-found-in-telegram');
+      const total = Number(info.size);
+      if (total > MAX_BYTES) {
+        await query('update photos set size = $2, thumb_tries = 0, thumb_error = null where id = $1', [v.id, total]);
+        return { skippedTooBig: true };
+      }
+      // 1) just the start of the video (fast)
+      ST.current.stage = 'download';
+      const headBytes = Math.min(total, HEAD_BYTES);
+      await download(Number(v.tg_msg_id), file, headBytes, total);
+      ST.current.stage = 'ffmpeg';
+      jpg = await makeThumb({ bin, file, dir, duration, partial: headBytes < total });
+
+      // 2) the index sits at the end of the file: download all of it (it fits under MAX_BYTES)
+      if (!jpg && headBytes < total) {
+        ST.current.stage = 'download';
+        ST.current.pct = 0;
+        await fs.promises.rm(file, { force: true });
+        await download(Number(v.tg_msg_id), file, total, total);
+        ST.current.stage = 'ffmpeg';
+        const d = duration || (await probe(bin, file)).duration || 0;
+        jpg = await makeThumb({ bin, file, dir, duration: d, partial: false });
+      }
     }
     if (!jpg) throw new Error('no-frame');
     fs.unlink(file, () => {});
 
     ST.current.stage = 'upload';
-    const safeId = String(v.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-    const size = (await fs.promises.stat(jpg)).size;
-    const msgId = await uploadFromDisk({ path: jpg, name: `nest-thumb-${safeId}.jpg`, size, uploadId: null, video: null });
+    const { msgId, b2ThumbKey } = await uploadThumbToStores({ id: v.id, owner: v.owner, jpg, accountId });
     // edited_v changes the picture's URL (?v=), so browsers that cached the old low-quality thumbnail fetch the new one
     await query(
-      `update photos set thumb_msg_id = $2, edited_v = $3, thumb_ver = ${THUMB_VERSION}, thumb_error = null where id = $1 and ${ELIGIBLE}`,
-      [v.id, Number(msgId), Date.now()]);
+      `update photos set thumb_msg_id = coalesce($2, thumb_msg_id), b2_thumb_key = coalesce($3, b2_thumb_key),
+                          edited_v = $4, thumb_ver = ${THUMB_VERSION}, thumb_error = null where id = $1 and ${ELIGIBLE}`,
+      [v.id, msgId, b2ThumbKey, Date.now()]);
     clearAccessCache();
     return { ok: true };
   } finally {
@@ -179,31 +260,36 @@ async function tick() {
   if (ST.busy) return schedule(IDLE_MS);
   let delay = IDLE_MS;
   try {
-    if (!telegramConfigured()) return schedule(IDLE_MS);
+    if (!telegramConfigured() && !b2Configured()) return schedule(IDLE_MS);
     const state = await getThumbJobState();
     if (state === 'pause') return schedule(IDLE_MS);
     if (Date.now() - (globalThis.__nestLastStream || 0) < WATCH_MS) return schedule(WATCH_MS); // somebody is watching a video
     if (globalThis.__nestSprites?.busy) return schedule(5000); // one heavy job at a time (the video-preview job is working)
 
-    const v = await nextVideo(state !== 'run'); // job off: only new uploads; job on: every video
-    if (!v) {
+    let item = await nextNewImage();
+    let isImage = Boolean(item);
+    if (!item) {
+      item = await nextVideo(state !== 'run'); // job off: only new uploads; job on: every video
+      isImage = false;
+    }
+    if (!item) {
       if (state !== 'run') return schedule(IDLE_MS); // nothing new; the next upload wakes the worker
       await setThumbJobState('stop');
       console.log('[thumbs] all videos done');
       return schedule(IDLE_MS);
     }
     ST.busy = true;
-    ST.current = { id: v.id, name: v.name, stage: 'start', pct: 0, startedAt: Date.now() };
-    await query('update photos set thumb_tries = coalesce(thumb_tries, 0) + 1 where id = $1', [v.id]);
+    ST.current = { id: item.id, name: item.name, stage: 'start', pct: 0, startedAt: Date.now(), kind: isImage ? 'image' : 'video' };
+    await query('update photos set thumb_tries = coalesce(thumb_tries, 0) + 1 where id = $1', [item.id]);
     try {
-      const res = await processVideo(v);
+      const res = await (isImage ? processImage(item) : processVideo(item));
       ST.lastError = null;
       if (!res?.skippedTooBig) {
-        console.log(`[thumbs] done ${v.id} (${v.name}) in ${Math.round((Date.now() - ST.current.startedAt) / 1000)}s`);
+        console.log(`[thumbs] done ${item.id} (${item.name}) in ${Math.round((Date.now() - ST.current.startedAt) / 1000)}s`);
       }
     } catch (e) {
-      ST.lastError = `${v.name || v.id}: ${String(e?.message || e).slice(0, 200)}`;
-      await query('update photos set thumb_error = $2 where id = $1', [v.id, reasonOf(e)]).catch(() => {});
+      ST.lastError = `${item.name || item.id}: ${String(e?.message || e).slice(0, 200)}`;
+      await query('update photos set thumb_error = $2 where id = $1', [item.id, reasonOf(e)]).catch(() => {});
       console.error('[thumbs] failed:', ST.lastError);
     }
     delay = GAP_MS;

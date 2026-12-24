@@ -8,10 +8,14 @@ import path from 'path';
 import crypto from 'crypto';
 import { COOKIE } from '../../../../../core/auth';
 import { dbConfigured, query } from '../../../../../server/db';
+import { b2Configured, mediaReadUrl, putObjectFromFile } from '../../../../../server/b2';
+import { buildSafeB2Key, shouldGenerateInBrowser } from '../../../../../core/mediaPolicy.mjs';
 import { clearAccessCache, photoAccess } from '../../../../../server/library';
 import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from '../../../../../server/telegram';
 import { unauthorizedResponse, verifyServerSession } from '../../../../../server/sessions';
 import { getSpritesEnabled } from '../../../../../server/spriteSetting';
+import { isAdmin } from '../../../../../core/users';
+import { probeRenderWorker } from '../../../../../server/syncWorker';
 import { VAULT_COOKIE, verifyVaultToken } from '../../../../../server/vault';
 
 export const runtime = 'nodejs';
@@ -53,7 +57,10 @@ export async function GET(req, { params }) {
   // `enabled` tells the player whether it may build sheets in the browser (the Video previews switch). Old sheets are always served.
   // Vaulted videos keep sprites strictly client-side in memory (never stored in shared server metadata)
   if (row.vault_owner) {
-    return NextResponse.json({ ready: false, enabled: await getSpritesEnabled() }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(
+      { ready: false, enabled: await getSpritesEnabled(), browserAllowed: shouldGenerateInBrowser(row.size) },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   }
 
   const meta = row.sprite_meta;
@@ -69,7 +76,10 @@ export async function GET(req, { params }) {
   if (!meta || !Array.isArray(meta.sheets) || !meta.sheets.length || !Array.isArray(meta.cues)) {
     const building = Boolean(globalThis.__nestSpriteBuilding?.has(id));
     // not cached: flipping the switch or rotating a video must take effect immediately
-    return NextResponse.json({ ready: false, building, enabled: await getSpritesEnabled() }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(
+      { ready: false, building, enabled: await getSpritesEnabled(), browserAllowed: shouldGenerateInBrowser(row.size) },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   }
   if (sheetParam !== null) {
     const idx = parseInt(sheetParam, 10);
@@ -77,6 +87,16 @@ export async function GET(req, { params }) {
       return new Response('Not found', { status: 404 });
     }
     const sheet = meta.sheets[idx];
+    if (sheet?.b2Key && b2Configured()) {
+      const { url: sheetUrl } = mediaReadUrl({
+        key: sheet.b2Key,
+        accountId: sheet.b2Account || row.b2_account || 'b2_1',
+        isVaulted: false,
+        contentType: 'image/jpeg',
+        expiresSec: 3600,
+      });
+      return new Response(null, { status: 302, headers: { Location: sheetUrl, 'Cache-Control': 'private, max-age=3600' } });
+    }
     const msgId = Number(sheet?.msgId || 0);
     if (!msgId || !telegramConfigured()) return new Response('Not found', { status: 404 });
 
@@ -167,9 +187,18 @@ export async function POST(req, { params }) {
   // Switch is OFF: nothing is saved (a browser that started before it was turned off must not store its sheets)
   if (!(await getSpritesEnabled())) return NextResponse.json({ saved: false, reason: 'disabled' });
 
-  // Already persisted or Telegram not configured (client IndexedDB handles caching locally)
+  // Rule: when Render is ON, previews & sprites for videos <= 500 MB run on Render.
+  // When Render is OFF, admin's browser may upload the exact same 5x5 sprite sheets; > 500 MB is always allowed.
+  if (!shouldGenerateInBrowser(row.size)) {
+    const rw = isAdmin(auth.userId) ? await probeRenderWorker() : null;
+    if (!rw || rw.online) {
+      return NextResponse.json({ saved: false, reason: 'server-handles-under-500mb' }, { status: 403 });
+    }
+  }
+
+  // Already persisted or neither storage configured
   if (row.sprite_meta?.mode === 'poster' || row.sprite_meta?.sheets?.length) return NextResponse.json({ saved: true, cached: true });
-  if (!telegramConfigured()) return NextResponse.json({ saved: false, reason: 'local-only' });
+  if (!telegramConfigured() && !b2Configured()) return NextResponse.json({ saved: false, reason: 'local-only' });
 
   let fd;
   try {
@@ -209,13 +238,22 @@ export async function POST(req, { params }) {
       tmpFiles.push(tmpPath);
       await fs.promises.writeFile(tmpPath, buf);
       const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
-      const msgId = await uploadFromDisk({
-        path: tmpPath,
-        name: `nest-sprite-${safeId}-${i}.jpg`,
-        size: buf.length,
-        uploadId: null,
-        video: null,
-      });
+      let msgId = 0;
+      let b2Key = null;
+      if (telegramConfigured()) {
+        msgId = Number(await uploadFromDisk({
+          path: tmpPath,
+          name: `nest-sprite-${safeId}-${i}.jpg`,
+          size: buf.length,
+          uploadId: null,
+          video: null,
+        }));
+      }
+      const accId = row.b2_account || 'b2_1';
+      if (b2Configured()) {
+        b2Key = buildSafeB2Key({ scope: 'sprites', owner: row.owner || 'u', id: `${safeId}_s${i}`, name: `sheet_${i}.jpg` });
+        await putObjectFromFile({ key: b2Key, accountId: accId, filePath: tmpPath, contentType: 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' });
+      }
       const s = meta.sheets[i];
       savedSheets.push({
         index: i,
@@ -226,7 +264,8 @@ export async function POST(req, { params }) {
         count: Math.min(100, Math.max(1, Number(s.count) || 25)),
         startIdx: Math.max(0, Number(s.startIdx) || 0),
         endIdx: Math.max(0, Number(s.endIdx) || 0),
-        msgId: Number(msgId),
+        msgId,
+        ...(b2Key ? { b2Key, b2Account: accId } : {}),
       });
     }
 
@@ -253,7 +292,8 @@ export async function POST(req, { params }) {
       })),
     };
 
-    await query('update photos set sprite_meta = $2::jsonb, sprite_auto = false, sprite_error = null, sprite_tries = 0 where id = $1', [id, JSON.stringify(sanitizedMeta)]);
+    const b2SpriteKeys = savedSheets.map((s) => s.b2Key).filter(Boolean);
+    await query('update photos set sprite_meta = $2::jsonb, b2_sprite_keys = $3::jsonb, sprite_auto = false, sprite_error = null, sprite_tries = 0 where id = $1', [id, JSON.stringify(sanitizedMeta), JSON.stringify(b2SpriteKeys)]);
     clearAccessCache();
     return NextResponse.json({ saved: true, sheets: savedSheets.length });
   } catch (e) {

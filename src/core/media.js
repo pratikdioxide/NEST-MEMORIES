@@ -1,7 +1,10 @@
+/* Browser side of uploads:
+   - Rule: media <= 500 MB does NOT generate preview images or video posters in the browser (Render builds them).
+   - Only files > 500 MB fall back to browser-side preview/poster generation.
+   - Prefers direct Backblaze B2 presigned PUT uploads (zero bytes through Vercel/Render); falls back to /api/media/upload when B2 is not configured. */
+import { MAX_UPLOAD_BYTES, shouldGenerateInBrowser } from './mediaPolicy.mjs';
 
-/* Browser side of uploads: make a small preview, then push the file to /api/media/upload (which stores it in Telegram). */
-
-export const MAX_BYTES = 2 * 1024 * 1024 * 1024; // Telegram's limit per file
+export const MAX_BYTES = MAX_UPLOAD_BYTES; // 2 GB (Telegram's limit per file)
 export const isVideo = (f) => f.type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv)$/i.test(f.name);
 export const isImage = (f) => f.type.startsWith('image/');
 
@@ -24,20 +27,22 @@ async function loadImage(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
-/* Keep the original photo so server-side extraction can inspect ALL metadata, not only
-   the subset the browser understands. Canvas is used only for the private preview. */
+/* Read image dimensions cleanly. Preview thumbnail is skipped for <= 500 MB so Render builds it. */
 export async function prepareImage(file) {
+  const makeInBrowser = shouldGenerateInBrowser(file.size);
   try {
     const img = await loadImage(file);
     const w = img.naturalWidth, h = img.naturalHeight;
-    const thumb = await toBlob(drawScaled(img, w, h, 320).canvas, 'image/jpeg', 0.72);
+    const thumb = makeInBrowser
+      ? await toBlob(drawScaled(img, w, h, 320).canvas, 'image/jpeg', 0.72)
+      : null;
     return { main: file, mime: file.type || 'image/jpeg', name: file.name, w, h, thumb };
   } catch (e) {
     return { main: file, mime: file.type || 'image/jpeg', name: file.name, w: 1600, h: 1200, thumb: null };
   }
 }
 
-/* A poster frame, the size and the length of a video, read in the browser. `src` is a blob: URL or a same-origin URL. null if the browser can't decode it. */
+/* A poster frame, the size and the length of a video, read in the browser. Used only for > 500 MB videos. */
 export function grabPoster(src, timeout = 15000) {
   return new Promise((resolve) => {
     const v = document.createElement('video');
@@ -54,6 +59,27 @@ export function grabPoster(src, timeout = 15000) {
         const thumb = await toBlob(drawScaled(v, W, H, 640).canvas, 'image/jpeg', 0.74);
         finish(thumb ? { w: W, h: H, duration: Number.isFinite(v.duration) ? v.duration : null, thumb } : null);
       } catch (e) { finish(null); }
+    };
+    v.src = src;
+  });
+}
+
+/* Lightweight video metadata read (w, h, duration) without decoding a poster frame in the browser. */
+function readVideoMeta(src, timeout = 12000) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.preload = 'metadata'; v.muted = true; v.playsInline = true;
+    let done = false;
+    const finish = (val) => { if (done) return; done = true; clearTimeout(timer); v.removeAttribute('src'); v.load(); resolve(val); };
+    const timer = setTimeout(() => finish(null), timeout);
+    v.onerror = () => finish(null);
+    v.onloadedmetadata = () => {
+      finish({
+        w: v.videoWidth || 1280,
+        h: v.videoHeight || 720,
+        duration: Number.isFinite(v.duration) && v.duration > 0 ? v.duration : null,
+        thumb: null,
+      });
     };
     v.src = src;
   });
@@ -122,19 +148,103 @@ export function readDuration(src, timeout = 20000) {
   });
 }
 
-/* Video: stored untouched. We only grab a poster frame, the size and the length. */
+/* Video: stored untouched. Only > 500 MB videos grab a poster frame in the browser; <= 500 MB rely on Render. */
 export async function prepareVideo(file) {
   const fallback = { main: file, mime: file.type || 'video/mp4', name: file.name, w: 1280, h: 720, duration: null, thumb: null };
+  const makeInBrowser = shouldGenerateInBrowser(file.size);
   const url = URL.createObjectURL(file);
   try {
-    const r = await grabPoster(url, 15000);
+    const r = makeInBrowser ? await grabPoster(url, 15000) : await readVideoMeta(url, 12000);
     return r ? { ...fallback, ...r } : fallback;
   } finally { URL.revokeObjectURL(url); }
 }
 
-const PART = 24 * 1024 * 1024; // each request carries at most this much
+const PART = 24 * 1024 * 1024; // each request carries at most this much (fallback Telegram path)
 
-/* Sends the bytes in parts. onPct gets 0-100: the first half is browser to server, the second half is server to Telegram. */
+function putDirectXhr(url, blob, contentType, onPct) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    if (contentType) xhr.setRequestHeader('Content-Type', contentType);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onPct) onPct(Math.min(99, Math.round((e.loaded / e.total) * 100)));
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error(`Direct upload failed (${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error('Direct upload connection failed.'));
+    xhr.send(blob);
+  });
+}
+
+/* Tries direct browser -> Backblaze B2 upload via presigned URL (zero bytes through Vercel/Render).
+   Returns null when B2 is not configured so callers seamlessly fall back to /api/media/upload. */
+async function tryUploadDirectB2({ main, name, mime, video, thumb, as, vault, onPct }) {
+  let presign;
+  try {
+    const r = await fetch('/api/media/b2-presign', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        mime,
+        size: main.size,
+        kind: video ? 'video' : 'image',
+        scope: 'media',
+        as: as || undefined,
+        vault: Boolean(vault),
+      }),
+    });
+    if (r.status === 401) throw Object.assign(new Error('Not signed in.'), { fatal: true });
+    presign = await r.json().catch(() => ({}));
+    if (r.status === 507 || presign?.allFull) {
+      throw Object.assign(
+        new Error(presign?.error || `All Backblaze B2 accounts are full. Add ${presign?.nextSlotPrefix || 'B2_2_'}* in Vercel & Render env.`),
+        { fatal: true, allFull: true }
+      );
+    }
+    if (!presign?.enabled || !presign?.uploadUrl || !presign?.key) return null;
+  } catch (e) {
+    if (e?.fatal) throw e;
+    return null;
+  }
+
+  const accountId = presign.accountId || 'b2_1';
+  const mainShare = thumb ? 0.92 : 1;
+  await putDirectXhr(presign.uploadUrl, main, presign.contentType || mime, (x) => onPct && onPct(x * mainShare));
+
+  let b2ThumbKey = null;
+  if (thumb) {
+    try {
+      const tr = await fetch('/api/media/b2-presign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'thumb.jpg',
+          mime: 'image/jpeg',
+          size: thumb.size,
+          kind: 'image',
+          scope: 'thumbs',
+          accountId,
+          as: as || undefined,
+          vault: Boolean(vault),
+        }),
+      });
+      const tp = await tr.json().catch(() => ({}));
+      if (tp?.enabled && tp?.uploadUrl && tp?.key) {
+        await putDirectXhr(tp.uploadUrl, thumb, tp.contentType || 'image/jpeg');
+        b2ThumbKey = tp.key;
+      }
+    } catch (_) {
+      // Optional browser thumb for >500 MB failed; main file is already safely in B2
+    }
+  }
+  onPct && onPct(100);
+  return { b2Key: presign.key, b2Account: accountId, b2ThumbKey };
+}
+
+/* Fallback path: sends bytes in 24 MB parts to /api/media/upload -> Telegram. */
 async function sendBlob(blob, name, mime, onPct, extra = '') {
   const uploadId = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
   let up = 0, tg = 0;
@@ -188,14 +298,44 @@ async function sendBlob(blob, name, mime, onPct, extra = '') {
   }
 }
 
-/* Prepares and uploads one file (and its preview). Returns what the library needs to record it. */
+/* Prepares and uploads one file. Uses direct Backblaze B2 when enabled; falls back to Telegram server upload otherwise. */
 export async function uploadMedia(file, onPct, opts = {}) {
   const video = isVideo(file);
+  const preferB2 = opts.preferB2 !== false;
   const asQ = opts.as ? `&as=${encodeURIComponent(opts.as)}` : ''; // secret login-page upload: no session, goes to this person's lobby
   const p = video ? await prepareVideo(file) : await prepareImage(file);
+
+  if (preferB2) {
+    const direct = await tryUploadDirectB2({
+      main: p.main,
+      name: p.name,
+      mime: p.mime,
+      video,
+      thumb: p.thumb,
+      as: opts.as,
+      vault: Boolean(opts.vault),
+      onPct,
+    });
+    if (direct?.b2Key) {
+      return {
+        tgMsgId: 0,
+        thumbMsgId: null,
+        b2Key: direct.b2Key,
+        b2Account: direct.b2Account || 'b2_1',
+        b2ThumbKey: direct.b2ThumbKey || null,
+        kind: video ? 'video' : 'image',
+        mime: p.mime,
+        name: p.name,
+        size: p.main.size,
+        w: p.w,
+        h: p.h,
+        duration: p.duration ?? null,
+      };
+    }
+  }
+
   const mainShare = p.thumb ? 0.92 : 1;
   const extra = (video ? `&video=1&w=${p.w || 0}&h=${p.h || 0}&dur=${p.duration || 0}` : '') + asQ;
-  // The small preview travels at the same time as the main file (it used to wait until the main file was finished).
   const thumbJob = p.thumb ? sendBlob(p.thumb, 'preview.jpg', 'image/jpeg', undefined, asQ).then((r) => r.msgId).catch(() => null) : Promise.resolve(null);
   let uploaded;
   try {
@@ -206,9 +346,8 @@ export async function uploadMedia(file, onPct, opts = {}) {
   return { tgMsgId: uploaded.msgId, thumbMsgId, kind: video ? 'video' : 'image', mime: p.mime, name: p.name, size: p.main.size, w: p.w, h: p.h, duration: p.duration ?? null };
 }
 
-/* Uploads several files at once (default 3 at a time; more would only trip Telegram's rate limits). Results come back in the same order as `files`:
-   { ok: true, value } or { ok: false, error }. onState(i, 'live' | 'done' | 'fail') and onPct(i, 0-100) report each file. */
-export async function uploadMany(files, { limit = 3, as, onState, onPct } = {}) {
+/* Uploads several files at once (default 3 at a time). Results come back in the same order as `files`. */
+export async function uploadMany(files, { limit = 3, as, vault, preferB2, onState, onPct } = {}) {
   const res = new Array(files.length);
   let next = 0;
   const worker = async () => {
@@ -216,7 +355,14 @@ export async function uploadMany(files, { limit = 3, as, onState, onPct } = {}) 
       const i = next++;
       onState && onState(i, 'live');
       try {
-        res[i] = { ok: true, value: await uploadMedia(files[i], (x) => onPct && onPct(i, Math.round(x)), as ? { as } : {}) };
+        res[i] = {
+          ok: true,
+          value: await uploadMedia(files[i], (x) => onPct && onPct(i, Math.round(x)), {
+            ...(as ? { as } : {}),
+            ...(vault ? { vault: true } : {}),
+            ...(preferB2 === false ? { preferB2: false } : {}),
+          }),
+        };
         onState && onState(i, 'done');
       } catch (e) {
         res[i] = { ok: false, error: (e && e.message) || 'Upload failed.' };
@@ -228,5 +374,5 @@ export async function uploadMany(files, { limit = 3, as, onState, onPct } = {}) 
   return res;
 }
 
-/* Uploads a preview image on its own (used to give an existing video the poster it was missing). Returns the message id. */
+/* Uploads a preview image on its own (used to give an existing > 500 MB video the poster it was missing). Returns the message id. */
 export const uploadThumb = (blob) => sendBlob(blob, 'preview.jpg', 'image/jpeg').then((r) => r.msgId);

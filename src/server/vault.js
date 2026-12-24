@@ -13,6 +13,9 @@ import { repairCovers } from './covers';
 import { bumpVersion, clearAccessCache } from './library';
 import { SPRITE_MAX_BYTES, wakeSpriteWorkerForNew } from './spriteWorker';
 import { THUMB_MAX_BYTES, wakeThumbWorkerForNew } from './thumbWorker';
+import { notifyRemoteWorker, wakeSyncWorker } from './syncWorker';
+import { isSafeB2Key, shouldRunWorkers } from '../core/mediaPolicy.mjs';
+import { isValidB2AccountId } from './b2';
 
 export const VAULT_COOKIE = 'nest_vault';
 export const VAULT_UNLOCK_TTL_SEC = 15 * 60; // 15 minutes auto-lock window
@@ -81,7 +84,8 @@ const mapVaultPhoto = (r) => {
     vaultOwner: r.vault_owner,
     vaultFolderId: r.vault_folder_id || null,
   };
-  if (r.thumb_msg_id) o.th = 1;
+  if (r.thumb_msg_id || r.b2_thumb_key) o.th = 1;
+  if (r.b2_key) o.b2 = 1;
   if (r.edited_v) o.ev = Number(r.edited_v);
   return o;
 };
@@ -280,17 +284,24 @@ export async function addUploadedVaultPhotos(me, { items, folderId = null } = {}
     if (!target.ok) return target;
 
     const inserted = [];
+    let wakeSync = false;
     for (const p of list) {
-      const tg = int(p?.tgMsgId);
-      if (tg <= 0) continue;
+      const tg = Math.max(0, int(p?.tgMsgId));
+      const b2Key = isSafeB2Key(p?.b2Key) ? p.b2Key : null;
+      const b2Account = isValidB2AccountId(p?.b2Account) ? p.b2Account : 'b2_1';
+      const b2ThumbKey = isSafeB2Key(p?.b2ThumbKey) ? p.b2ThumbKey : null;
+      if (tg <= 0 && !b2Key) continue;
       const id = str(p.id, 80) || `v_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`;
       const isVid = p.kind === 'video';
       const sz = Math.max(0, int(p.size));
       const taken = isDate(p.takenAt) ? str(p.takenAt, 40) : new Date().toISOString();
       const autoSprite = isVid && sz <= SPRITE_MAX_BYTES;
+      const tgSyncStatus = tg > 0 ? 'synced' : 'pending';
+      const b2SyncStatus = b2Key ? 'synced' : 'pending';
       const res = await c.query(
-        `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, circle_ids, sprite_auto, vault_owner, vault_folder_id)
-         values ($1, null, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, '[]'::jsonb, $14, $13, $15)
+        `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, circle_ids, sprite_auto, vault_owner, vault_folder_id,
+                             b2_key, b2_account, b2_thumb_key, b2_synced_at, tg_sync_status, b2_sync_status)
+         values ($1, null, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, '[]'::jsonb, $14, $13, $15, $16, $17, $18, $19, $20, $21)
          on conflict (id) do nothing
          returning *`,
         [
@@ -309,21 +320,33 @@ export async function addUploadedVaultPhotos(me, { items, folderId = null } = {}
           me,
           autoSprite,
           target.id,
+          b2Key,
+          b2Account,
+          b2ThumbKey,
+          b2Key ? new Date().toISOString() : null,
+          tgSyncStatus,
+          b2SyncStatus,
         ],
       );
       if (res.rows.length) {
         inserted.push(mapVaultPhoto(res.rows[0]));
         if (autoSprite) wakeSprites = true;
         if (isVid && sz <= THUMB_MAX_BYTES) wakeThumbs = true;
+        if (tgSyncStatus === 'pending' || b2SyncStatus === 'pending') wakeSync = true;
       }
     }
-    return { ok: true, photos: inserted, folderId: target.id };
+    return { ok: true, photos: inserted, folderId: target.id, wakeSync };
   });
 
   if (created?.ok && created.photos?.length) {
     clearAccessCache();
-    if (wakeSprites) wakeSpriteWorkerForNew();
-    if (wakeThumbs) wakeThumbWorkerForNew();
+    if (shouldRunWorkers(process.env.APP_ROLE)) {
+      if (wakeSprites) wakeSpriteWorkerForNew();
+      if (wakeThumbs) wakeThumbWorkerForNew();
+      if (created.wakeSync) wakeSyncWorker();
+    } else if (created.wakeSync || wakeSprites || wakeThumbs) {
+      notifyRemoteWorker('vault-sync');
+    }
   }
   return created;
 }

@@ -4,6 +4,7 @@
 import { COOKIE } from '../../../../core/auth';
 import { parseMediaRange, videoWindowBytes } from '../../../../core/videoRange.mjs';
 import { dbConfigured } from '../../../../server/db';
+import { b2Configured, mediaReadUrl } from '../../../../server/b2';
 import { photoAccess } from '../../../../server/library';
 import { getDocInfo, streamRange, telegramConfigured } from '../../../../server/telegram';
 import { cleanName } from '../../../../server/zip';
@@ -37,9 +38,43 @@ async function resolveMedia(req, params) {
   const url = new URL(req.url);
   const wantThumb = url.searchParams.get('thumb') === '1';
   const wantDownload = url.searchParams.get('download') === '1';
+  const useThumb = wantThumb && (Boolean(row.b2_thumb_key) || Number(row.thumb_msg_id) > 0);
   const isVaulted = Boolean(row.vault_owner);
 
-  const useThumb = wantThumb && Number(row.thumb_msg_id) > 0;
+  // Zero-bandwidth fast path: redirect directly to Cloudflare CDN (non-vaulted) or short-lived signed Backblaze B2 URL.
+  // Also serves media seamlessly when Render or Telegram is offline/suspended!
+  const b2Key = useThumb ? row.b2_thumb_key : row.b2_key;
+  const forceProxy = url.searchParams.get('proxy') === '1';
+  if (!forceProxy && b2Key && b2Configured()) {
+    const safe = wantDownload ? cleanName(row.name, `${row.kind === 'video' ? 'video' : 'photo'}-${row.id}`) : '';
+    const { url: targetUrl, viaCdn } = mediaReadUrl({
+      key: b2Key,
+      accountId: row.b2_account || 'b2_1',
+      isVaulted,
+      wantDownload,
+      filename: safe,
+      contentType: useThumb ? 'image/jpeg' : (row.mime || ''),
+    });
+    const reqV = url.searchParams.get('v') || '';
+    const rowV = row.edited_v ? String(row.edited_v) : '';
+    const cc = isVaulted
+      ? 'no-store, private'
+      : viaCdn && ((reqV && rowV && reqV === rowV) || (!reqV && !rowV))
+        ? 'private, max-age=3600'
+        : 'private, max-age=300';
+    return {
+      redirect: new Response(null, {
+        status: 302,
+        headers: {
+          Location: targetUrl,
+          'Cache-Control': cc,
+          'X-Content-Type-Options': 'nosniff',
+          ...(isVaulted ? { 'X-Nest-Vault': '1' } : {}),
+        },
+      }),
+    };
+  }
+
   const msgId = useThumb ? Number(row.thumb_msg_id) : Number(row.tg_msg_id);
   if (!msgId) return { error: new Response('Not found', { status: 404 }) };
 
@@ -79,6 +114,7 @@ async function resolveMedia(req, params) {
 
 export async function HEAD(req, { params }) {
   const ctx = await resolveMedia(req, params);
+  if (ctx.redirect) return ctx.redirect;
   if (ctx.error) return ctx.error;
 
   const { total, contentType, etag, isVaulted, cacheControl } = ctx;
@@ -95,6 +131,7 @@ export async function HEAD(req, { params }) {
 
 export async function GET(req, { params }) {
   const ctx = await resolveMedia(req, params);
+  if (ctx.redirect) return ctx.redirect;
   if (ctx.error) return ctx.error;
 
   const { row, msgId, total, contentType, etag, useThumb, wantDownload, isVaulted, cacheControl } = ctx;

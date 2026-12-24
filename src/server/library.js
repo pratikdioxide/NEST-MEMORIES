@@ -5,6 +5,10 @@ import { purgeSoon } from './trash';
 import { repairCovers } from './covers';
 import { SPRITE_MAX_BYTES, wakeSpriteWorkerForNew } from './spriteWorker';
 import { THUMB_MAX_BYTES, wakeThumbWorkerForNew } from './thumbWorker';
+import { scheduleBackupMirror } from './dbBackup';
+import { notifyRemoteWorker, wakeSyncWorker } from './syncWorker';
+import { isSafeB2Key, shouldRunWorkers } from '../core/mediaPolicy.mjs';
+import { isValidB2AccountId } from './b2';
 import { USERS } from '../core/users';
 
 const g = globalThis;
@@ -17,7 +21,9 @@ const album = (r) => ({ id: r.id, type: r.type, title: r.title, date: r.date, en
 /* Slim shape: no URLs (the browser builds /api/media/<id> itself) and no empty fields. `th: 1` means a preview image exists. */
 const photo = (r) => {
   const o = { id: r.id, albumId: r.album_id, kind: r.kind, mime: r.mime, name: r.name, size: Number(r.size), w: r.w, h: r.h, duration: r.duration, takenAt: r.taken_at, caption: r.caption, owner: r.owner };
-  if (r.thumb_msg_id) o.th = 1;
+  if (r.thumb_msg_id || r.b2_thumb_key) o.th = 1;
+  if (r.b2_key) o.b2 = 1;
+  if (r.tg_sync_status && r.tg_sync_status !== 'synced') o.tgPending = 1;
   if (r.edited_v) o.ev = Number(r.edited_v); // edited in the app: changes the image URL so browsers drop the old cached picture
   if (r.shared_from) o.sharedFrom = r.shared_from;
   if (Array.isArray(r.shared_with) && r.shared_with.length) o.sharedWith = r.shared_with;
@@ -202,8 +208,11 @@ async function apply(c, me, admin, op) {
     case 'addPhotos': {
       const touched = new Set(); // events that got photos: one with no (or a gone) cover takes the new upload as its cover
       for (const p of (op.photos || []).slice(0, 100)) {
-        const tg = int(p.tgMsgId);
-        if (!p.id || tg <= 0) continue;
+        const tg = Math.max(0, int(p.tgMsgId));
+        const b2Key = isSafeB2Key(p.b2Key) ? p.b2Key : null;
+        const b2Account = isValidB2AccountId(p.b2Account) ? p.b2Account : 'b2_1';
+        const b2ThumbKey = isSafeB2Key(p.b2ThumbKey) ? p.b2ThumbKey : null;
+        if (!p.id || (tg <= 0 && !b2Key)) continue;
         if (!(await canFile(c, me, admin, p.albumId ? str(p.albumId, 80) : null))) p.albumId = null; // not their event: lands in their lobby
         if (p.albumId) touched.add(str(p.albumId, 80));
         const taken = isDate(p.takenAt) ? str(p.takenAt, 40) : new Date().toISOString(); // the date the person confirmed, not the upload time
@@ -211,14 +220,21 @@ async function apply(c, me, admin, op) {
         const isVid = p.kind === 'video';
         const sz = int(p.size);
         const autoSprite = isVid && sz <= SPRITE_MAX_BYTES;
+        const tgSyncStatus = tg > 0 ? 'synced' : 'pending';
+        const b2SyncStatus = b2Key ? 'synced' : 'pending';
         const ins = await c.query(
-          `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, circle_ids, sprite_auto)
-           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) on conflict (id) do nothing`,
+          `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, circle_ids, sprite_auto,
+                               b2_key, b2_account, b2_thumb_key, b2_synced_at, tg_sync_status, b2_sync_status)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) on conflict (id) do nothing`,
           [str(p.id, 80), p.albumId ? str(p.albumId, 80) : null, isVid ? 'video' : 'image', str(p.mime, 100), str(p.name, 300), sz, Math.max(1, int(p.w, 1)), Math.max(1, int(p.h, 1)),
-            Number.isFinite(Number(p.duration)) ? Number(p.duration) : null, tg, int(p.thumbMsgId) > 0 ? int(p.thumbMsgId) : null, taken, str(p.caption, 2000), me, JSON.stringify(circles), autoSprite]
+            Number.isFinite(Number(p.duration)) ? Number(p.duration) : null, tg, int(p.thumbMsgId) > 0 ? int(p.thumbMsgId) : null, taken, str(p.caption, 2000), me, JSON.stringify(circles), autoSprite,
+            b2Key, b2Account, b2ThumbKey, b2Key ? new Date().toISOString() : null, tgSyncStatus, b2SyncStatus]
         );
-        if (autoSprite && (ins.rowCount || 0) > 0) c.__wakeSprites = true;
-        if (isVid && sz <= THUMB_MAX_BYTES && (ins.rowCount || 0) > 0) c.__wakeThumbs = true;
+        if ((ins.rowCount || 0) > 0) {
+          if (autoSprite) c.__wakeSprites = true;
+          if (sz <= THUMB_MAX_BYTES) c.__wakeThumbs = true;
+          if (tgSyncStatus === 'pending' || b2SyncStatus === 'pending') c.__wakeSync = true;
+        }
       }
       await repairCovers(c, [...touched]);
       break;
@@ -407,19 +423,27 @@ export async function applyOps(me, ops) {
   const list = (Array.isArray(ops) ? ops : []).slice(0, 200);
   let wakeSprites = false;
   let wakeThumbs = false;
+  let wakeSync = false;
   const gone = await tx(async (c) => {
     const out = [];
     for (const op of list) out.push(...(await apply(c, me, admin, op || {})));
     wakeSprites = Boolean(c.__wakeSprites);
     wakeThumbs = Boolean(c.__wakeThumbs);
+    wakeSync = Boolean(c.__wakeSync);
     return out;
   });
   if (list.length) {
     ACCESS.clear();
     bumpVersion().catch((e) => console.error('[library] version bump failed:', e.message));
+    if (shouldRunWorkers(process.env.APP_ROLE)) scheduleBackupMirror();
   }
-  if (wakeSprites) wakeSpriteWorkerForNew();
-  if (wakeThumbs) wakeThumbWorkerForNew();
+  if (shouldRunWorkers(process.env.APP_ROLE)) {
+    if (wakeSprites) wakeSpriteWorkerForNew();
+    if (wakeThumbs) wakeThumbWorkerForNew();
+    if (wakeSync) wakeSyncWorker();
+  } else if (wakeSprites || wakeThumbs || wakeSync) {
+    notifyRemoteWorker(wakeSync ? 'sync' : 'media');
+  }
   if (gone.length) ignoreMessages(gone); // the website never deletes from Telegram: the files stay in the channel
 }
 

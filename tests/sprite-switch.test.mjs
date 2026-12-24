@@ -39,7 +39,13 @@ test('switch OFF: existing server sheets are still shown', () => withEnv({ ready
   assert.equal(created.length, 0);
 }));
 
-test('switch ON and no sheets yet: the browser starts building', () => withEnv({ ready: false, enabled: true }, async (created) => {
-  await loadOrBuildSprites({ photoId: 'v-on', src: '/api/media/v-on' }).catch(() => null);
+test('switch ON and <= 500 MB: browser does NOT build (Render builds it)', () => withEnv({ ready: false, enabled: true, browserAllowed: false }, async (created) => {
+  const out = await loadOrBuildSprites({ photoId: 'v-on-small', src: '/api/media/v-on-small', size: 120 * 1024 * 1024 });
+  assert.equal(out, null);
+  assert.equal(created.length, 0);
+}));
+
+test('switch ON and > 500 MB: the browser starts building', () => withEnv({ ready: false, enabled: true, browserAllowed: true }, async (created) => {
+  await loadOrBuildSprites({ photoId: 'v-on-big', src: '/api/media/v-on-big', size: 501 * 1024 * 1024 }).catch(() => null);
   assert.deepEqual(created, ['video']);
 }));

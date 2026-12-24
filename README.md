@@ -1,138 +1,316 @@
 # Nest
 
-A warm, paper-textured photo journal built with Next.js (App Router) for two people: **Pratik (admin)** and **Ashish**. Login only, no sign-up.
+A warm, paper-textured photo and video journal built with **Next.js 14 (App Router)** for two people: **Pratik (admin)** and **Ashish**. Login only — no sign-up, no demo data.
 
-- **Neon (Postgres)** stores events, days, photo records, comments, circles, profiles and changed passwords.
-- **Telegram over MTProto (no bot)** stores the actual photos and videos in one private channel. The server streams them back with HTTP Range support, so videos play and seek in the browser.
-- **Render** hosts it as one Node web service. There is no demo data: a fresh install is empty.
+Built on a **zero-bandwidth split architecture** so free tiers never get suspended:
 
-## Run locally
+- **Vercel (`APP_ROLE=web`)** serves the web UI, authentication, Neon DB reads/writes, presigned Backblaze B2 upload URLs, and 302 media redirects. Zero media bytes stream through Vercel.
+- **Backblaze B2 + optional Cloudflare CDN** stores backups of every **original photo/video, preview image, and video hover sprite sheet** with direct browser uploads and `$0` egress via Cloudflare's Bandwidth Alliance.
+- **Dual Neon PostgreSQL (`DATABASE_URL` + `DATABASE_URL_BACKUP`)** keeps a primary database and an automatic duplicate mirror database. If primary Neon fails, reads transparently fall back to backup Neon.
+- **Render (`APP_ROLE=worker`)** runs heavy background tasks only: Telegram MTProto sync, `ffmpeg` image & video preview thumbnails, video hover sprite sheets, video rotation, two-way **Telegram ↔ Backblaze B2** sync, and Dual Neon mirroring.
+- **Telegram Private Channel (MTProto)** remains your permanent archive and instant mobile upload inbox (`#in`, `#out`, `#ashish`, `#check`).
 
-```bash
-cp .env.local.example .env.local   # fill it in (see below)
-npm install
-npm run dev                        # http://localhost:3000
+---
+
+## Architecture Overview
+
+```text
+                             ┌────────────────────────────────────┐
+                             │        User Browser / PWA          │
+                             │  (Mobile / PC · Direct PUT & GET)  │
+                             └───────┬────────────────────┬───────┘
+                                     │                    │
+                   UI + Light APIs   │                    │ Direct Media Bytes
+                   (JSON / 302 URLs) │                    │ (0 bytes via Vercel/Render!)
+                                     ▼                    ▼
+                     ┌───────────────────────┐   ┌───────────────────────────┐
+                     │        Vercel         │   │  Cloudflare CDN (Optional)│
+                     │     APP_ROLE=web      │   │    (B2_CDN_URL, $0 out)   │
+                     │                       │   └─────────────┬─────────────┘
+                     │ • Next.js App Router  │                 │
+                     │ • /api/media/b2-presign│                ▼
+                     │ • /api/media/[id] 302 │   ┌───────────────────────────┐
+                     │ • /api/ops, /library  │   │        Backblaze B2       │
+                     │ • /api/vault, /trash  │   │  (Originals + Thumbs +    │
+                     │ • No MTProto/FFmpeg!  │   │   Video Sprite Sheets)    │
+                     └──┬─────────────────┬──┘   └─────────────▲─────────────┘
+                        │                 │                    │
+         Primary /      │                 │ POST /api/worker/  │ Two-Way Sync
+         Fallback Read  │                 │ wake (non-blocking)│ (Originals, Thumbs,
+                        ▼                 ▼                    │  Sprites)
+          ┌──────────────────┐   ┌───────────────────────┐     │
+          │    Neon DB #1    │   │        Render         │─────┘
+          │   DATABASE_URL   │   │    APP_ROLE=worker    │
+          └────────┬─────────┘   │                       │
+                   │ Mirror      │ • telegram.js (MTProto│
+                   │ Sweep       │ • channelSync.js      │
+                   ▼             │ • syncWorker.js (↔B2) │
+          ┌──────────────────┐   │ • thumbWorker.js      │
+          │    Neon DB #2    │   │   (img+vid <= 500 MB) │
+          │DATABASE_URL_BACK │   │ • spriteWorker.js     │
+          └──────────────────┘   │   (vid <= 500 MB)     │
+                                 └───────────▲───────────┘
+                                             │
+                                             │ MTProto (Upload / Watch)
+                                             ▼
+                                 ┌───────────────────────┐
+                                 │   Telegram Channel    │
+                                 │  (Private Archive &   │
+                                 │   #in / #out / #tag)  │
+                                 └───────────────────────┘
 ```
 
-## Set it up (once)
+---
 
-**1. Neon.** Create a project at neon.tech, copy the connection string into `DATABASE_URL`. The tables are created automatically the first time the app talks to the database.
+## Key Workflows & Flow Charts
 
-**2. Telegram (MTProto).**
-1. Go to https://my.telegram.org > *API development tools*, create an app, and note the **API ID** and **API hash**.
-2. In Telegram, create a **private channel** (this is your storage). Get its id (it looks like `-1001234567890`, e.g. forward a message from it to a "get id" bot) and put it in `TELEGRAM_CHAT_ID`. The account you log in with must be the owner/admin of the channel.
-3. On your computer run `TELEGRAM_API_ID=... TELEGRAM_API_HASH=... npm run session`, log in with your phone number, and copy the printed string into `TELEGRAM_SESSION`. Treat it like a password.
+### 1. Upload Flow (Website → Backblaze B2 → Render → Telegram)
 
-**3. Login.** `AUTH_SECRET` (32+ random characters), `PRATIK_PASSWORD`, `ASHISH_PASSWORD`. A password changed in Settings is stored in Neon (salted PBKDF2) and wins over the variable.
+```text
+User picks photo/video
+        │
+        ├─ File <= 500 MB ──► Browser skips thumbnail & sprite generation (zero CPU!)
+        └─ File >  500 MB ──► Browser may build poster/sprites (PC browser fallback)
+        │
+        ▼
+POST /api/media/b2-presign (Vercel) ──► returns signed PUT URL
+        │
+        ▼
+Browser PUTs file directly to Backblaze B2 (0 bytes through Vercel/Render)
+        │
+        ▼
+POST /api/ops (Vercel) saves row in Neon #1
+  b2_key = "...", tg_msg_id = 0, tg_sync_status = 'pending', b2_sync_status = 'synced'
+        │
+        ▼ (non-blocking ping with WORKER_SECRET)
+Render syncWorker wakes up:
+  1. Downloads file once from B2 to temp disk
+  2. Uploads original to Telegram private channel
+  3. If <= 500 MB: generates crisp 960px preview (`thumb`) via ffmpeg
+     and uploads preview to BOTH Backblaze B2 AND Telegram
+  4. If video <= 500 MB: wakes spriteWorker -> builds 5x5 sprite sheets
+     and uploads sheets to BOTH Backblaze B2 AND Telegram
+  5. Marks tg_sync_status = 'synced', b2_sync_status = 'synced'
+  6. Mirrors database changes to Neon #2
+```
 
-| Variable | What it is |
-| --- | --- |
-| `AUTH_SECRET` | signs the login cookie (`openssl rand -hex 32`) |
-| `PRATIK_PASSWORD`, `ASHISH_PASSWORD` | starting passwords |
-| `DATABASE_URL` | Neon connection string |
-| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | from my.telegram.org |
-| `TELEGRAM_SESSION` | from `npm run session` |
-| `TELEGRAM_CHAT_ID` | the private channel id |
-| `RENDER_EXTERNAL_URL` | set by Render itself; used for the self-ping |
+### 2. Direct Telegram Upload Flow (Telegram App → Render → Backblaze B2)
 
-## Deploy on Render
+```text
+Photo/video posted to Telegram private channel
+        │
+        ▼
+channelSync.js (Render) detects new message
+  • Routes #ashish / #in / #out / #check commands
+  • Inserts row in Neon #1 (tg_sync_status = 'synced', b2_sync_status = 'pending')
+        │
+        ▼
+syncWorker.js (Render):
+  1. Streams original once from Telegram to temp disk
+  2. Uploads original to Backblaze B2
+  3. Mirrors thumbnail (or generates preview if <= 500 MB) to B2 + Telegram
+  4. Mirrors video sprite sheets to B2 + Telegram (video <= 500 MB)
+  5. Marks b2_sync_status = 'synced', b2_synced_at = now()
+  6. Mirrors database changes to Neon #2
+```
 
-1. Push this folder to GitHub.
-2. Render > **New + > Blueprint** (uses `render.yaml`) or **New + > Web Service** with build command `npm install && npm run build` and start command `npm start`. Node 20.
-3. Fill in the environment variables above and deploy.
-4. Open the site, sign in, and upload something. Check the Render logs for `[telegram] connected`.
+### 3. Viewing Flow & Render-Down Fallback
 
-### Keep it awake with UptimeRobot
+```text
+Browser requests GET /api/media/<id> (or ?thumb=1, or /sprites?sheet=0)
+        │
+        ▼ (Vercel checks session cookie + owner + strict Private Vault cookie!)
+        │
+        ├─ Has b2_key / b2_thumb_key / b2Key?
+        │     ├─ Regular media + B2_CDN_URL ──► 302 Redirect to Cloudflare CDN ($0 egress)
+        │     ├─ Regular media (no CDN)     ──► 302 Redirect to signed B2 GET URL (1h)
+        │     └─ Private Vault media        ──► 302 Redirect to signed B2 GET URL (10m, no-store)
+        │
+        └─ Legacy item (no B2 key yet)      ──► Streams from Telegram with Range support
 
-Render's free plan sleeps after 15 minutes without traffic. Add a monitor at uptimerobot.com:
+If Render is suspended / sleeping:
+  • Site stays 100% online on Vercel!
+  • All B2-synced photos, videos, previews, and sprites load directly from B2/CDN.
+  • Any legacy item not yet in B2 falls back to Telegram streaming.
+  • New uploads go directly to Backblaze B2 (marked pending_tg_sync).
+  • Settings → Storage → Cloud backup & sync auto-detects Render ON/OFF via `/api/ping`.
+  • When Render is OFF, your browser can build the exact same 960px previews and 5×5 video sprites 1 by 1 directly into Backblaze B2 with live progress.
+  • As soon as Render turns back ON, it automatically stops the browser queue, mirrors everything between B2 ↔ Telegram, and takes back preview/sprite generation (≤ 500 MB).
 
-- Monitor type: **HTTP(s)**
-- URL: `https://YOUR-APP.onrender.com/api/ping`
-- Interval: **5 minutes**
+If Primary Neon #1 fails:
+  • Read queries (SELECT) transparently fall back to Neon #2 (DATABASE_URL_BACKUP).
+```
 
-`/api/ping` is public, answers `{"ok":true,...}` and never touches Neon, so the database can still sleep. The server also pings itself every 10 minutes as a backup.
+### 4. Server vs. Browser Media Processing Rule
 
-## How storage works
+| File Size | Image Preview (`thumb`) | Video Poster (`thumb`) | Video Hover Sprites (5×5) |
+| --- | --- | --- | --- |
+| **≤ 500 MB** (`SPRITE_MAX_MB`) | **Render** (`ffmpeg`) | **Render** (`ffmpeg`) | **Render** (`ffmpeg`) |
+| **> 500 MB** | Browser fallback | PC Browser (Settings) | PC Browser (Settings) |
+| **Private Vault** | Render/B2 private signed URL | Never public CDN | Memory only in browser |
 
-- **Upload:** the browser makes a 520px preview (a poster frame for videos), then sends the file to `/api/media/upload` in 24 MB parts (retried if one fails). The server assembles it in a temp file and uploads it to the channel with GramJS (up to 2 GB per file). The message id is saved in Neon (`photos.tg_msg_id`, `photos.thumb_msg_id`).
-- **Show:** `/api/media/<id>` checks the session and who owns the photo, then streams the bytes from Telegram. `?thumb=1` returns the preview. Responses are cached by the browser.
-- **Delete:** removing a photo or event also deletes its messages from the channel.
-- **Who sees what:** Pratik sees everything; Ashish only his own plus anything Pratik shared with him, enforced on the server (every query and every media request).
-- **Theme:** each person's light / dark choice is saved in Neon (`profiles.theme`) and applied at every login on every device.
-- **Edits:** the app updates the screen immediately and sends each change to `/api/ops`; if one fails, a notice appears and the library reloads from Neon. Both of you see each other's changes within about 30 seconds (or on returning to the tab).
+---
 
-Limits to know: Telegram caps a file at 2 GB (4 GB is only for Premium accounts); the free Render disk is temporary, so a very large upload needs that much free temp space while it is being sent; Telegram does not guarantee storage forever, so keep a backup of anything precious.
+## Project Structure
 
-## Photos and videos posted straight into the channel
+```text
+nest/
+├── .env.example                     # All required env var placeholders (no secrets)
+├── next.config.js                   # Next.js 14 config
+├── render.yaml                      # Render worker blueprint (APP_ROLE=worker)
+├── package.json
+├── public/
+│   ├── fonts/                       # Self-hosted Playfair Display, Caveat, Figtree
+│   ├── models/                      # Browser face-api models (Circles feature)
+│   ├── sw.js                        # PWA service worker
+│   └── *.svg / *.png                # App icons & warm paper pattern
+├── scripts/
+│   └── generate-session.mjs         # One-time Telegram MTProto session generator
+├── src/
+│   ├── instrumentation.js           # Boots workers ONLY when APP_ROLE !== 'web'
+│   ├── middleware.js                # Auth gate & cookie verification
+│   ├── app/
+│   │   ├── layout.jsx               # Root layout, theme boot & ordered CSS imports
+│   │   ├── page.jsx                 # Home (featured strip, recent, all photos river)
+│   │   ├── login/                   # Sign in (+ hidden E/S guest upload doors)
+│   │   ├── photos/                  # All photos & videos grid (year/circle filters)
+│   │   ├── events/                  # Events & random upload days
+│   │   ├── albums/[id]/             # Single event / day page
+│   │   ├── timeline/                # Chronological timeline with notes & author dots
+│   │   ├── lobby/                   # Unsorted uploads inbox + Telegram commands
+│   │   ├── circles/                 # People & face-grouping circles
+│   │   ├── favourites/              # Personal starred events & liked media
+│   │   ├── vault/                   # PIN-locked Private Vault (folders + subfolders)
+│   │   ├── settings/                # Profile, appearance, storage, video previews, bin
+│   │   └── api/
+│   │       ├── ping/route.js        # Public health check (never wakes Neon)
+│   │       ├── login/, logout/      # Session cookie endpoints
+│   │       ├── library/route.js     # Slim library loader & version polling
+│   │       ├── ops/route.js         # Library mutations (+ wakes worker & backup DB)
+│   │       ├── guest-upload/        # Secret login-page upload recorder (B2 or TG)
+│   │       ├── vault/route.js       # Strict owner+PIN vault API
+│   │       ├── media/
+│   │       │   ├── b2-presign/      # NEW: Direct browser -> Backblaze B2 PUT URLs
+│   │       │   ├── upload/          # Fallback chunked Telegram upload route
+│   │       │   ├── progress/[id]/   # Upload progress polling
+│   │       │   └── [id]/
+│   │       │       ├── route.js     # Zero-bandwidth 302 B2/CDN or TG Range stream
+│   │       │       └── sprites/     # B2/CDN sprite URLs + >500 MB browser gate
+│   │       └── worker/
+│   │           ├── wake/route.js    # NEW: Timing-safe WORKER_SECRET wake trigger
+│   │           └── status/route.js  # NEW: Sync queues + B2 + Dual Neon status
+│   ├── components/                  # UI components (VideoPlayer, VaultTab, NoteRich…)
+│   ├── core/
+│   │   ├── mediaPolicy.mjs          # NEW: Shared <= 500 MB Render rule, APP_ROLE, B2 keys
+│   │   ├── media.js                 # Direct B2 PUT + skips browser thumbs <= 500 MB
+│   │   ├── spriteGenerator.js       # Uses server sprites; browser only > 500 MB
+│   │   ├── store.jsx                # Client state synced via /api/ops
+│   │   ├── burnShred.js             # Monochrome burn delete animation
+│   │   └── noteFormat.mjs           # Rich notes formatting (bullets, quotes, highlights)
+│   ├── server/
+│   │   ├── b2.js                    # NEW: Zero-dependency AWS SigV4 Backblaze B2 client
+│   │   ├── db.js                    # Primary Neon + Backup Neon read fallback + schema
+│   │   ├── dbBackup.js              # NEW: Parameterized Dual Neon mirror sync
+│   │   ├── syncWorker.js            # NEW: Two-way Telegram <-> B2 sync worker
+│   │   ├── channelSync.js           # Telegram channel watcher (#in/#out/#ashish/#check)
+│   │   ├── thumbBuild.mjs           # FFmpeg video & image 960px preview builder
+│   │   ├── thumbWorker.js           # Render thumbnail worker (images+videos <= 500 MB)
+│   │   ├── spriteBuild.mjs          # FFmpeg 5x5 hover sprite sheet builder
+│   │   ├── spriteWorker.js          # Render sprite worker (B2 + Telegram aware)
+│   │   ├── telegram.js              # GramJS MTProto client
+│   │   ├── library.js               # Queries, RBAC access cache & ops processor
+│   │   └── vault.js                 # Private Vault auth, folders & strict isolation
+│   └── styles/                      # Numbered layered CSS design system (01..34)
+└── tests/                           # Node built-in test runner suite
+```
 
-Anything you post in the private channel from the Telegram app (photos, videos, or images/videos sent as files) is picked up automatically and shows in the **Lobby** within about a minute (or press **Check Telegram** in the Lobby). For each one the server also makes a small preview from Telegram's own thumbnail and stores it in the channel, like an app upload. From the Lobby you group them with **Add to…** (event or random day).
+---
 
-- Messages posted while the server was asleep are caught up on the next start.
-- A quiet channel costs one Telegram request per minute and **no** database query, so Neon can still sleep.
-- **Private to the admin:** imported items belong to Pratik, so only Pratik sees them in the Lobby. Ashish sees one only after Pratik shares it (Lobby: the share icon on a tile, or select items and press **Share with Ashish**; **Unshare** takes it back). Shared items become Ashish's own (he can move, edit and delete them) and appear in his Lobby; you still see everything.
-- **Send a whole batch to Ashish:** post a plain text message `#in` in the channel. Every photo / video posted after it goes to Ashish's Lobby, until you post `#out` (text only), after which uploads go back to your own Lobby. The `#in` / `#out` messages are only markers and are not imported. The mode is remembered across restarts.
-- **Check the mode:** post `#check`. The app replies in the channel (in a quote, lobby name in bold and underline), e.g. "Mode: IN. Uploads go to Ashish's lobby." `#in` and `#out` also get a reply saying what is now on. Replies are only sent for commands posted in the last 10 minutes, so catching up after a restart stays silent. They come from your own Telegram account, usually within seconds. The Lobby shows a small sticky note with these commands (admin only).
-- **Send one straight to Ashish:** add `#ashish` to the caption of the post (for an album of photos, the caption on the first photo is enough). The item lands in Ashish's Lobby, he owns it (marked "From Pratik"), and you still see it; **Take back** in your Lobby returns it. The tag is removed from the caption. Posts without the tag stay yours.
-- Optional env: `TELEGRAM_SYNC=off` (disable), `TELEGRAM_SYNC_HISTORY=skip` (on the very first run, ignore what is already in the channel).
-- Deleting an item in the app only removes it from the library; the file stays in the Telegram channel.
+## Environment Variables
 
-## Events, random days and ownership
+| Variable | Vercel (`web`) | Render (`worker`) | Description |
+| --- | :---: | :---: | --- |
+| `APP_ROLE` | `web` | `worker` | Separates frontend/API tier from background workers (`all` for local dev). |
+| `AUTH_SECRET` | ✅ | ✅ | Same 32+ char random secret (`openssl rand -hex 32`) on both services. |
+| `WORKER_SECRET` | ✅ | ✅ | Shared secret for Vercel → Render `/api/worker/wake` signaling. |
+| `RENDER_WORKER_URL` | ✅ | — | Your Render service URL (e.g. `https://nest-worker.onrender.com`). |
+| `PRATIK_PASSWORD` | ✅ | ✅ | Initial admin password (Settings override stored hashed in Neon). |
+| `ASHISH_PASSWORD` | ✅ | ✅ | Initial member password. |
+| `DATABASE_URL` | ✅ | ✅ | Primary Neon PostgreSQL connection string. |
+| `DATABASE_URL_BACKUP` | ✅ | ✅ | Duplicate mirror Neon PostgreSQL connection string (different project/region recommended). |
+| `B2_KEY_ID` | ✅ | ✅ | Backblaze B2 Application Key ID. |
+| `B2_APPLICATION_KEY` | ✅ | ✅ | Backblaze B2 Application Key (keep strictly server-side). |
+| `B2_BUCKET` | ✅ | ✅ | Backblaze B2 bucket name. |
+| `B2_ENDPOINT` | ✅ | ✅ | S3-compatible endpoint, e.g. `https://s3.us-west-004.backblazeb2.com`. |
+| `B2_REGION` | ✅ | ✅ | Bucket region, e.g. `us-west-004`. |
+| `B2_CDN_URL` | optional | optional | Cloudflare custom domain pointing to B2 (e.g. `https://media.yourdomain.com`). Never used for Private Vault. |
+| `B2_MAX_GB` | optional | optional | Defaults to `10` (free tier). Triggers warning at `85%` and auto-failover at `98%`. |
+| `B2_LABEL` | optional | optional | Friendly name shown in **Settings → Storage → Cloud backup & sync**. |
+| `B2_2_*` .. `B2_20_*` | optional | optional | Extra Backblaze B2 accounts (`B2_2_KEY_ID`, `B2_2_APPLICATION_KEY`, `B2_2_BUCKET`, `B2_2_ENDPOINT`, `B2_2_REGION`, `B2_2_MAX_GB`, `B2_2_LABEL`, `B2_2_CDN_URL`). New uploads switch automatically when account 1 fills up. |
+| `SPRITE_MAX_MB` | — | optional | Defaults to `500`. Videos > this size use PC browser generation. |
+| `THUMB_MAX_MB` | — | optional | Defaults to `500`. |
+| `TELEGRAM_API_ID` | fallback only | ✅ | From https://my.telegram.org |
+| `TELEGRAM_API_HASH` | fallback only | ✅ | From https://my.telegram.org |
+| `TELEGRAM_SESSION` | fallback only | ✅ | String generated by `npm run session`. |
+| `TELEGRAM_CHAT_ID` | fallback only | ✅ | Private channel id, e.g. `-1001234567890`. |
 
-- **Auto hand-over:** when Pratik files Ashish's photos / videos into an event or random day that is still his and holds nothing of his own, the event / day goes to Ashish too, so Ashish sees an event card instead of the photos sitting in his Lobby. Mixed events (photos from both people) stay with Pratik.
-- **Transfer an event:** in the event's edit window Pratik can hand the whole event (and every photo in it) to Ashish, or take it back. Ashish then sees it with a small badge showing it was created by Pratik.
-- **Take back:** photos handed to Ashish (including `#in` / `#ashish` ones) can be taken back with **Take back** (Photos, Lobby or an event). Items Ashish uploaded himself cannot be taken back.
-- **Own events only:** Ashish can only file photos into events and random days he owns; the server ignores anything else.
+---
 
-## People in photos (the Circles page, `/circles`)
+## Local Development
 
-- **What it does.** The browser looks for faces in your photos (and one preview frame of each video), groups the same person together, and asks **Who is this?**. Naming a group makes a circle with that face as its picture, or you can link the group to a circle you already have, or merge two groups that are the same person. You can also change the picture, rename, hide a group, or take a wrong face out of a person.
-- **New media.** Anything added later (Lobby, upload, anywhere) is scanned when the site is quiet. A face that matches a named person shows under **Recent** as *Is this X?*, and the photo only gets that circle after you press **Yes**.
-- **Where it runs.** Entirely in the browser with [face-api.js](https://github.com/vladmandic/face-api) (`@vladmandic/face-api`). The three model files live in `public/models` (about 12 MB, downloaded once and cached; they only load after you press *Start scanning*). No pictures leave the site; the database stores each face's position and a 128-number fingerprint.
-- **Scanning uses each photo's preview image** (about 320 px), so very small faces in big group shots are skipped. Same-person matching is a best guess: use Merge / Not this person to fix mistakes.
-- **Privacy.** Face fingerprints are biometric data. They are stored per user, visible only to that user, and scanning is off until someone turns it on.
-- Database: new tables `people`, `faces` and `face_scans` (created automatically on first start). API: `GET/POST /api/faces`.
+```bash
+cp .env.example .env.local   # leave DATABASE_URL empty to use embedded PGlite locally
+npm install
+npm run dev                  # http://localhost:3000 (APP_ROLE defaults to 'all')
+```
 
-## Photo dates and circles
+Run tests and production build:
 
-- **Date taken, found automatically.** When you drag & drop, paste or pick files, each one is read for its real date: the photo's EXIF (JPEG, HEIC, PNG, WebP), a video's creation time (MP4/MOV), then a date in the file name (`IMG_20230415_…`, WhatsApp, Pixel), then the file's own date. Every file shows where its date came from, and you can change the day and time per file, use **Same day for all**, or **Undo** back to the detected one.
-- **Everything sorts by that date.** Event pages, All photos, the Lobby and the Timeline use the date taken (`photos.taken_at`), never the upload time. Photos posted straight into the Telegram channel use the date in their file name, otherwise the time they were posted. *Random upload day* files each photo under the day it was taken. Changing a photo's date moves it to the matching random-day album (events keep their photos).
-- **Circles on photos, groups and events.** *Show in circles* appears in the upload dialog, the Lobby (single or selected), the photo viewer (**Date & circles**), selection mode on All photos and on an event page, **Add to…**, new-event forms and **Edit event**. **All** is always on and cannot be turned off, so everything from every circle shows in All. A photo is in a circle if it was picked itself or if its event is. All photos has a **Circle** filter; the Timeline shows only the matching photos of an event when a circle is selected.
-- **Moving photos.** Any photo can be moved again, one or many: **Move** in the viewer, **Select** on All photos / an event page / the Lobby, then **Move to…** (an event, a random day, a new event, or back to the **Lobby**). A random day left empty is removed.
-- **Captions.** Each file in the upload dialog has an optional caption; a single photo's caption is also in **Date & circles**.
-- **Download and copy** replace sharing everywhere: the viewer has **Download** (the original file) and **Copy** (a picture to paste, or the link for a video); selecting photos has **Download** too.
-- **Videos.** Browser uploads tell Telegram they are streamable videos (so it makes its own preview). A video posted in Telegram without a preview shows its first frame; if the browser can't play a clip (for example an iPhone HEVC file) the viewer offers the download instead. iPhone `.mov` files are served as `video/mp4` so Chrome plays them.
-- Database: one new column, `photos.circle_ids` (added automatically on first start). New edit actions: `setPhotosDate`, `circlePhotos`.
+```bash
+node --test tests/*.test.mjs
+npm run build
+```
 
-## Design
+---
 
-A quiet archive rather than a bold poster: warm paper background (`--bg`), soft cream cards with hairline borders, a serif display face (Playfair Display) for headings, a handwritten face (Caveat) for dates and notes, and Figtree for body copy. Accent colour is terracotta. The page pattern is a faint line-art repeat kept at 5% opacity (`public/bg-pattern.svg`).
+## Backblaze B2 Bucket CORS Rule (Required for Direct Uploads & Video Player)
 
-Fonts are **self-hosted** in `public/fonts` (no Google Fonts request at build or runtime). Both light and dark themes are defined as CSS variables in `src/styles/01-base.css`.
+In Backblaze B2 → **Buckets → CORS Rules → Custom JSON**, allow your Vercel domain (and `http://localhost:3000` for dev) to `PUT`, `GET`, and `HEAD`:
 
-## Where things live
+```json
+[
+  {
+    "corsRuleName": "nest-direct-media",
+    "allowedOrigins": ["https://YOUR-APP.vercel.app", "http://localhost:3000"],
+    "allowedHeaders": ["content-type", "range"],
+    "allowedOperations": ["s3_put", "s3_get", "s3_head"],
+    "exposeHeaders": ["etag", "content-range", "content-length", "accept-ranges"],
+    "maxAgeSeconds": 3600
+  }
+]
+```
 
-- `src/server/` – `db.js` (Neon + schema), `library.js` (queries and edits), `telegram.js` (MTProto upload, delete and range streaming), `credentials.js` (passwords).
-- `src/app/api/` – `library`, `ops`, `profile`, `password`, `login`, `logout`, `ping`, `media/upload`, `media/[id]`, `media/progress/[id]`.
-- `src/core/store.jsx` – the in-memory library, loaded from `/api/library` and synced through `/api/ops`. `src/core/media.js` – previews and chunked upload.
-- `src/instrumentation.js` – connects to Telegram and starts the self-ping when the server boots.
-- `src/styles/*.css` – the design system, split into 12 numbered files (tokens and base first). They are imported in numbered order from `src/app/layout.jsx`; keep that order, because later rules override earlier ones.
-- `public/` – logo, page pattern, favicon, self-hosted fonts.
+*(Optionally attach a Cloudflare DNS CNAME proxied through Cloudflare in front of your B2 bucket endpoint and set `B2_CDN_URL` for `$0` egress Bandwidth Alliance delivery.)*
 
-## Pages
+### Adding another Backblaze B2 account when full
 
-| Route | What it does |
-| --- | --- |
-| `/` | Home — intro, film-strip slideshow of featured events, recent albums, lobby teaser, "on this day", then a Google-Photos style **All photos** river (year chips, show more) and "By the year" jump cards that fill the full width. |
-| `/photos` | **All photos** grouped by year and month, filter by year or source (events / random days / lobby). |
-| `/events` | **Events** grouped by year with inline editing on each card (rename, dates, description, delete). Also lists random upload days. |
-| `/albums/[id]` | A single event or day: cover print, masonry photos, inline "Edit event" (name, dates, description, kind, delete), comments, neighbour pager. |
-| `/login` | Sign in as Pratik or Ashish. |
-| `/timeline` | Every event and random day, newest first, grouped by year and month with the author's circle on each card. Desktop: cards alternate either side of a centre line. Phone: the line runs down the left, cards stack one under another and the author circle sits on the line. Pratik gets an Everyone / Pratik / Ashish filter. |
-| `/lobby` | Small dense grid of photos waiting for a home, small/large toggle, quick "just added" bar with move-to-event, multi-select to move or delete. |
-| `/settings` | Profile (name, email, icon), password change, appearance (light/dark). The admin can edit Ashish's profile and set his password too. |
+Open **Settings → Storage → Cloud backup & sync**. When an account hits **85%** (warning) or **98%** (full), the dashboard shows an alert with a one-click **Copy template** button for the next slot (`B2_2_*`, `B2_3_*`, ... up to `B2_20_*`). Paste those variables into **Vercel** and **Render**, add the CORS rule above to the new bucket, and redeploy. New uploads automatically route to the first account with free space while older files stay readable from their original `b2_account`.
 
-## Navigation
+---
 
-**Desktop sidebar:** Add memories → Home → Timeline → Events → All photos → Lobby → Settings, with the theme switch and Sign out at the bottom.
+## Telegram Channel Commands (Admin)
 
-**Phone:** the bottom bar is Home, Timeline, **+** (add photos, centre), Events, Photos. Lobby, Settings, theme and Sign out are in the user dropdown at the top right.
+- `#in` — Route all following uploads posted in the channel straight to Ashish's Lobby.
+- `#out` — Switch back to Pratik's Lobby.
+- `#ashish` (in caption) — Route just that post (or album) to Ashish's Lobby.
+- `#check` — Ask the worker to reply with the current routing mode.
+
+---
+
+## Privacy & Security Highlights
+
+- All Backblaze B2 credentials, Neon URLs, `WORKER_SECRET`, and Telegram MTProto keys stay strictly server-side (`process.env`).
+- Browser direct uploads use short-lived server-generated presigned `PUT` URLs with strict MIME/size validation and randomized object keys.
+- **Private Vault** items never pass through the public CDN — access is strictly gated by user session + owner + active 15-minute `HttpOnly` PIN unlock cookie and served via short-lived (10 min) signed B2 URLs with `Cache-Control: no-store, private`.
+- Vercel ↔ Render wake signaling verifies `WORKER_SECRET` using constant-time comparison (`crypto.timingSafeEqual`).
+- Every SQL query (primary and backup mirror) is strictly parameterized.

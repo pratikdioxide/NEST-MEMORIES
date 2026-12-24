@@ -10,6 +10,11 @@ export const hasRemoteDb = () => {
   const url = (process.env.DATABASE_URL || '').trim();
   return Boolean(url && !PLACEHOLDER_DB.test(url));
 };
+export const backupConfigured = () => {
+  const url = (process.env.DATABASE_URL_BACKUP || '').trim();
+  const primary = (process.env.DATABASE_URL || '').trim();
+  return Boolean(url && !PLACEHOLDER_DB.test(url) && url !== primary);
+};
 export const dbConfigured = () => true;
 
 async function getPglite() {
@@ -47,6 +52,22 @@ export function pool() {
     g.__nestPool.on('error', (e) => console.error('pg pool error:', e.message));
   }
   return g.__nestPool;
+}
+
+export function backupPool() {
+  if (!g.__nestBackupPool) {
+    const url = (process.env.DATABASE_URL_BACKUP || '').trim();
+    if (!url || PLACEHOLDER_DB.test(url)) throw new Error('DATABASE_URL_BACKUP is not set');
+    g.__nestBackupPool = new Pool({
+      connectionString: url,
+      ssl: /localhost|127\.0\.0\.1/.test(url) ? undefined : { rejectUnauthorized: false },
+      max: 3,
+      idleTimeoutMillis: 20000,
+      connectionTimeoutMillis: 12000,
+    });
+    g.__nestBackupPool.on('error', (e) => console.error('pg backup pool error:', e.message));
+  }
+  return g.__nestBackupPool;
 }
 
 const SCHEMA = `
@@ -218,12 +239,37 @@ create table if not exists vault_pins (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+/* Hybrid storage: Backblaze B2 object keys & two-way Telegram <-> B2 sync state (zero wasted Render/Vercel bandwidth). */
+alter table photos add column if not exists b2_key text;
+alter table photos add column if not exists b2_account text not null default 'b2_1';
+alter table photos add column if not exists b2_thumb_key text;
+alter table photos add column if not exists b2_sprite_keys jsonb not null default '[]'::jsonb;
+alter table photos add column if not exists b2_synced_at timestamptz;
+alter table photos add column if not exists tg_sync_status text not null default 'synced';
+alter table photos add column if not exists b2_sync_status text not null default 'pending';
+alter table photos add column if not exists sync_error text;
+alter table photos add column if not exists sync_tries int not null default 0;
+create index if not exists photos_b2_sync_idx on photos (tg_sync_status, b2_sync_status) where deleted_at is null;
 `;
+
+function ensureBackupSchema() {
+  if (!hasRemoteDb() || !backupConfigured() || g.__nestBackupSchema) return;
+  g.__nestBackupSchema = backupPool()
+    .query(SCHEMA)
+    .catch((e) => {
+      g.__nestBackupSchema = null;
+      console.error('backup schema init skipped:', e?.message || e);
+    });
+}
+
+function isReadQuery(text) {
+  return /^\s*(select|with)\b/i.test(String(text || ''));
+}
 
 export function ready() {
   if (!g.__nestSchema) {
     g.__nestSchema = (hasRemoteDb()
-      ? pool().query(SCHEMA)
+      ? pool().query(SCHEMA).then((r) => { ensureBackupSchema(); return r; })
       : getPglite().then((db) => db.exec(SCHEMA))
     ).catch((e) => { g.__nestSchema = null; throw e; });
   }
@@ -231,8 +277,28 @@ export function ready() {
 }
 
 export async function query(text, params) {
+  if (hasRemoteDb()) {
+    try {
+      await ready();
+      const res = await pool().query(text, params);
+      g.__nestDbFallback = false;
+      return res;
+    } catch (primaryErr) {
+      if (backupConfigured() && isReadQuery(text)) {
+        try {
+          if (!g.__nestBackupSchema) ensureBackupSchema();
+          const res = await backupPool().query(text, params);
+          g.__nestDbFallback = true;
+          console.warn('[db] serving read from DATABASE_URL_BACKUP:', primaryErr?.message || primaryErr);
+          return res;
+        } catch (_) {
+          // Throw original error if backup also fails
+        }
+      }
+      throw primaryErr;
+    }
+  }
   await ready();
-  if (hasRemoteDb()) return pool().query(text, params);
   const db = await getPglite();
   return db.query(text, params);
 }

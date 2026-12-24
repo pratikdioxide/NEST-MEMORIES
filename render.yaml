@@ -1,7 +1,10 @@
-# Render Blueprint: "New +" > "Blueprint" and point it at this repo, or create a Web Service by hand with the same commands.
+# Render Blueprint: "New +" > "Blueprint" and point it at this repo.
+# Render runs strictly as the background WORKER (APP_ROLE=worker):
+# Telegram MTProto sync, ffmpeg previews & sprites (<= 500 MB), two-way Telegram <-> Backblaze B2 sync, and Dual Neon mirror.
+# Vercel hosts the frontend & light APIs (APP_ROLE=web) with zero media bytes streaming through Render.
 services:
   - type: web
-    name: nest-memories
+    name: nest-worker
     runtime: node
     plan: free
     buildCommand: npm install && npm run build
@@ -11,19 +14,47 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "20"
-      - key: AUTH_SECRET          # signs the login cookie; Render generates it for you
-        generateValue: true
+      - key: APP_ROLE
+        value: "worker"
+      - key: AUTH_SECRET              # must match Vercel's AUTH_SECRET
+        sync: false
+      - key: WORKER_SECRET            # shared secret between Vercel and Render (/api/worker/wake)
+        sync: false
       - key: PRATIK_PASSWORD
         sync: false
       - key: ASHISH_PASSWORD
         sync: false
-      - key: DATABASE_URL         # Neon connection string
+      - key: DATABASE_URL             # Primary Neon connection string
         sync: false
+      - key: DATABASE_URL_BACKUP      # Duplicate mirror Neon connection string
+        sync: false
+      - key: B2_KEY_ID                # Backblaze B2 S3 key ID
+        sync: false
+      - key: B2_APPLICATION_KEY       # Backblaze B2 S3 application key
+        sync: false
+      - key: B2_BUCKET                # Backblaze B2 bucket name
+        sync: false
+      - key: B2_ENDPOINT              # e.g. https://s3.us-west-004.backblazeb2.com
+        sync: false
+      - key: B2_REGION                # e.g. us-west-004
+        sync: false
+      - key: B2_CDN_URL               # optional Cloudflare custom domain in front of B2 ($0 egress)
+        sync: false
+      - key: B2_MAX_GB                # default 10 (free tier cap before auto-failover to B2_2_*)
+        value: "10"
+      - key: B2_LABEL                 # optional display name in Settings -> Storage
+        sync: false
+      # When account 1 nears/hits full, add B2_2_KEY_ID, B2_2_APPLICATION_KEY, B2_2_BUCKET,
+      # B2_2_ENDPOINT, B2_2_REGION, B2_2_MAX_GB, B2_2_LABEL, B2_2_CDN_URL (works up to B2_20_*).
+      - key: SPRITE_MAX_MB            # default 500 (Render builds <= 500 MB; > 500 MB uses PC browser)
+        value: "500"
+      - key: THUMB_MAX_MB
+        value: "500"
       - key: TELEGRAM_API_ID
         sync: false
       - key: TELEGRAM_API_HASH
         sync: false
-      - key: TELEGRAM_SESSION     # from `npm run session`
+      - key: TELEGRAM_SESSION         # from `npm run session`
         sync: false
-      - key: TELEGRAM_CHAT_ID     # the private channel, e.g. -1001234567890
+      - key: TELEGRAM_CHAT_ID         # private channel id, e.g. -1001234567890
         sync: false

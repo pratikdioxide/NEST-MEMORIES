@@ -456,8 +456,9 @@ export function StoreProvider({ children }) {
         const albumId = fixedAlbum || (dest.kind === 'day' ? dayOf.get(takenAt.slice(0, 10)) : null);
         return {
           id, albumId: albumId || null, kind: f.kind, mime: f.mime, name: f.name, size: f.size, w: f.w, h: f.h, duration: f.duration ?? null,
-          tgMsgId: f.tgMsgId, thumbMsgId: f.thumbMsgId || null,
-          src: `/api/media/${id}`, thumb: f.thumbMsgId ? `/api/media/${id}?thumb=1` : null,
+          tgMsgId: f.tgMsgId || 0, thumbMsgId: f.thumbMsgId || null,
+          b2Key: f.b2Key || null, b2Account: f.b2Account || 'b2_1', b2ThumbKey: f.b2ThumbKey || null,
+          src: `/api/media/${id}`, thumb: (f.thumbMsgId || f.b2ThumbKey) ? `/api/media/${id}?thumb=1` : null,
           takenAt, caption: String(f.caption || '').slice(0, 2000), owner: me(), circleIds: dest.kind === 'new' ? [] : circleIds,
         };
       });

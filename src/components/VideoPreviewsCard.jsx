@@ -89,6 +89,8 @@ export default function VideoPreviewsCard() {
       const idx = await loadOrBuildSprites({
         photoId: x.id,
         src: `/api/media/${encodeURIComponent(x.id)}`,
+        size: Number(x.size) || 0,
+        allowBrowser: true,
         onUpdate: (u) => setBPct(Math.round((u.progress || 0) * 100)),
       });
       if (idx?.mode === 'poster') {
@@ -146,7 +148,7 @@ export default function VideoPreviewsCard() {
       <div className="ss-head">
         <div>
           <h2 className="vp-title">Video previews
-            <InfoTip label="About video previews">The hover preview on the video progress bar. Off: nothing is made, for old or new videos (previews that already exist keep working). On: new uploads are made first, then every video that was left out, automatically on the server. Very short clips use their image preview, videos over {st?.maxMb || 500} MB can be made in your PC browser, and Private Vault videos are skipped.</InfoTip>
+            <InfoTip label="About video previews">The hover preview on the video progress bar. For all media up to {st?.maxMb || 500} MB, previews and sprite sheets are built automatically on Render (never in the browser). Only videos larger than {st?.maxMb || 500} MB can be made in your PC browser below. Private Vault videos are skipped.</InfoTip>
           </h2>
         </div>
       </div>

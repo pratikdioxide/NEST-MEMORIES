@@ -1,0 +1,493 @@
+/* Zero-dependency multi-account Backblaze B2 S3-compatible client (AWS Signature Version 4).
+   Supports unlimited Backblaze B2 accounts configured cleanly via env vars:
+   - Account 1: B2_KEY_ID, B2_APPLICATION_KEY, B2_BUCKET, B2_ENDPOINT, B2_REGION, B2_CDN_URL, B2_MAX_GB, B2_LABEL
+   - Account 2+: B2_2_KEY_ID, B2_2_APPLICATION_KEY, B2_2_BUCKET, B2_2_ENDPOINT, B2_2_REGION, B2_2_CDN_URL, B2_2_MAX_GB, B2_2_LABEL
+     (works for B2_2_*, B2_3_*, ... B2_20_*)
+   Automatically routes new uploads to the first account with free space and alerts when accounts near/hit capacity.
+   Secrets stay strictly server-side; never exposed in client responses. */
+import crypto from 'crypto';
+import fs from 'fs';
+import { Readable } from 'stream';
+import { pipeline } from 'stream/promises';
+import { isSafeB2Key } from '../core/mediaPolicy.mjs';
+
+const PLACEHOLDER_RE = /your[_-]|placeholder|example\.com|<[^>]+>/i;
+const DEFAULT_MAX_GB = 10; // Backblaze B2 free tier is 10 GB
+const FULL_THRESHOLD = 0.98; // Treat account as full at 98% to avoid failed uploads mid-transfer
+const WARN_THRESHOLD = 0.85; // Show "connect another account" warning at 85%
+const MAX_ACCOUNT_SLOTS = 20;
+
+const g = globalThis;
+const FULL_FLAGS = (g.__nestB2FullFlags = g.__nestB2FullFlags || new Map()); // accountId -> { at, reason }
+
+function env(name) {
+  const v = String(process.env[name] || '').trim();
+  return v && !PLACEHOLDER_RE.test(v) ? v : '';
+}
+
+function inferRegion(endpoint) {
+  const m = /s3\.([a-z0-9-]+)\.backblazeb2\.com/i.exec(String(endpoint || ''));
+  return m ? m[1] : '';
+}
+
+function parseAccount(slot) {
+  const prefix = slot === 1 ? 'B2_' : `B2_${slot}_`;
+  const keyId = env(`${prefix}KEY_ID`);
+  const applicationKey = env(`${prefix}APPLICATION_KEY`);
+  const bucket = env(`${prefix}BUCKET`);
+  const rawEndpoint = env(`${prefix}ENDPOINT`);
+  if (!keyId || !applicationKey || !bucket) return null;
+  const region = env(`${prefix}REGION`) || inferRegion(rawEndpoint) || 'us-west-004';
+  const endpoint = rawEndpoint
+    ? (rawEndpoint.startsWith('http') ? rawEndpoint : `https://${rawEndpoint}`).replace(/\/+$/, '')
+    : `https://s3.${region}.backblazeb2.com`;
+  const cdnUrl = env(`${prefix}CDN_URL`).replace(/\/+$/, '');
+  const maxGbRaw = Number(env(`${prefix}MAX_GB`));
+  const maxGb = Number.isFinite(maxGbRaw) && maxGbRaw > 0 ? maxGbRaw : DEFAULT_MAX_GB;
+  const label = env(`${prefix}LABEL`) || `Backblaze #${slot}`;
+  return {
+    id: `b2_${slot}`,
+    slot,
+    prefix,
+    label,
+    keyId,
+    applicationKey,
+    bucket,
+    endpoint,
+    region,
+    cdnUrl,
+    maxGb,
+    maxBytes: Math.round(maxGb * 1024 * 1024 * 1024),
+  };
+}
+
+export function getB2Accounts() {
+  const list = [];
+  for (let slot = 1; slot <= MAX_ACCOUNT_SLOTS; slot += 1) {
+    const acc = parseAccount(slot);
+    if (acc) list.push(acc);
+  }
+  return list;
+}
+
+export function getB2Account(accountId = 'b2_1') {
+  const accounts = getB2Accounts();
+  if (!accounts.length) return null;
+  const id = String(accountId || 'b2_1').trim() || 'b2_1';
+  return accounts.find((a) => a.id === id) || accounts[0];
+}
+
+export function getB2Config(accountId = 'b2_1') {
+  const acc = getB2Account(accountId);
+  if (acc) return acc;
+  const rawEndpoint = env('B2_ENDPOINT');
+  const region = env('B2_REGION') || inferRegion(rawEndpoint) || 'us-west-004';
+  return {
+    id: 'b2_1',
+    slot: 1,
+    prefix: 'B2_',
+    label: 'Backblaze #1',
+    keyId: '',
+    applicationKey: '',
+    bucket: '',
+    endpoint: rawEndpoint ? (rawEndpoint.startsWith('http') ? rawEndpoint : `https://${rawEndpoint}`).replace(/\/+$/, '') : `https://s3.${region}.backblazeb2.com`,
+    region,
+    cdnUrl: env('B2_CDN_URL').replace(/\/+$/, ''),
+    maxGb: DEFAULT_MAX_GB,
+    maxBytes: DEFAULT_MAX_GB * 1024 * 1024 * 1024,
+  };
+}
+
+export function b2Configured() {
+  return getB2Accounts().length > 0;
+}
+
+export function isValidB2AccountId(id) {
+  return typeof id === 'string' && /^b2_([1-9]|1[0-9]|20)$/.test(id);
+}
+
+export function markB2AccountFull(accountId, reason = 'storage-cap-exceeded') {
+  if (!accountId) return;
+  FULL_FLAGS.set(accountId, { at: Date.now(), reason: String(reason).slice(0, 140) });
+}
+
+export function clearB2AccountFull(accountId) {
+  if (accountId) FULL_FLAGS.delete(accountId);
+}
+
+export function isQuotaError(errOrText, status = 0) {
+  const m = String(errOrText?.message || errOrText || '').toLowerCase();
+  return status === 507 || /cap_exceeded|storage_cap|quota|insufficientstorage|account is out of storage|limit exceeded/.test(m);
+}
+
+/**
+ * Pure selector: picks the first Backblaze B2 account with room for `incomingBytes`.
+ * Returns { account, allFull, needsMoreSpace, nextSlotPrefix, summaries }.
+ */
+export function selectB2Account(accounts, usedByAccount = {}, incomingBytes = 0, fullFlagsMap = FULL_FLAGS) {
+  const need = Math.max(0, Number(incomingBytes) || 0);
+  const summaries = accounts.map((acc) => {
+    const used = Math.max(0, Number(usedByAccount[acc.id]) || 0);
+    const maxBytes = acc.maxBytes || DEFAULT_MAX_GB * 1024 * 1024 * 1024;
+    const pct = maxBytes > 0 ? Math.min(100, Math.round((used / maxBytes) * 1000) / 10) : 0;
+    const flagged = fullFlagsMap instanceof Map ? fullFlagsMap.get(acc.id) : fullFlagsMap?.[acc.id];
+    const isFull = Boolean(flagged) || (maxBytes > 0 && used + need >= maxBytes * FULL_THRESHOLD);
+    const isNearFull = !isFull && maxBytes > 0 && used / maxBytes >= WARN_THRESHOLD;
+    return {
+      id: acc.id,
+      slot: acc.slot,
+      label: acc.label,
+      bucket: acc.bucket,
+      region: acc.region,
+      hasCdn: Boolean(acc.cdnUrl),
+      maxGb: acc.maxGb,
+      maxBytes,
+      usedBytes: used,
+      pct,
+      isFull,
+      isNearFull,
+      fullReason: flagged?.reason || (isFull ? 'Storage limit reached' : null),
+    };
+  });
+
+  const activeSummary = summaries.find((s) => !s.isFull) || null;
+  const activeAccount = activeSummary ? accounts.find((a) => a.id === activeSummary.id) || null : null;
+  const usedSlots = new Set(accounts.map((a) => a.slot));
+  let nextSlot = 1;
+  while (usedSlots.has(nextSlot) && nextSlot <= MAX_ACCOUNT_SLOTS) nextSlot += 1;
+  const nextSlotPrefix = nextSlot === 1 ? 'B2_' : `B2_${nextSlot}_`;
+  const allFull = accounts.length > 0 && !activeAccount;
+  const needsMoreSpace = allFull || (Boolean(activeSummary) && activeSummary.isNearFull && summaries.filter((s) => !s.isFull).length === 1);
+
+  return {
+    account: activeAccount,
+    activeId: activeAccount?.id || null,
+    allFull,
+    needsMoreSpace,
+    nextSlot,
+    nextSlotPrefix,
+    summaries: summaries.map((s) => ({
+      ...s,
+      active: s.id === (activeAccount?.id || null),
+      status: s.isFull ? 'full' : s.id === (activeAccount?.id || null) ? (s.isNearFull ? 'warning' : 'active') : 'standby',
+    })),
+  };
+}
+
+export function b2PublicStatus(usedByAccount = {}) {
+  const accounts = getB2Accounts();
+  if (!accounts.length) {
+    return {
+      configured: false,
+      hasCdn: false,
+      region: null,
+      accounts: [],
+      activeId: null,
+      allFull: false,
+      needsMoreSpace: true,
+      nextSlot: 1,
+      nextSlotPrefix: 'B2_',
+      totalUsedBytes: 0,
+      totalMaxBytes: 0,
+    };
+  }
+  const picked = selectB2Account(accounts, usedByAccount, 0);
+  const totalUsedBytes = picked.summaries.reduce((a, s) => a + s.usedBytes, 0);
+  const totalMaxBytes = picked.summaries.reduce((a, s) => a + s.maxBytes, 0);
+  return {
+    configured: true,
+    hasCdn: accounts.some((a) => Boolean(a.cdnUrl)),
+    region: picked.account?.region || accounts[0].region,
+    activeId: picked.activeId,
+    allFull: picked.allFull,
+    needsMoreSpace: picked.needsMoreSpace,
+    nextSlot: picked.nextSlot,
+    nextSlotPrefix: picked.nextSlotPrefix,
+    totalUsedBytes,
+    totalMaxBytes,
+    accounts: picked.summaries,
+  };
+}
+
+function sha256Hex(data) {
+  return crypto.createHash('sha256').update(data).digest('hex');
+}
+
+function hmac(key, msg) {
+  return crypto.createHmac('sha256', key).update(msg).digest();
+}
+
+function hmacHex(key, msg) {
+  return crypto.createHmac('sha256', key).update(msg).digest('hex');
+}
+
+function encodeRfc3986(str) {
+  return encodeURIComponent(str).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+function encodeObjectPath(bucket, key) {
+  const parts = key.split('/').map((seg) => encodeRfc3986(seg));
+  return `/${encodeRfc3986(bucket)}/${parts.join('/')}`;
+}
+
+function amzDateNow(date = new Date()) {
+  const iso = date.toISOString().replace(/[:-]|\.\d{3}/g, '');
+  return { amzDate: iso, dateStamp: iso.slice(0, 8) };
+}
+
+function signingKey(secret, dateStamp, region, service = 's3') {
+  const kDate = hmac(`AWS4${secret}`, dateStamp);
+  const kRegion = hmac(kDate, region);
+  const kService = hmac(kRegion, service);
+  return hmac(kService, 'aws4_request');
+}
+
+function buildCanonicalQuery(params) {
+  return Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null)
+    .sort(([a, av], [b, bv]) => (a === b ? String(av).localeCompare(String(bv)) : a.localeCompare(b)))
+    .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(String(v))}`)
+    .join('&');
+}
+
+function assertValidKey(key) {
+  if (!isSafeB2Key(key)) throw new Error('Invalid Backblaze B2 object key');
+}
+
+function resolveConfig(config, accountId) {
+  if (config) return config;
+  const acc = getB2Account(accountId);
+  if (!acc) throw new Error('Backblaze B2 is not configured');
+  return acc;
+}
+
+/**
+ * Generates an AWS SigV4 presigned URL (path-style for maximum Backblaze B2 compatibility).
+ */
+export function presignUrl({ method = 'GET', key, expiresSec = 900, contentType = '', responseDisposition = '', responseContentType = '', config = null, accountId = 'b2_1' } = {}) {
+  const c = resolveConfig(config, accountId);
+  if (!c.keyId || !c.applicationKey || !c.bucket || !c.endpoint) {
+    throw new Error('Backblaze B2 is not configured');
+  }
+  assertValidKey(key);
+  const m = String(method || 'GET').toUpperCase();
+  if (m !== 'GET' && m !== 'PUT' && m !== 'HEAD' && m !== 'DELETE') throw new Error('Unsupported HTTP method');
+  const ttl = Math.min(86400, Math.max(60, Math.round(Number(expiresSec) || 900)));
+
+  const parsed = new URL(c.endpoint);
+  const host = parsed.host;
+  const canonicalUri = encodeObjectPath(c.bucket, key);
+  const { amzDate, dateStamp } = amzDateNow();
+  const credentialScope = `${dateStamp}/${c.region}/s3/aws4_request`;
+
+  const signedHeadersMap = { host };
+  if (m === 'PUT' && contentType) signedHeadersMap['content-type'] = contentType;
+  const sortedHeaderNames = Object.keys(signedHeadersMap).sort();
+  const canonicalHeaders = sortedHeaderNames.map((h) => `${h}:${String(signedHeadersMap[h]).trim()}\n`).join('');
+  const signedHeaders = sortedHeaderNames.join(';');
+
+  const queryParams = {
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+    'X-Amz-Credential': `${c.keyId}/${credentialScope}`,
+    'X-Amz-Date': amzDate,
+    'X-Amz-Expires': String(ttl),
+    'X-Amz-SignedHeaders': signedHeaders,
+  };
+  if (responseDisposition) queryParams['response-content-disposition'] = responseDisposition;
+  if (responseContentType) queryParams['response-content-type'] = responseContentType;
+
+  const canonicalQuery = buildCanonicalQuery(queryParams);
+  const canonicalRequest = [m, canonicalUri, canonicalQuery, canonicalHeaders, signedHeaders, 'UNSIGNED-PAYLOAD'].join('\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, credentialScope, sha256Hex(canonicalRequest)].join('\n');
+  const signature = hmacHex(signingKey(c.applicationKey, dateStamp, c.region, 's3'), stringToSign);
+
+  return `${parsed.origin}${canonicalUri}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
+export function presignPutUrl({ key, contentType = 'application/octet-stream', expiresSec = 900, config = null, accountId = 'b2_1' } = {}) {
+  return presignUrl({ method: 'PUT', key, contentType, expiresSec, config, accountId });
+}
+
+export function presignGetUrl({ key, expiresSec = 3600, responseDisposition = '', responseContentType = '', config = null, accountId = 'b2_1' } = {}) {
+  return presignUrl({ method: 'GET', key, expiresSec, responseDisposition, responseContentType, config, accountId });
+}
+
+/**
+ * Returns the fastest low-bandwidth URL for reading an object from the right Backblaze B2 account.
+ * Private Vault objects NEVER use the public CDN URL; they always receive a short-lived signed B2 URL.
+ */
+export function mediaReadUrl({ key, accountId = 'b2_1', isVaulted = false, wantDownload = false, filename = '', contentType = '', expiresSec = null } = {}) {
+  const c = getB2Config(accountId);
+  assertValidKey(key);
+  if (!isVaulted && !wantDownload && c.cdnUrl) {
+    const encoded = key.split('/').map((s) => encodeRfc3986(s)).join('/');
+    return { url: `${c.cdnUrl}/${encoded}`, viaCdn: true, accountId: c.id };
+  }
+  const ttl = expiresSec || (isVaulted ? 600 : 3600);
+  const disposition = wantDownload && filename
+    ? `attachment; filename="nest-media"; filename*=UTF-8''${encodeRfc3986(filename)}`
+    : '';
+  return {
+    url: presignGetUrl({
+      key,
+      expiresSec: ttl,
+      responseDisposition: disposition,
+      responseContentType: contentType || '',
+      config: c,
+    }),
+    viaCdn: false,
+    accountId: c.id,
+  };
+}
+
+function signedRequestHeaders({ method, key = '', contentLength, contentType, payloadHash = 'UNSIGNED-PAYLOAD', config = null, accountId = 'b2_1' }) {
+  const c = resolveConfig(config, accountId);
+  if (key) assertValidKey(key);
+  const parsed = new URL(c.endpoint);
+  const canonicalUri = key ? encodeObjectPath(c.bucket, key) : `/${encodeRfc3986(c.bucket)}`;
+  const { amzDate, dateStamp } = amzDateNow();
+  const credentialScope = `${dateStamp}/${c.region}/s3/aws4_request`;
+
+  const headers = {
+    host: parsed.host,
+    'x-amz-date': amzDate,
+    'x-amz-content-sha256': payloadHash,
+  };
+  if (contentType) headers['content-type'] = contentType;
+  if (Number.isFinite(contentLength)) headers['content-length'] = String(contentLength);
+
+  const sorted = Object.keys(headers).sort();
+  const canonicalHeaders = sorted.map((h) => `${h}:${String(headers[h]).trim()}\n`).join('');
+  const signedHeaders = sorted.join(';');
+  const canonicalRequest = [method, canonicalUri, '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, credentialScope, sha256Hex(canonicalRequest)].join('\n');
+  const signature = hmacHex(signingKey(c.applicationKey, dateStamp, c.region, 's3'), stringToSign);
+
+  headers.authorization = `AWS4-HMAC-SHA256 Credential=${c.keyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+  delete headers.host;
+  return { url: `${parsed.origin}${canonicalUri}`, headers, accountId: c.id };
+}
+
+export async function putObjectBuffer({ key, buffer, contentType = 'application/octet-stream', cacheControl = '', accountId = 'b2_1' }) {
+  const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+  const payloadHash = sha256Hex(buf);
+  const { url, headers, accountId: resolvedId } = signedRequestHeaders({
+    method: 'PUT',
+    key,
+    contentLength: buf.length,
+    contentType,
+    payloadHash,
+    accountId,
+  });
+  if (cacheControl) headers['cache-control'] = cacheControl;
+  const res = await fetch(url, { method: 'PUT', headers, body: buf });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    if (isQuotaError(txt, res.status)) markB2AccountFull(resolvedId, txt || `HTTP ${res.status}`);
+    throw new Error(`B2 PUT failed (${res.status}): ${txt.slice(0, 180)}`);
+  }
+  return { key, size: buf.length, accountId: resolvedId };
+}
+
+export async function putObjectFromFile({ key, filePath, contentType = 'application/octet-stream', cacheControl = '', accountId = 'b2_1' }) {
+  const acc = getB2Account(accountId);
+  if (!acc) throw new Error('Backblaze B2 is not configured');
+  const stat = await fs.promises.stat(filePath);
+  const putUrl = presignPutUrl({ key, contentType, expiresSec: 3600, config: acc });
+  const stream = fs.createReadStream(filePath);
+  const headers = {
+    'Content-Type': contentType,
+    'Content-Length': String(stat.size),
+  };
+  if (cacheControl) headers['Cache-Control'] = cacheControl;
+  const res = await fetch(putUrl, {
+    method: 'PUT',
+    headers,
+    body: Readable.toWeb(stream),
+    duplex: 'half',
+  });
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    if (isQuotaError(txt, res.status)) markB2AccountFull(acc.id, txt || `HTTP ${res.status}`);
+    throw new Error(`B2 file PUT failed (${res.status}): ${txt.slice(0, 180)}`);
+  }
+  return { key, size: stat.size, accountId: acc.id };
+}
+
+export async function headObject(key, accountId = 'b2_1') {
+  if (!b2Configured()) return null;
+  const { url, headers } = signedRequestHeaders({ method: 'HEAD', key, payloadHash: sha256Hex(''), accountId });
+  const res = await fetch(url, { method: 'HEAD', headers });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`B2 HEAD failed (${res.status})`);
+  return {
+    size: Number(res.headers.get('content-length')) || 0,
+    contentType: res.headers.get('content-type') || 'application/octet-stream',
+    etag: res.headers.get('etag') || '',
+  };
+}
+
+export async function getObjectToFile({ key, destPath, accountId = 'b2_1', onProgress = null }) {
+  if (!b2Configured()) throw new Error('Backblaze B2 is not configured');
+  const getUrl = presignGetUrl({ key, expiresSec: 3600, accountId });
+  const res = await fetch(getUrl);
+  if (res.status === 404) throw new Error('b2-object-not-found');
+  if (!res.ok || !res.body) throw new Error(`B2 GET failed (${res.status})`);
+  const total = Number(res.headers.get('content-length')) || 0;
+  let loaded = 0;
+  const out = fs.createWriteStream(destPath);
+  const reader = res.body.getReader();
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const chunk = Buffer.from(value);
+      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+      loaded += chunk.length;
+      if (onProgress && total > 0) onProgress(Math.min(100, Math.round((loaded / total) * 100)));
+    }
+  } finally {
+    await new Promise((r) => out.end(r));
+  }
+  return { size: loaded };
+}
+
+export async function deleteObject(key, accountId = 'b2_1') {
+  if (!b2Configured()) return false;
+  const { url, headers } = signedRequestHeaders({ method: 'DELETE', key, payloadHash: sha256Hex(''), accountId });
+  const res = await fetch(url, { method: 'DELETE', headers });
+  if (res.status === 404) return true;
+  if (!res.ok) throw new Error(`B2 DELETE failed (${res.status})`);
+  return true;
+}
+
+/* Lightweight live bucket connectivity check (never writes data, uses HEAD on bucket root). */
+export async function checkB2Connection(accountId = 'b2_1') {
+  const acc = getB2Account(accountId);
+  if (!acc) return { ok: false, error: 'Not configured' };
+  const started = Date.now();
+  try {
+    const { url, headers } = signedRequestHeaders({ method: 'HEAD', key: '', payloadHash: sha256Hex(''), config: acc });
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 8000);
+    let res;
+    try {
+      res = await fetch(url, { method: 'HEAD', headers, signal: ac.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+    const ms = Date.now() - started;
+    if (res.ok || res.status === 404) return { ok: true, id: acc.id, ms, status: res.status };
+    if (res.status === 403) return { ok: false, id: acc.id, ms, error: 'Access denied (check key ID, app key, and bucket name).' };
+    return { ok: false, id: acc.id, ms, error: `HTTP ${res.status}` };
+  } catch (e) {
+    return { ok: false, id: acc.id, ms: Date.now() - started, error: String(e?.message || e).slice(0, 140) };
+  }
+}
+
+export async function checkAllB2Connections() {
+  const accounts = getB2Accounts();
+  return Promise.all(accounts.map((a) => checkB2Connection(a.id)));
+}
+
+export { pipeline };

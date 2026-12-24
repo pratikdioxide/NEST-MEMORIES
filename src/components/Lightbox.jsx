@@ -192,7 +192,7 @@ export default function Lightbox() {
           const local = URL.createObjectURL(file);
           actions.localImage(id, { src: local, thumb: local, w: dim.w, h: dim.h, pending: true });
           setImgEdit(null);
-          uploadMedia(file)
+          uploadMedia(file, undefined, { preferB2: false })
             .then((r) => actions.replaceImage(id, r)) // the local picture stays on screen until the server has the new one
             .then((ok) => { if (!ok) throw new Error('save'); notify({ key: 'img-edit', type: 'success', title: 'Photo updated' }); })
             .catch(() => {

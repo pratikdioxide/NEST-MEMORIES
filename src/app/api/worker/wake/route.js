@@ -1,0 +1,36 @@
+/* Internal wake endpoint called by Vercel after a direct B2 upload or /api/ops write.
+   Protected by WORKER_SECRET verified in constant time (timingSafeEqual). */
+import crypto from 'crypto';
+import { NextResponse } from 'next/server';
+import { shouldRunWorkers } from '../../../../core/mediaPolicy.mjs';
+import { wakeSyncWorker } from '../../../../server/syncWorker';
+import { wakeSpriteWorkerForNew } from '../../../../server/spriteWorker';
+import { wakeThumbWorkerForNew } from '../../../../server/thumbWorker';
+import { scheduleBackupMirror } from '../../../../server/dbBackup';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+function validSecret(req) {
+  const expected = String(process.env.WORKER_SECRET || '').trim();
+  const given = String(req.headers.get('x-worker-secret') || '').trim();
+  if (!expected || !given) return false;
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(given, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export async function POST(req) {
+  if (!validSecret(req)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (!shouldRunWorkers(process.env.APP_ROLE)) {
+    return NextResponse.json({ ok: true, woken: false, role: 'web' }, { headers: { 'Cache-Control': 'no-store' } });
+  }
+  wakeSyncWorker();
+  wakeThumbWorkerForNew();
+  wakeSpriteWorkerForNew();
+  scheduleBackupMirror();
+  return NextResponse.json({ ok: true, woken: true }, { headers: { 'Cache-Control': 'no-store' } });
+}

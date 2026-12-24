@@ -34,3 +34,20 @@ export async function makeThumb({ bin, file, dir, duration = 0, partial = false 
   }
   return fs.existsSync(out) ? out : null;
 }
+
+/* Makes a crisp 960 px JPEG preview for a photo (image) on the server using ffmpeg-static (zero extra native deps). */
+export async function makeImageThumb({ bin, file, dir }) {
+  const out = path.join(dir, 'thumb.jpg');
+  for (const q of [2, 4, 7]) {
+    try { fs.unlinkSync(out); } catch (_) { /* none yet */ }
+    const args = ['-y', '-i', file, '-an', '-sn', '-vf', scaleFilter, '-frames:v', '1', '-q:v', String(q), out];
+    const r = await runFfmpeg(bin, args, { timeoutMs: 2 * 60 * 1000 });
+    const ok = fs.existsSync(out) && fs.statSync(out).size > 800;
+    if (!ok) {
+      if (q === 7) throw new Error(`image-thumb-failed (${r.code})`);
+      continue;
+    }
+    if (fs.statSync(out).size <= 1.5 * 1024 * 1024) return out;
+  }
+  return fs.existsSync(out) ? out : null;
+}

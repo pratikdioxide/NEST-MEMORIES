@@ -1003,6 +1003,7 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
     try {
       const takenList = await Promise.all(valid.map((f) => detectTakenAt(f).catch(() => null)));
       const res = await uploadMany(valid, {
+        vault: true,
         onState: (i, st) => { states[i] = st; updateBar(); },
         onPct: (i, p) => { pcts[i] = p; updateBar(); },
       });
@@ -1227,7 +1228,7 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
     if (!old) return;
     const local = URL.createObjectURL(file);
     setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, src: local, thumb: local, w: dim.w, h: dim.h, pending: true } : p)));
-    uploadMedia(file)
+    uploadMedia(file, undefined, { preferB2: false })
       .then(async (uploaded) => {
         const r = await fetch('/api/vault', {
           method: 'POST',

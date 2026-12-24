@@ -4,6 +4,7 @@ import { uid } from '../../../core/utils';
 import { dbConfigured } from '../../../server/db';
 import { applyOps } from '../../../server/library';
 import { isOwnRecent } from '../../../server/telegram';
+import { isSafeB2Key } from '../../../core/mediaPolicy.mjs';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,8 +12,8 @@ export const dynamic = 'force-dynamic';
 const fail = (error, status) => NextResponse.json({ error }, { status });
 
 /* The secret login-page upload (tap E three times = Pratik, S three times = Ashish).
-   The files are already in the Telegram channel (/api/media/upload?as=...); this records them as that person's photos with no event,
-   so they wait in that person's Lobby. Only message ids this server uploaded itself a moment ago are accepted. */
+   The files are already in Backblaze B2 (/api/media/b2-presign) or Telegram (/api/media/upload?as=...);
+   this records them as that person's photos with no event, so they wait in that person's Lobby. */
 export async function POST(req) {
   if (process.env.GUEST_UPLOAD === 'off') return fail('Not available.', 403);
   if (!dbConfigured()) return fail('The database is not set up yet (DATABASE_URL).', 503);
@@ -23,13 +24,17 @@ export async function POST(req) {
 
   const photos = [];
   for (const f of (Array.isArray(body.items) ? body.items : []).slice(0, 60)) {
-    const tg = Number(f?.tgMsgId);
-    if (!Number.isFinite(tg) || tg <= 0 || !isOwnRecent(tg)) continue;
+    const tg = Number(f?.tgMsgId) || 0;
+    const b2Key = isSafeB2Key(f?.b2Key) ? f.b2Key : null;
+    const b2ThumbKey = isSafeB2Key(f?.b2ThumbKey) ? f.b2ThumbKey : null;
+    const validTg = Number.isFinite(tg) && tg > 0 && isOwnRecent(tg);
+    if (!validTg && !b2Key) continue;
     const th = Number(f.thumbMsgId);
     photos.push({
       id: uid('p'), albumId: null, kind: f.kind === 'video' ? 'video' : 'image', mime: String(f.mime || '').slice(0, 100), name: String(f.name || 'file').slice(0, 300),
       size: Number(f.size) || 0, w: Number(f.w) || 1, h: Number(f.h) || 1, duration: Number.isFinite(Number(f.duration)) ? Number(f.duration) : null,
-      tgMsgId: tg, thumbMsgId: Number.isFinite(th) && th > 0 && isOwnRecent(th) ? th : null,
+      tgMsgId: validTg ? tg : 0, thumbMsgId: Number.isFinite(th) && th > 0 && isOwnRecent(th) ? th : null,
+      b2Key, b2Account: typeof f?.b2Account === 'string' ? f.b2Account : 'b2_1', b2ThumbKey,
       takenAt: f.takenAt, caption: String(f.caption || '').slice(0, 2000), circleIds: [],
     });
   }

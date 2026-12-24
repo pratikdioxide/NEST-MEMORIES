@@ -12,8 +12,10 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { query } from './db';
+import { b2Configured, getObjectToFile, putObjectFromFile } from './b2';
 import { clearAccessCache } from './library';
 import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
+import { buildSafeB2Key } from '../core/mediaPolicy.mjs';
 import { buildSheets, probe } from './spriteBuild.mjs';
 import { getSpritesEnabled, setSpritesEnabled } from './spriteSetting';
 
@@ -121,8 +123,9 @@ export async function usePosterFailed() {
 /* New uploads first (sprite_auto), then the videos that were left out, newest first */
 async function nextVideo() {
   const { rows } = await query(
-    `select id, name, size, duration, w, h, tg_msg_id, sprite_auto from photos
+    `select id, owner, name, size, duration, w, h, tg_msg_id, b2_key, b2_account, sprite_auto from photos
      where ${ELIGIBLE} and sprite_meta is null and coalesce(sprite_tries, 0) < ${MAX_TRIES} and size <= $1
+       and (tg_msg_id > 0 or b2_key is not null)
      order by sprite_auto desc, created_at desc limit 1`,
     [MAX_BYTES]
   );
@@ -152,15 +155,6 @@ async function processVideo(v) {
     const bin = (await import('ffmpeg-static')).default;
     if (!bin) throw new Error('ffmpeg-static has no binary for this system');
 
-    const info = await getDocInfo(Number(v.tg_msg_id));
-    if (!info?.size) throw new Error('video-not-found-in-telegram');
-    const total = Number(info.size);
-    if (total > MAX_BYTES) {
-      // Actual file is over the server limit: record true size and leave it in the Skipped (>500 MB) list for PC browser
-      await query('update photos set size = $2, sprite_tries = 0, sprite_error = null, sprite_auto = false where id = $1', [v.id, total]);
-      return { skippedTooBig: true };
-    }
-
     // Fast path: if known duration is already too short for a sprite sheet, avoid downloading the whole file
     const knownDur = Number(v.duration) || 0;
     if (knownDur > 0 && knownDur < 2.2) {
@@ -175,7 +169,32 @@ async function processVideo(v) {
 
     const file = path.join(dir, 'video.bin');
     ST.current.stage = 'download';
-    await download(Number(v.tg_msg_id), file, total);
+    let total = Number(v.size) || 0;
+
+    const accountId = v.b2_account || 'b2_1';
+    if (v.b2_key && b2Configured()) {
+      const dl = await getObjectToFile({
+        key: v.b2_key,
+        accountId,
+        destPath: file,
+        onProgress: (p) => { if (ST.current) ST.current.pct = p; },
+      });
+      total = dl.size || total;
+      if (total > MAX_BYTES) {
+        await query('update photos set size = $2, sprite_tries = 0, sprite_error = null, sprite_auto = false where id = $1', [v.id, total]);
+        return { skippedTooBig: true };
+      }
+    } else {
+      const info = await getDocInfo(Number(v.tg_msg_id));
+      if (!info?.size) throw new Error('video-not-found-in-telegram');
+      total = Number(info.size);
+      if (total > MAX_BYTES) {
+        // Actual file is over the server limit: record true size and leave it in the Skipped (>500 MB) list for PC browser
+        await query('update photos set size = $2, sprite_tries = 0, sprite_error = null, sprite_auto = false where id = $1', [v.id, total]);
+        return { skippedTooBig: true };
+      }
+      await download(Number(v.tg_msg_id), file, total);
+    }
 
     checkCancel();
     ST.current.stage = 'ffmpeg';
@@ -202,12 +221,22 @@ async function processVideo(v) {
     ST.current.stage = 'upload';
     const safeId = String(v.id).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
     const sheets = [];
+    const b2SpriteKeys = [];
     for (let i = 0; i < files.length; i += 1) {
       checkCancel();
       const size = (await fs.promises.stat(files[i])).size;
-      const msgId = await uploadFromDisk({ path: files[i], name: `nest-sprite-${safeId}-${i}.jpg`, size, uploadId: null, video: null });
+      let msgId = 0;
+      let b2Key = null;
+      if (telegramConfigured()) {
+        msgId = Number(await uploadFromDisk({ path: files[i], name: `nest-sprite-${safeId}-${i}.jpg`, size, uploadId: null, video: null }));
+      }
+      if (b2Configured()) {
+        b2Key = buildSafeB2Key({ scope: 'sprites', owner: v.owner || 'u', id: `${safeId}_s${i}`, name: `sheet_${i}.jpg` });
+        await putObjectFromFile({ key: b2Key, accountId, filePath: files[i], contentType: 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' });
+        b2SpriteKeys.push(b2Key);
+      }
       const s = index.sheets[i];
-      sheets.push({ index: i, cols: s.cols, rows: s.rows, width: s.width, height: s.height, count: s.count, startIdx: s.startIdx, endIdx: s.endIdx, msgId: Number(msgId) });
+      sheets.push({ index: i, cols: s.cols, rows: s.rows, width: s.width, height: s.height, count: s.count, startIdx: s.startIdx, endIdx: s.endIdx, msgId, ...(b2Key ? { b2Key, b2Account: accountId } : {}) });
     }
     const meta = {
       version: 1, interval: index.interval, cols: index.cols, rows: index.rows, perSheet: index.perSheet,
@@ -215,7 +244,10 @@ async function processVideo(v) {
       cues: index.cues.map((c, i) => ({ index: i, start: c.start, end: c.end, sheet: c.sheet, col: c.col, row: c.row, x: c.x, y: c.y })),
     };
     // `sprite_meta is null`: if someone's browser saved sprites while we worked, keep theirs
-    await query('update photos set sprite_meta = $2::jsonb, sprite_auto = false, sprite_error = null where id = $1 and sprite_meta is null', [v.id, JSON.stringify(meta)]);
+    await query(
+      'update photos set sprite_meta = $2::jsonb, b2_sprite_keys = $3::jsonb, sprite_auto = false, sprite_error = null where id = $1 and sprite_meta is null',
+      [v.id, JSON.stringify(meta), JSON.stringify(b2SpriteKeys)]
+    );
     clearAccessCache();
     return { ok: true };
   } finally {
@@ -236,7 +268,7 @@ async function tick() {
   if (ST.busy) return schedule(IDLE_MS);
   let delay = IDLE_MS;
   try {
-    if (!telegramConfigured()) return schedule(IDLE_MS);
+    if (!telegramConfigured() && !b2Configured()) return schedule(IDLE_MS);
     // OFF: make nothing, for old or new videos
     if (!(await getSpritesEnabled())) return schedule(IDLE_MS);
 

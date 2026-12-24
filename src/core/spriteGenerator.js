@@ -5,6 +5,7 @@
    - Strictly keeps Private Vault videos in memory only (never persisted to IndexedDB or server) */
 
 import { buildSpriteIndex } from './videoSprites.mjs';
+import { shouldGenerateInBrowser } from './mediaPolicy.mjs';
 
 const DB_NAME = 'nest-video-sprites-v1';
 const STORE_NAME = 'sprites';
@@ -133,21 +134,22 @@ function canvasToJpeg(canvas, quality = 0.72) {
    Returns { index, enabled, building }: index is the sheets (or { mode: 'poster' }) when they exist;
    enabled is true / false, or null when the server could not be asked; building is true while the server is actively rebuilding rotated sprites. */
 async function fetchServerSprites(photoId, version, signal) {
-  if (!photoId) return { index: null, enabled: null, building: false };
+  if (!photoId) return { index: null, enabled: null, building: false, browserAllowed: false };
   try {
     const q = version ? `?v=${encodeURIComponent(version)}` : '';
     const res = await fetch(`/api/media/${encodeURIComponent(photoId)}/sprites${q}`, { signal, cache: 'no-store' });
-    if (!res.ok) return { index: null, enabled: null, building: false };
+    if (!res.ok) return { index: null, enabled: null, building: false, browserAllowed: false };
     const data = await res.json();
-    if (data?.ready && data.mode === 'poster') return { index: { mode: 'poster', reason: data.reason || 'short' }, enabled: true, building: false };
-    if (data?.ready && data.index?.sheets?.length && data.index?.cues?.length) return { index: data.index, enabled: true, building: false };
+    if (data?.ready && data.mode === 'poster') return { index: { mode: 'poster', reason: data.reason || 'short' }, enabled: true, building: false, browserAllowed: false };
+    if (data?.ready && data.index?.sheets?.length && data.index?.cues?.length) return { index: data.index, enabled: true, building: false, browserAllowed: false };
     return {
       index: null,
       enabled: typeof data?.enabled === 'boolean' ? data.enabled : null,
       building: Boolean(data?.building),
+      browserAllowed: Boolean(data?.browserAllowed),
     };
   } catch {
-    return { index: null, enabled: null, building: false };
+    return { index: null, enabled: null, building: false, browserAllowed: false };
   }
 }
 
@@ -175,7 +177,7 @@ async function uploadSpritesToServer(photoId, index, blobs) {
  * Calls `onUpdate({ index, progress, ready })` as each sheet finishes so hover previews
  * light up progressively without ever blocking playback or overloading the server.
  */
-export async function loadOrBuildSprites({ photoId, src, version = 0, durationHint, isVaulted = false, signal, onUpdate }) {
+export async function loadOrBuildSprites({ photoId, src, version = 0, durationHint, size = 0, allowBrowser = false, isVaulted = false, signal, onUpdate }) {
   if (!src || typeof document === 'undefined') return null;
   const verSuffix = version ? `:e${version}` : '';
   const cacheKey = photoId ? `v1:${photoId}${verSuffix}` : `url:${src}`;
@@ -199,8 +201,9 @@ export async function loadOrBuildSprites({ photoId, src, version = 0, durationHi
     }
   }
 
-  // 3. Existing sheets on the server (made by the server or another device), and the state of the Video previews switch
+  // 3. Existing sheets on the server (made on Render or cached from > 500 MB PC generation), and policy flags
   let enabled = null;
+  let serverBrowserAllowed = false;
   if (photoId) {
     let server = await fetchServerSprites(photoId, version, signal);
     if (signal?.aborted) return null;
@@ -212,6 +215,7 @@ export async function loadOrBuildSprites({ photoId, src, version = 0, durationHi
       if (signal?.aborted) return null;
     }
     enabled = server.enabled;
+    serverBrowserAllowed = Boolean(server.browserAllowed);
     if (server.index) {
       if (!isVaulted) memCache.set(cacheKey, { index: server.index, objectUrls: [], complete: true });
       onUpdate?.({ index: server.index, progress: 1, ready: true });
@@ -219,8 +223,10 @@ export async function loadOrBuildSprites({ photoId, src, version = 0, durationHi
     }
   }
 
-  // Switch OFF (or unknown): never build anything in the browser. Existing sheets above were still shown.
-  if (enabled !== true) return null;
+  // Rule: previews & sprites for videos <= 500 MB are generated strictly on Render, NOT in the browser.
+  // Only videos > 500 MB (or explicit allowBrowser on > 500 MB items) may run browser generation.
+  const canRunInBrowser = shouldGenerateInBrowser(size) || serverBrowserAllowed || (allowBrowser && shouldGenerateInBrowser(size));
+  if (enabled !== true || !canRunInBrowser) return null;
 
   // 4. Generate 5x5 (25-frame) sprite sheets progressively in the browser (zero server CPU)
   const v = document.createElement('video');
@@ -333,5 +339,76 @@ export function revokeVaultSpriteUrls(index) {
     if (typeof s.url === 'string' && s.url.startsWith('blob:')) {
       URL.revokeObjectURL(s.url);
     }
+  }
+}
+
+/**
+ * Generates exact 5x5 JPEG sprite sheets (2s interval, quality 0.72) directly from a video URL
+ * without saving to server yet — used by the admin offline queue when Render is OFF.
+ * Returns { mode: 'poster', reason: 'short' } | { mode: 'sheets', index, blobs } | null.
+ */
+export async function buildSpriteBlobsInBrowser({ src, durationHint = 0, crossOrigin = 'anonymous', signal, onProgress }) {
+  if (!src || typeof document === 'undefined') return null;
+  const v = document.createElement('video');
+  v.muted = true;
+  v.playsInline = true;
+  v.preload = 'auto';
+  v.crossOrigin = crossOrigin;
+  try {
+    await loadVideoMetadata(v, src, signal);
+    if (signal?.aborted) return null;
+
+    const dur = Number.isFinite(v.duration) && v.duration > 0 ? v.duration : Number(durationHint) || 0;
+    if (dur <= 0 || !v.videoWidth || !v.videoHeight) return null;
+    if (dur < 2.2) return { mode: 'poster', reason: 'short', duration: dur };
+
+    const baseIndex = buildSpriteIndex(dur, { videoW: v.videoWidth, videoH: v.videoHeight });
+    if (!baseIndex) return null;
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (!ctx) return null;
+
+    const blobs = [];
+    let doneFrames = 0;
+    for (let s = 0; s < baseIndex.sheets.length; s += 1) {
+      if (signal?.aborted) return null;
+      const sheet = baseIndex.sheets[s];
+      canvas.width = sheet.width;
+      canvas.height = sheet.height;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, sheet.width, sheet.height);
+
+      for (let i = sheet.startIdx; i <= sheet.endIdx; i += 1) {
+        if (signal?.aborted) return null;
+        const cue = baseIndex.cues[i];
+        try {
+          await seekVideo(v, cue.captureAt, signal);
+          if (signal?.aborted) return null;
+          await new Promise((r) => requestAnimationFrame(r));
+          if (signal?.aborted) return null;
+          ctx.drawImage(v, cue.x, cue.y, baseIndex.tileW, baseIndex.tileH);
+        } catch (err) {
+          if (err?.name === 'AbortError') return null;
+        }
+        doneFrames += 1;
+        onProgress?.(Math.min(100, Math.round((doneFrames / baseIndex.frameCount) * 100)));
+        await new Promise((r) => setTimeout(r, 12));
+      }
+
+      const blob = await canvasToJpeg(canvas, 0.72);
+      if (signal?.aborted) return null;
+      if (!blob) return null;
+      blobs.push(blob);
+    }
+
+    return { mode: 'sheets', index: baseIndex, blobs };
+  } catch (err) {
+    if (err?.name === 'AbortError') return null;
+    throw err;
+  } finally {
+    v.pause();
+    v.removeAttribute('src');
+    v.load();
   }
 }

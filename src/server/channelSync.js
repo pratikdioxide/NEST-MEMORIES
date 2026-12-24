@@ -16,6 +16,7 @@ import { dbConfigured, query } from './db';
 import { bumpVersion } from './library';
 import { SPRITE_MAX_BYTES, wakeSpriteWorkerForNew } from './spriteWorker';
 import { THUMB_MAX_BYTES, wakeThumbWorkerForNew } from './thumbWorker';
+import { wakeSyncWorker } from './syncWorker';
 import { USERS } from '../core/users';
 import { dateFromFilename, detectTakenAt, localParts, setDateZone } from '../core/photoDate';
 import { describeMessage, fetchAfter, getTelegram, isIgnored, isOwnRecent, latestMessageId, previewBuffer, sendText, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
@@ -152,13 +153,16 @@ async function ingest(m, info) {
   const toOther = routeFor(m, info) || ST.mode === 'in'; // tagged posts go straight to the other person, who owns them (the admin can still take them back)
   const autoSprite = info.kind === 'video' && Number(info.size) <= SPRITE_MAX_BYTES;
   const r = await query(
-    `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, shared_from, sprite_auto)
-     values ($1, null, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) on conflict (id) do nothing`,
+    `insert into photos (id, album_id, kind, mime, name, size, w, h, duration, tg_msg_id, thumb_msg_id, taken_at, caption, owner, shared_from, sprite_auto, tg_sync_status, b2_sync_status)
+     values ($1, null, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'synced', 'pending') on conflict (id) do nothing`,
     [`tg${info.id}`, info.kind, info.mime, info.name.slice(0, 300), info.size, Math.max(1, info.w), Math.max(1, info.h), info.duration, info.id, thumbMsgId,
       await takenFor(m, info), toOther ? cleanCaption(info.caption) : info.caption, toOther ? OTHER() : OWNER(), toOther ? OWNER() : null, autoSprite]
   );
-  if ((r.rowCount || 0) > 0 && autoSprite) wakeSpriteWorkerForNew();
-  if ((r.rowCount || 0) > 0 && info.kind === 'video' && Number(info.size) <= THUMB_MAX_BYTES) wakeThumbWorkerForNew();
+  if ((r.rowCount || 0) > 0) {
+    if (autoSprite) wakeSpriteWorkerForNew();
+    if (info.kind === 'video' && Number(info.size) <= THUMB_MAX_BYTES) wakeThumbWorkerForNew();
+    wakeSyncWorker();
+  }
   return r.rowCount || 0;
 }
 

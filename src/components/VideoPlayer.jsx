@@ -134,6 +134,7 @@ export default function VideoPlayer({
         src: videoSrc,
         version: photoVersion,
         durationHint: duration || durationHint,
+        size: Number(photo?.size) || 0,
         isVaulted,
         signal: ac.signal,
         onUpdate: (next) => {

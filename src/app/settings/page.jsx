@@ -4,6 +4,7 @@ import Icon from '../../components/Icon';
 import SettingsSkeleton from '../../components/skeletons/SettingsSkeleton';
 import UserCircle from '../../components/UserCircle';
 import StorageStats from '../../components/StorageStats';
+import CloudStorageCard from '../../components/CloudStorageCard';
 import DuplicateMediaCard from '../../components/DuplicateMediaCard';
 import VideoPreviewsCard from '../../components/VideoPreviewsCard';
 import VideoThumbsCard from '../../components/VideoThumbsCard';
@@ -344,7 +345,7 @@ function SettingsContent() {
               mobileHeaderSlotEl={mobileHeaderSlotEl}
             />
           )}
-          {tab === 'storage' && (<><StorageStats /><DuplicateMediaCard /><VideoThumbsCard /><VideoPreviewsCard /></>)}
+          {tab === 'storage' && (<><StorageStats /><CloudStorageCard /><DuplicateMediaCard /><VideoThumbsCard /><VideoPreviewsCard /></>)}
           {tab === 'appearance' && <AppearanceTab />}
           {tab === 'deleted' && <DeletedTab />}
         </div>
