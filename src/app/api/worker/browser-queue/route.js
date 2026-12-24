@@ -6,7 +6,7 @@
 import { NextResponse } from 'next/server';
 import { dbConfigured, query } from '../../../../server/db';
 import { b2Configured, isValidB2AccountId, presignGetUrl } from '../../../../server/b2';
-import { clearAccessCache } from '../../../../server/library';
+import { bumpVersion, clearAccessCache } from '../../../../server/library';
 import { requireApiUser } from '../../../../server/sessions';
 import { probeRenderWorker } from '../../../../server/renderProbe';
 import { isAdmin } from '../../../../core/users';
@@ -151,6 +151,7 @@ export async function POST(req) {
       [id, b2ThumbKey]
     );
     clearAccessCache();
+    await bumpVersion(); // open tabs reload the library and show the new preview
     return NextResponse.json({ saved: true, b2ThumbKey }, { headers: { 'Cache-Control': 'no-store' } });
   }
 
@@ -161,6 +162,7 @@ export async function POST(req) {
       [id, JSON.stringify({ mode: 'poster', reason: String(body?.reason || 'short').slice(0, 40) })]
     );
     clearAccessCache();
+    await bumpVersion(); // open tabs reload the library and show the new preview
     return NextResponse.json({ saved: true, mode: 'poster' }, { headers: { 'Cache-Control': 'no-store' } });
   }
 
@@ -221,6 +223,7 @@ export async function POST(req) {
       [id, JSON.stringify(sanitizedMeta), JSON.stringify(b2SpriteKeys)]
     );
     clearAccessCache();
+    await bumpVersion(); // open tabs reload the library and show the new preview
     return NextResponse.json({ saved: true, sheets: savedSheets.length }, { headers: { 'Cache-Control': 'no-store' } });
   }
 
