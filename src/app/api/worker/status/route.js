@@ -33,16 +33,31 @@ async function authorize(req) {
   return { ok: false };
 }
 
+function requestOrigin(req) {
+  const direct = String(req.headers.get('origin') || '').trim();
+  if (direct) return direct;
+  try {
+    const ref = String(req.headers.get('referer') || '').trim();
+    if (ref) return new URL(ref).origin;
+  } catch {}
+  try {
+    return new URL(req.url).origin;
+  } catch {
+    return '';
+  }
+}
+
 export async function GET(req) {
   const auth = await authorize(req);
   if (!auth.ok) {
     return NextResponse.json({ error: 'Unauthorized (sign in as admin)' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
   }
 
+  const origin = requestOrigin(req);
   const [syncRes, renderRes, b2Res] = await Promise.allSettled([
     getCloudOverview(),
     probeRenderWorker(),
-    probeAllB2Connections(),
+    probeAllB2Connections({ origin }),
   ]);
 
   const sync = syncRes.status === 'fulfilled'
@@ -95,20 +110,20 @@ export async function POST(req) {
   }
   let body = {};
   try { body = await req.json(); } catch {}
+  const origin = typeof body?.origin === 'string' && body.origin ? body.origin : requestOrigin(req);
   if (body?.action === 'mirror-db') {
     const res = await syncBackupDb();
     return NextResponse.json(res, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (body?.action === 'check-b2') {
     const reqId = typeof body?.accountId === 'string' && isValidB2AccountId(body.accountId) ? body.accountId : null;
-    const checks = reqId ? [await checkB2Connection(reqId)] : await probeAllB2Connections({ force: true });
+    const checks = reqId ? [await checkB2Connection(reqId, origin)] : await probeAllB2Connections({ force: true, origin });
     return NextResponse.json({ ok: true, checks }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (body?.action === 'fix-b2-cors') {
     const reqId = typeof body?.accountId === 'string' && isValidB2AccountId(body.accountId) ? body.accountId : 'b2_1';
-    const extraOrigin = typeof body?.origin === 'string' ? body.origin : req.headers.get('origin') || '';
-    const applied = await applyBucketCors(reqId, extraOrigin);
-    const checks = await probeAllB2Connections({ force: true });
+    const applied = await applyBucketCors(reqId, origin);
+    const checks = await probeAllB2Connections({ force: true, origin });
     return NextResponse.json({ ...applied, checks }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (body?.action === 'check-render') {

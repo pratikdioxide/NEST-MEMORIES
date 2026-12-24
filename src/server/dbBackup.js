@@ -2,10 +2,19 @@
    Keeps a full duplicate copy of all Nest tables so if the primary Neon DB is down/throttled,
    reads fall back automatically to Neon #2 with zero interruption.
    Strictly parameterized SQL; never throws into user requests. */
-import { backupConfigured, backupPool, ensureBackupSchema, hasRemoteDb, pool, ready } from './db';
+import { backupConfigured, backupPool, ensureBackupSchema, hasRemoteDb, pool, query, ready } from './db.js';
 
 const g = globalThis;
-const ST = (g.__nestDbMirror = g.__nestDbMirror || { running: false, lastSyncAt: 0, lastError: null, lastCounts: null });
+const MIRROR_STATUS_KEY = 'db_mirror_status';
+const ST = (g.__nestDbMirror = g.__nestDbMirror || {
+  running: false,
+  lastSyncAt: 0,
+  lastAttemptAt: 0,
+  lastOk: null,
+  lastError: null,
+  lastCounts: null,
+  hydrated: false,
+});
 
 /* Tables mirrored in safe foreign-key/dependency order. */
 const MIRROR_TABLES = [
@@ -86,10 +95,32 @@ async function pruneDeletedRows(dst, spec, rows) {
   await dst.query(`delete from ${spec.name} where not (${pk} = any($1::${typeCast}))`, [ids]);
 }
 
+async function persistMirrorStatus(payload, writeBackup = false) {
+  const val = JSON.stringify(payload);
+  try {
+    await query(
+      `insert into tg_sync (key, value) values ($1, $2)
+       on conflict (key) do update set value = excluded.value`,
+      [MIRROR_STATUS_KEY, val]
+    );
+  } catch {}
+  if (writeBackup && backupConfigured()) {
+    try {
+      await backupPool().query(
+        `insert into tg_sync (key, value) values ($1, $2)
+         on conflict (key) do update set value = excluded.value`,
+        [MIRROR_STATUS_KEY, val]
+      );
+    } catch {}
+  }
+}
+
 export async function syncBackupDb() {
   if (!hasRemoteDb() || !backupConfigured()) return { ok: false, skipped: true, reason: 'backup-not-configured' };
   if (ST.running) return { ok: true, skipped: true, reason: 'already-running' };
   ST.running = true;
+  const now = Date.now();
+  ST.lastAttemptAt = now;
   try {
     await ready();
     const schemaOk = await ensureBackupSchema();
@@ -104,12 +135,33 @@ export async function syncBackupDb() {
         await pruneDeletedRows(dst, spec, rows);
       }
     }
-    ST.lastSyncAt = Date.now();
+    const doneAt = Date.now();
+    ST.lastSyncAt = doneAt;
+    ST.lastAttemptAt = doneAt;
+    ST.lastOk = true;
     ST.lastError = null;
     ST.lastCounts = counts;
-    return { ok: true, counts, at: ST.lastSyncAt };
+    ST.hydrated = true;
+    await persistMirrorStatus(
+      { lastSyncAt: doneAt, lastAttemptAt: doneAt, lastOk: true, lastError: null, lastCounts: counts },
+      true
+    );
+    return { ok: true, counts, at: doneAt };
   } catch (e) {
     ST.lastError = String(e?.message || e).slice(0, 200);
+    ST.lastAttemptAt = Date.now();
+    ST.lastOk = false;
+    ST.hydrated = true;
+    await persistMirrorStatus(
+      {
+        lastSyncAt: ST.lastSyncAt || 0,
+        lastAttemptAt: ST.lastAttemptAt,
+        lastOk: false,
+        lastError: ST.lastError,
+        lastCounts: ST.lastCounts,
+      },
+      false
+    );
     console.error('[db-backup] mirror failed:', ST.lastError);
     return { ok: false, error: ST.lastError };
   } finally {
@@ -127,11 +179,32 @@ export function scheduleBackupMirror() {
   ST.debounceTimer.unref?.();
 }
 
-export function backupDbStatus() {
+export async function backupDbStatus() {
+  if (hasRemoteDb() || backupConfigured() || g.__nestPglitePromise) {
+    try {
+      const { rows } = await query('select value from tg_sync where key = $1 limit 1', [MIRROR_STATUS_KEY]);
+      if (rows[0]?.value) {
+        const saved = JSON.parse(rows[0].value);
+        const savedStamp = Number(saved?.lastAttemptAt || saved?.lastSyncAt || 0);
+        const memStamp = Number(ST.lastAttemptAt || ST.lastSyncAt || 0);
+        if (saved && typeof saved === 'object' && (!ST.hydrated || savedStamp >= memStamp)) {
+          ST.lastSyncAt = Number(saved.lastSyncAt || 0);
+          ST.lastAttemptAt = Number(saved.lastAttemptAt || saved.lastSyncAt || 0);
+          ST.lastOk = typeof saved.lastOk === 'boolean' ? saved.lastOk : Boolean(ST.lastSyncAt);
+          ST.lastError = saved.lastError || null;
+          ST.lastCounts = saved.lastCounts || null;
+          ST.hydrated = true;
+        }
+      }
+    } catch {}
+  }
+
   return {
     configured: backupConfigured(),
     running: ST.running,
     lastSyncAt: ST.lastSyncAt || null,
+    lastAttemptAt: ST.lastAttemptAt || null,
+    lastOk: ST.lastOk,
     lastError: ST.lastError,
     lastCounts: ST.lastCounts,
     readingFallback: Boolean(g.__nestDbFallback),

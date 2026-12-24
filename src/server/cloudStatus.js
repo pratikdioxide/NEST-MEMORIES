@@ -73,6 +73,7 @@ export async function getCloudOverview() {
   }
 
   const workerState = globalThis.__nestB2Sync || null;
+  const backupDb = await backupDbStatus();
   return {
     b2: b2PublicStatus(usageByAccount),
     b2Configured: b2Configured(),
@@ -86,6 +87,6 @@ export async function getCloudOverview() {
     dbError,
     maxServerMb: Math.round(SERVER_MEDIA_MAX_BYTES / 1048576),
     counts,
-    backupDb: backupDbStatus(),
+    backupDb,
   };
 }

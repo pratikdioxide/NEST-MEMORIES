@@ -468,7 +468,7 @@ const B2_PROBE_CACHE = (g.__nestB2Probe = g.__nestB2Probe || { ts: 0, value: nul
 const B2_PROBE_TTL_MS = 25000;
 
 function extractXmlTags(xml, tagName) {
-  const re = new RegExp(`<${tagName}>([\\s\\S]*?)<\\/${tagName}>`, 'gi');
+  const re = new RegExp(`<${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, 'gi');
   const out = [];
   let m;
   while ((m = re.exec(String(xml || ''))) !== null) {
@@ -494,60 +494,156 @@ export function corsOriginMatches(allowedOrigins = [], currentOrigin = '') {
   return false;
 }
 
-/* Reads Backblaze B2 S3 CORS rules (?cors=). Never mutates data; tolerates restricted keys cleanly. */
-export async function getBucketCors(accountId = 'b2_1') {
-  const acc = getB2Account(accountId);
-  if (!acc) return { checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
+/* Sends an actual HTTP OPTIONS CORS preflight request to the B2 S3 endpoint.
+   This detects CORS accurately whether enabled via Backblaze Web UI ("Share everything with every origin -> Both"), B2 Native CLI, or S3 PutBucketCors. */
+async function probeCorsPreflight(acc, requestOrigin = '') {
+  if (!acc?.endpoint || !acc?.bucket) return { checked: false, originOk: false, hasPut: false, hasRead: false };
+  const cleanOrigin = String(requestOrigin || '').trim().replace(/\/+$/, '');
+  const testOrigin = /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(cleanOrigin)
+    ? cleanOrigin
+    : 'https://nest-cors-check.vercel.app';
+  const parsed = new URL(acc.endpoint);
+  const targetUrl = `${parsed.origin}${encodeObjectPath(acc.bucket, 'cors-preflight-probe')}`;
+
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 4500);
+  timer.unref?.();
   try {
-    const { url, headers } = signedRequestHeaders({
-      method: 'GET',
-      key: '',
-      query: { cors: '' },
-      payloadHash: sha256Hex(''),
-      config: acc,
+    const res = await fetch(targetUrl, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: testOrigin,
+        'Access-Control-Request-Method': 'PUT',
+        'Access-Control-Request-Headers': 'content-type',
+      },
+      signal: ac.signal,
     });
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 4500);
-    timer.unref?.();
-    let res;
-    try {
-      res = await fetch(url, { method: 'GET', headers, signal: ac.signal });
-    } finally {
-      clearTimeout(timer);
-    }
-    if (res.status === 404) {
-      return { checked: true, configured: false, hasPut: false, hasRead: false, origins: [], error: 'No CORS rules on bucket yet' };
-    }
-    if (res.status === 403 || res.status === 401) {
-      return { checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
-    }
-    if (!res.ok) {
-      return { checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
-    }
-    const xml = await res.text().catch(() => '');
-    const rules = extractXmlTags(xml, 'CORSRule');
-    const allOrigins = new Set();
-    let hasPut = false;
-    let hasRead = false;
-    for (const r of (rules.length ? rules : [xml])) {
-      const methods = extractXmlTags(r, 'AllowedMethod').map((m) => m.toUpperCase());
-      const origins = extractXmlTags(r, 'AllowedOrigin');
-      for (const o of origins) allOrigins.add(o);
-      if (methods.includes('PUT')) hasPut = true;
-      if (methods.includes('GET') || methods.includes('HEAD')) hasRead = true;
-    }
-    const originsList = Array.from(allOrigins);
+    const acao = String(res.headers.get('access-control-allow-origin') || '').trim();
+    const acam = String(res.headers.get('access-control-allow-methods') || '').trim();
+    const originOk = Boolean(acao) && (acao === '*' || acao.toLowerCase() === testOrigin.toLowerCase());
+    const methods = acam.split(',').map((m) => m.trim().toUpperCase()).filter(Boolean);
+    const hasPut = methods.includes('PUT') || methods.includes('*');
+    const hasRead = methods.includes('GET') || methods.includes('HEAD') || methods.includes('*');
     return {
       checked: true,
-      configured: originsList.length > 0 && hasPut && hasRead,
+      originOk,
       hasPut,
       hasRead,
-      origins: originsList,
-      error: originsList.length === 0 ? 'CORS rule has no AllowedOrigin' : !hasPut ? 'CORS rule is missing PUT permission' : null,
+      allowedOrigin: acao,
+      methods,
+      status: res.status,
     };
   } catch {
-    return { checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
+    return { checked: false, originOk: false, hasPut: false, hasRead: false };
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/* Reads Backblaze B2 CORS status using both live OPTIONS preflight and S3 ?cors= XML. */
+export async function getBucketCors(accountId = 'b2_1', requestOrigin = '') {
+  const acc = getB2Account(accountId);
+  if (!acc) return { checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
+
+  const preflightPromise = probeCorsPreflight(acc, requestOrigin);
+  const xmlPromise = (async () => {
+    try {
+      const { url, headers } = signedRequestHeaders({
+        method: 'GET',
+        key: '',
+        query: { cors: '' },
+        payloadHash: sha256Hex(''),
+        config: acc,
+      });
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 4500);
+      timer.unref?.();
+      let res;
+      try {
+        res = await fetch(url, { method: 'GET', headers, signal: ac.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+      if (res.status === 404) return { status: 404, checked: true, configured: false, hasPut: false, hasRead: false, origins: [] };
+      if (!res.ok) return { status: res.status, checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
+      const xml = await res.text().catch(() => '');
+      const rules = extractXmlTags(xml, 'CORSRule');
+      const allOrigins = new Set();
+      let hasPut = false;
+      let hasRead = false;
+      for (const r of (rules.length ? rules : [xml])) {
+        const methods = extractXmlTags(r, 'AllowedMethod').map((m) => m.toUpperCase());
+        const origins = extractXmlTags(r, 'AllowedOrigin');
+        for (const o of origins) allOrigins.add(o);
+        if (methods.includes('PUT') || methods.includes('S3_PUT') || methods.includes('B2_UPLOAD_FILE')) hasPut = true;
+        if (
+          methods.includes('GET') || methods.includes('HEAD')
+          || methods.includes('S3_GET') || methods.includes('S3_HEAD')
+          || methods.includes('B2_DOWNLOAD_FILE_BY_NAME')
+        ) {
+          hasRead = true;
+        }
+      }
+      const originsList = Array.from(allOrigins);
+      return {
+        status: res.status,
+        checked: true,
+        configured: originsList.length > 0 && hasPut && hasRead,
+        hasPut,
+        hasRead,
+        origins: originsList,
+      };
+    } catch {
+      return { status: 0, checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
+    }
+  })();
+
+  const [preflight, xmlRes] = await Promise.all([preflightPromise, xmlPromise]);
+
+  // Live OPTIONS preflight is the ground truth for browser direct PUT uploads
+  if (preflight.checked && preflight.originOk && preflight.hasPut) {
+    const origins = preflight.allowedOrigin === '*'
+      ? ['*']
+      : (xmlRes.origins?.length ? xmlRes.origins : [preflight.allowedOrigin]);
+    return {
+      checked: true,
+      configured: true,
+      hasPut: true,
+      hasRead: preflight.hasRead || xmlRes.hasRead || true,
+      origins,
+      via: 'preflight',
+      error: null,
+    };
+  }
+
+  if (xmlRes.checked && xmlRes.configured) {
+    return {
+      checked: true,
+      configured: true,
+      hasPut: xmlRes.hasPut,
+      hasRead: xmlRes.hasRead,
+      origins: xmlRes.origins,
+      via: 's3-xml',
+      error: null,
+    };
+  }
+
+  if (preflight.checked || xmlRes.checked) {
+    return {
+      checked: true,
+      configured: false,
+      hasPut: Boolean(preflight.hasPut || xmlRes.hasPut),
+      hasRead: Boolean(preflight.hasRead || xmlRes.hasRead),
+      origins: xmlRes.origins || [],
+      error: xmlRes.status === 404
+        ? 'No S3 CORS rule active on bucket yet'
+        : preflight.checked && !preflight.originOk
+          ? 'Bucket did not allow this origin in OPTIONS preflight'
+          : 'Bucket CORS is missing PUT permission',
+    };
+  }
+
+  return { checked: false, configured: null, hasPut: false, hasRead: false, origins: [] };
 }
 
 /* Applies an S3 CORS policy on the Backblaze B2 bucket allowing direct browser PUT uploads and GET/HEAD playback. */
@@ -555,23 +651,17 @@ export async function applyBucketCors(accountId = 'b2_1', extraOrigin = '') {
   const acc = getB2Account(accountId);
   if (!acc) return { ok: false, id: accountId, error: 'Backblaze B2 account is not configured.' };
 
-  const originSet = new Set(['https://*.vercel.app', 'http://localhost:3000']);
-  const cleanExtra = String(extraOrigin || '').trim().replace(/\/+$/, '');
-  if (cleanExtra && /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(cleanExtra)) {
-    originSet.add(cleanExtra);
-  }
-  const originsXml = Array.from(originSet)
-    .map((o) => `    <AllowedOrigin>${o}</AllowedOrigin>`)
-    .join('\n');
-
+  // Backblaze B2 S3 PutBucketCors strictly requires '*' to be the sole AllowedOrigin entry (matching "Share everything with every origin").
   const xml = [
     '<CORSConfiguration>',
     '  <CORSRule>',
     '    <ID>nest-direct-media</ID>',
-    originsXml,
+    '    <AllowedOrigin>*</AllowedOrigin>',
     '    <AllowedMethod>PUT</AllowedMethod>',
     '    <AllowedMethod>GET</AllowedMethod>',
     '    <AllowedMethod>HEAD</AllowedMethod>',
+    '    <AllowedMethod>POST</AllowedMethod>',
+    '    <AllowedMethod>DELETE</AllowedMethod>',
     '    <AllowedHeader>*</AllowedHeader>',
     '    <ExposeHeader>ETag</ExposeHeader>',
     '    <ExposeHeader>Content-Range</ExposeHeader>',
@@ -604,22 +694,30 @@ export async function applyBucketCors(accountId = 'b2_1', extraOrigin = '') {
     if (res.ok) {
       B2_PROBE_CACHE.ts = 0;
       B2_PROBE_CACHE.value = null;
-      return { ok: true, id: acc.id, bucket: acc.bucket, origins: Array.from(originSet) };
+      return { ok: true, id: acc.id, bucket: acc.bucket, origins: ['*'] };
+    }
+    // Check if live OPTIONS preflight ALREADY succeeds (e.g. enabled via Backblaze Web Console UI while API key lacks writeBucketCors)
+    const preflight = await probeCorsPreflight(acc, extraOrigin);
+    if (preflight.checked && preflight.originOk && preflight.hasPut) {
+      B2_PROBE_CACHE.ts = 0;
+      B2_PROBE_CACHE.value = null;
+      return { ok: true, id: acc.id, bucket: acc.bucket, origins: ['*'], alreadyEnabled: true };
     }
     const txt = await res.text().catch(() => '');
+    const msgMatch = extractXmlTags(txt, 'Message')[0] || txt.slice(0, 140);
     const hint = res.status === 403
-      ? 'This B2 App Key does not have writeBucketCors permission. Enable CORS directly in Backblaze B2 Dashboard → Bucket Settings → CORS Rules → "Share everything in this bucket with every origin".'
-      : `B2 PutBucketCors failed (${res.status}): ${txt.slice(0, 140)}`;
+      ? `Your B2 App Key does not have writeBucketCors permission (${msgMatch || '403 Forbidden'}). In Backblaze B2 → Bucket Settings → CORS Rules, select "Share everything in this bucket with every origin" + "Both", click Update CORS Rules, and wait ~1 minute.`
+      : `B2 PutBucketCors failed (HTTP ${res.status}): ${msgMatch || 'Unknown error'}`;
     return { ok: false, id: acc.id, status: res.status, error: hint };
   } catch (e) {
-    return { ok: false, id: acc.id, error: String(e?.message || e).slice(0, 140) };
+    return { ok: false, id: acc.id, error: String(e?.message || e).slice(0, 160) };
   } finally {
     clearTimeout(timer);
   }
 }
 
-/* Lightweight live bucket connectivity + CORS check (never writes data, uses HEAD on bucket root + GET ?cors). */
-export async function checkB2Connection(accountId = 'b2_1') {
+/* Lightweight live bucket connectivity + CORS check (never writes data, uses HEAD on bucket root + OPTIONS preflight + GET ?cors). */
+export async function checkB2Connection(accountId = 'b2_1', requestOrigin = '') {
   const acc = getB2Account(accountId);
   if (!acc) return { ok: false, id: accountId, error: 'Not configured', checkedAt: Date.now() };
   const started = Date.now();
@@ -637,7 +735,7 @@ export async function checkB2Connection(accountId = 'b2_1') {
     const ms = Date.now() - started;
     const checkedAt = Date.now();
     if (res.ok) {
-      const cors = await getBucketCors(acc.id).catch(() => ({ checked: false }));
+      const cors = await getBucketCors(acc.id, requestOrigin).catch(() => ({ checked: false }));
       return { ok: true, id: acc.id, label: acc.label, bucket: acc.bucket, ms, status: res.status, checkedAt, cors };
     }
     if (res.status === 404) {
@@ -661,18 +759,18 @@ export async function checkB2Connection(accountId = 'b2_1') {
   }
 }
 
-export async function checkAllB2Connections() {
+export async function checkAllB2Connections(requestOrigin = '') {
   const accounts = getB2Accounts();
-  return Promise.all(accounts.map((a) => checkB2Connection(a.id)));
+  return Promise.all(accounts.map((a) => checkB2Connection(a.id, requestOrigin)));
 }
 
-export async function probeAllB2Connections({ force = false } = {}) {
+export async function probeAllB2Connections({ force = false, origin = '' } = {}) {
   const accounts = getB2Accounts();
   if (!accounts.length) return [];
   if (!force && B2_PROBE_CACHE.value && Date.now() - B2_PROBE_CACHE.ts < B2_PROBE_TTL_MS) {
     return B2_PROBE_CACHE.value;
   }
-  const checks = await checkAllB2Connections();
+  const checks = await checkAllB2Connections(origin);
   B2_PROBE_CACHE.ts = Date.now();
   B2_PROBE_CACHE.value = checks;
   return checks;

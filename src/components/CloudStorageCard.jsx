@@ -305,7 +305,7 @@ export default function CloudStorageCard() {
     setChecks(next);
   }, []);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async ({ keepError = false } = {}) => {
     try {
       const r = await fetch('/api/worker/status', { cache: 'no-store' });
       const j = await r.json().catch(() => ({}));
@@ -315,7 +315,7 @@ export default function CloudStorageCard() {
       }
       setSt(j);
       syncChecksFromPayload(j);
-      setErr('');
+      if (!keepError) setErr('');
     } catch (e) {
       setErr(e?.message || 'Could not load cloud backup status.');
     }
@@ -410,6 +410,7 @@ export default function CloudStorageCard() {
     setBusy(busyKey);
     setNote('');
     setErr('');
+    let hadActionErr = false;
     try {
       const r = await fetch('/api/worker/status', {
         method: 'POST',
@@ -435,7 +436,7 @@ export default function CloudStorageCard() {
               ? `${bad} Backblaze B2 bucket${bad === 1 ? '' : 's'} unreachable.`
               : missingCors
                 ? `Backblaze B2 connected, but ${missingCors} bucket${missingCors === 1 ? '' : 's'} need CORS enabled for direct uploads.`
-                : `Backblaze B2 connected (${j.checks.length} bucket${j.checks.length === 1 ? '' : 's'} online).`
+                : `Backblaze B2 connected (${j.checks.length} bucket${j.checks.length === 1 ? '' : 's'} online · CORS OK).`
         );
       } else if (action === 'fix-b2-cors') {
         if (Array.isArray(j.checks)) {
@@ -446,8 +447,13 @@ export default function CloudStorageCard() {
           setChecks(next);
         }
         if (j.ok) {
-          setNote(`CORS enabled on bucket ${j.bucket || extra.accountId}. Try uploading photos/videos now.`);
+          setNote(
+            j.alreadyEnabled
+              ? `CORS is already active on bucket ${j.bucket || extra.accountId}. Try uploading photos/videos now.`
+              : `CORS enabled on bucket ${j.bucket || extra.accountId}. Try uploading photos/videos now.`
+          );
         } else {
+          hadActionErr = true;
           setErr(j.error || 'Could not update Backblaze B2 CORS rule.');
         }
       } else if (action === 'check-render' && j.renderWorker) {
@@ -462,11 +468,17 @@ export default function CloudStorageCard() {
         if (rw.online && qRunningRef.current) stopQueue(false);
       } else if (action === 'mirror-db') {
         const tableCount = j.counts ? Object.keys(j.counts).length : 0;
-        setNote(j.ok ? `Backup Neon DB #2 mirrored (${tableCount} tables).` : (j.error || j.reason || 'Backup DB not configured.'));
+        const rowTotal = j.counts ? Object.values(j.counts).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+        if (j.ok) {
+          setNote(`Backup Neon DB #2 mirrored (${tableCount} tables · ${rowTotal.toLocaleString()} rows).`);
+        } else {
+          hadActionErr = true;
+          setErr(j.error || j.reason || 'Backup DB mirror failed.');
+        }
       } else if (okMsg) {
         setNote(okMsg);
       }
-      await load();
+      await load({ keepError: hadActionErr });
       await loadQueue();
     } catch (e) {
       setErr(e?.message || 'Action failed.');
@@ -707,7 +719,24 @@ export default function CloudStorageCard() {
                 <dt>Backup Neon DB #2</dt>
                 <dd>{err && !st ? 'Unknown' : backup.configured ? 'Connected' : 'Not attached'}</dd>
                 <dt>Last DB mirror</dt>
-                <dd>{fmtWhen(backup.lastSyncAt)}</dd>
+                <dd>
+                  {(() => {
+                    const rowsTotal = backup.lastCounts
+                      ? Object.values(backup.lastCounts).reduce((a, b) => a + (Number(b) || 0), 0)
+                      : 0;
+                    if (backup.running) return 'Mirroring…';
+                    if (backup.lastSyncAt) {
+                      const base = fmtWhen(backup.lastSyncAt);
+                      const suffix = backup.lastOk === false
+                        ? ' · last attempt failed'
+                        : backup.lastCounts
+                          ? ` · ${rowsTotal.toLocaleString()} rows`
+                          : '';
+                      return `${base}${suffix}`;
+                    }
+                    return backup.lastOk === false ? `Failed (${fmtWhen(backup.lastAttemptAt)})` : 'Not yet';
+                  })()}
+                </dd>
                 <dt>Active read DB</dt>
                 <dd>{backup.readingFallback ? 'Backup DB #2' : 'Primary DB #1'}</dd>
               </dl>

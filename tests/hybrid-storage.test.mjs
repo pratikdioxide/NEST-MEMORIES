@@ -290,5 +290,18 @@ test('webMediaFlags turns Telegram streaming off on APP_ROLE=web and signals pre
   );
 });
 
+test('backupDbStatus returns persisted mirror metadata shape safely', async () => {
+  const { backupDbStatus } = await import('../src/server/dbBackup.js');
+  const st = await backupDbStatus();
+  assert.equal(typeof st.configured, 'boolean');
+  assert.equal(typeof st.running, 'boolean');
+  assert.ok('lastSyncAt' in st);
+  assert.ok('lastAttemptAt' in st);
+  assert.ok('lastOk' in st);
+  assert.ok('lastError' in st);
+  assert.ok('lastCounts' in st);
+  assert.equal(typeof st.readingFallback, 'boolean');
+});
+
 
 
