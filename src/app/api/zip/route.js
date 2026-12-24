@@ -8,7 +8,7 @@ import { VAULT_COOKIE, verifyVaultToken } from '../../../server/vault';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 3600;
+export const maxDuration = 300;
 
 const json = (body, status) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 

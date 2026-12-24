@@ -22,7 +22,7 @@ import { USERS } from '../../../../../core/users';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 600;
+export const maxDuration = 300;
 
 const ROTATE_MAX_BYTES = Number(process.env.ROTATE_MAX_MB || process.env.SPRITE_MAX_MB || 500) * 1024 * 1024;
 const ACTIVE = (globalThis.__nestVideoRotateActive = globalThis.__nestVideoRotateActive || new Set());

@@ -13,7 +13,7 @@ import { VAULT_COOKIE, verifyVaultToken } from '../../../../server/vault';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 3600;
+export const maxDuration = 300;
 
 async function resolveMedia(req, params) {
   const auth = await verifyServerSession(req.cookies.get(COOKIE)?.value);
