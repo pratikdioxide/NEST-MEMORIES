@@ -221,8 +221,8 @@ function summarizeB2AccountHealth(acc, chk, currentOrigin = '') {
         label: 'CORS missing',
         meta: `Connected (${chk.ms} ms) · Direct browser uploads blocked until bucket CORS allows PUT & GET.`,
         fixes: [
-          'Click Enable CORS below to configure S3 CORS automatically.',
-          'Or in Backblaze B2 → Bucket Settings → CORS Rules, select "Share everything in this bucket with every origin".',
+          'Click Enable CORS below to allow browser uploads.',
+          'The CORS options on the Backblaze website only allow downloads, so they will not clear this warning.',
         ],
       };
     }
@@ -232,7 +232,7 @@ function summarizeB2AccountHealth(acc, chk, currentOrigin = '') {
         needsCors: true,
         label: 'CORS mismatch',
         meta: `Connected (${chk.ms} ms) · Bucket CORS does not include ${currentOrigin}.`,
-        fixes: ['Click Enable CORS below to add *.vercel.app and this origin automatically.'],
+        fixes: ['Click Enable CORS below to allow this origin automatically.'],
       };
     }
   }
