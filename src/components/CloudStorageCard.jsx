@@ -51,10 +51,11 @@ function summarizeB2Health(b2, checksById) {
     return {
       state: 'bad',
       label: 'Not configured',
-      meta: 'No Backblaze B2 credentials set on the server.',
+      meta: 'No Backblaze B2 credentials detected on this running deployment.',
       fixes: [
         'Create a private Backblaze B2 bucket + S3 App Key.',
-        'Add B2_KEY_ID, B2_APPLICATION_KEY, B2_BUCKET, B2_ENDPOINT, and B2_REGION to Vercel and Render env vars, then redeploy.',
+        'Add B2_KEY_ID, B2_APPLICATION_KEY, B2_BUCKET, B2_ENDPOINT, and B2_REGION to Vercel and Render env vars.',
+        'If you already added them in Vercel Settings, go to Deployments → Redeploy so live traffic picks them up.',
         'Add the CORS rule from README to your bucket so direct uploads & previews work.',
       ],
     };
@@ -93,9 +94,9 @@ function summarizeB2Health(b2, checksById) {
   } else if (/bucket not found|404/i.test(firstErr)) {
     fixes.push('Check B2_BUCKET spelling and confirm B2_ENDPOINT / B2_REGION match that bucket.');
   } else {
-    fixes.push('Verify B2_ENDPOINT (e.g. https://s3.us-west-004.backblazeb2.com) and B2_REGION in Vercel & Render env.');
+    fixes.push('Verify B2_ENDPOINT (e.g. https://s3.us-east-005.backblazeb2.com) and B2_REGION in Vercel & Render env.');
   }
-  fixes.push('Make sure the exact same B2_* env vars exist in both Vercel and Render.');
+  fixes.push('Make sure the exact same B2_* env vars exist in both Vercel and Render, then redeploy if updated.');
 
   return {
     state: okCount > 0 ? 'warn' : 'bad',
@@ -105,20 +106,31 @@ function summarizeB2Health(b2, checksById) {
   };
 }
 
-function summarizeRenderHealth(rw) {
+function summarizeRenderHealth(rw, st) {
   if (!rw || !rw.configured) {
     return {
       state: 'bad',
       label: 'Not configured',
-      meta: 'RENDER_WORKER_URL is not set on Vercel.',
+      meta: 'RENDER_WORKER_URL is not detected on this running deployment.',
       fixes: [
         'Deploy the worker service on Render (APP_ROLE=worker) using render.yaml.',
-        'Set RENDER_WORKER_URL and WORKER_SECRET in Vercel env vars and redeploy.',
-        'Until then, new web uploads still save directly to Backblaze B2.',
+        'Set RENDER_WORKER_URL and WORKER_SECRET in Vercel env vars.',
+        'Already added them in Vercel? Go to Deployments → Redeploy — Vercel keeps old env vars until a new deploy runs.',
       ],
     };
   }
   if (rw.online) {
+    const missingSecret = !rw.self && st?.hasWorkerSecret === false;
+    if (missingSecret) {
+      return {
+        state: 'warn',
+        label: `Online (missing secret)`,
+        meta: `Render responded in ${rw.latencyMs ?? 0} ms, but WORKER_SECRET is missing on Vercel.`,
+        fixes: [
+          'Add matching WORKER_SECRET to both Vercel and Render env vars and redeploy so Vercel can wake Render on new uploads.',
+        ],
+      };
+    }
     return {
       state: 'ok',
       label: rw.self ? 'Connected (local)' : `Connected · ${rw.latencyMs ?? 0} ms`,
@@ -134,6 +146,9 @@ function summarizeRenderHealth(rw) {
     'If sleeping on Render free tier, click Check Render or point UptimeRobot at YOUR_RENDER_URL/api/ping (every 5 min).',
     'While offline: web uploads still go straight to Backblaze B2, and this browser builds previews & 5×5 sprites 1-by-1 below.',
   ];
+  if (st?.hasWorkerSecret === false) {
+    fixes.unshift('Also set WORKER_SECRET on both Vercel and Render (missing on Vercel right now) and redeploy.');
+  }
   return {
     state: 'bad',
     label: 'Disconnected / Off',
@@ -189,7 +204,10 @@ export default function CloudStorageCard() {
     try {
       const r = await fetch('/api/worker/status', { cache: 'no-store' });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'Could not load cloud backup status.');
+      if (!r.ok) {
+        const msg = j.error || r.statusText || 'Could not load cloud backup status.';
+        throw new Error(`HTTP ${r.status}: ${msg}`);
+      }
       setSt(j);
       syncChecksFromPayload(j);
       setErr('');
@@ -383,13 +401,56 @@ export default function CloudStorageCard() {
 
   if (!admin || (!st && !err)) return null;
 
+  if (!st && err) {
+    return (
+      <section className="card-a m-storage m-cloud">
+        <div className="ss-head">
+          <div className="cs-head-row">
+            <h2 className="vp-title">Cloud backup &amp; sync</h2>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={Boolean(busy)}
+              onClick={() => { load(); loadQueue(); }}
+            >
+              <Icon name="refresh" size={14} strokeWidth={2.2} />Retry
+            </button>
+          </div>
+        </div>
+        <div className="cs-sections" role="alert">
+          <div className="cs-conn-card is-bad">
+            <div className="cs-conn-top">
+              <div className="cs-conn-name">
+                <GlowDot state="bad" />
+                <strong>Could not read Cloud Backup &amp; Sync status</strong>
+              </div>
+              <span className="cs-conn-state is-bad">
+                <GlowDot state="bad" size="sm" />
+                Status Error
+              </span>
+            </div>
+            <p className="cs-conn-meta">{err}</p>
+            <div className="cs-fix">
+              <strong>What to do:</strong>
+              <ul>
+                <li>If you just added or updated Vercel Environment Variables (RENDER_WORKER_URL, WORKER_SECRET, B2_*, DATABASE_URL_BACKUP), click <strong>Deployments → Redeploy</strong> in Vercel so live traffic uses them.</li>
+                <li>Make sure you are signed in as Admin, then click <strong>Retry</strong> above.</li>
+                <li>If this shows HTTP 500 or 504, check your Vercel Function Logs for <code>/api/worker/status</code>.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   const b2 = st?.b2 || { configured: false, accounts: [], needsMoreSpace: true, allFull: false, nextSlot: 1, nextSlotPrefix: 'B2_' };
   const accounts = Array.isArray(b2.accounts) ? b2.accounts : [];
   const counts = st?.counts || {};
   const backup = st?.backupDb || {};
   const rw = st?.renderWorker || null;
   const b2Health = summarizeB2Health(b2, checks);
-  const renderHealth = summarizeRenderHealth(rw);
+  const renderHealth = summarizeRenderHealth(rw, st);
 
   const nextPrefix = b2.nextSlotPrefix || 'B2_';
   const nextSlot = b2.nextSlot || (accounts.length + 1);
@@ -420,6 +481,37 @@ export default function CloudStorageCard() {
           </button>
         </div>
       </div>
+
+      {(err || st?.dbError || note) && (
+        <div className="cs-banners">
+          {err && (
+            <div className="cs-alert is-full" role="alert">
+              <Icon name="alert" size={16} strokeWidth={2.2} />
+              <div>
+                <strong>Refresh error</strong>
+                <p>{err}</p>
+              </div>
+            </div>
+          )}
+          {st?.dbError && (
+            <div className="cs-alert is-full" role="alert">
+              <Icon name="alert" size={16} strokeWidth={2.2} />
+              <div>
+                <strong>Database query issue</strong>
+                <p>{st.dbError}</p>
+              </div>
+            </div>
+          )}
+          {note && (
+            <div className="cs-alert" role="status">
+              <Icon name="check" size={16} strokeWidth={2.2} />
+              <div>
+                <p style={{ margin: 0 }}>{note}</p>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="cs-sections" role="status">
         {/* SECTION 1: LIVE CONNECTIONS (completely separated from storage & sync boxes) */}
@@ -772,14 +864,14 @@ export default function CloudStorageCard() {
             <div className="cs-box">
               <div className="cs-box-head">
                 <strong>
-                  <GlowDot state={backup.configured ? (backup.lastError ? 'warn' : 'ok') : 'bad'} size="sm" />
+                  <GlowDot state={st?.dbError ? 'bad' : backup.configured ? (backup.lastError ? 'warn' : 'ok') : 'bad'} size="sm" />
                   Dual Neon Databases
                 </strong>
                 <span>Role: {st?.role || 'all'}</span>
               </div>
               <dl className="cs-kv">
                 <dt>Primary Neon DB #1</dt>
-                <dd>{backup.readingFallback ? 'Fallback active' : 'Connected'}</dd>
+                <dd>{st?.dbError ? 'Error' : backup.readingFallback ? 'Fallback active' : st?.hasPrimaryDb === false ? 'Not set' : 'Connected'}</dd>
                 <dt>Backup Neon DB #2</dt>
                 <dd>{backup.configured ? 'Connected' : 'Not attached'}</dd>
                 <dt>Last DB mirror</dt>
@@ -790,7 +882,7 @@ export default function CloudStorageCard() {
               {!backup.configured && (
                 <div className="cs-fix">
                   <strong>What to do:</strong>
-                  Create a 2nd Neon database and add its URL as DATABASE_URL_BACKUP in Vercel and Render, then click Mirror DB #2.
+                  Create a 2nd Neon database and add its URL as DATABASE_URL_BACKUP in Vercel and Render (redeploy if just added), then click Mirror DB #2.
                 </div>
               )}
               {backup.lastError && <p className="hint">Backup DB note: {backup.lastError}</p>}
@@ -810,11 +902,9 @@ export default function CloudStorageCard() {
           </div>
         </div>
 
-        {(note || st?.lastError || err) && (
+        {st?.lastError && (
           <div className="cs-section">
-            {note && <p className="hint">{note}</p>}
-            {st?.lastError && <p className="hint">Last sync issue: {st.lastError}</p>}
-            {err && <p className="hint">{err}</p>}
+            <p className="hint">Last sync issue: {st.lastError}</p>
           </div>
         )}
       </div>

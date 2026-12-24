@@ -218,3 +218,24 @@ test('probeRenderWorker reports local online, not-configured, and rejects bad pr
     if (prevUrl === undefined) delete process.env.RENDER_WORKER_URL; else process.env.RENDER_WORKER_URL = prevUrl;
   }
 });
+
+test('hasWorkerSecretEnv and hasRenderUrlEnv check trimmed env vars cleanly', async () => {
+  const { hasWorkerSecretEnv, hasRenderUrlEnv } = await import('../src/server/renderProbe.js');
+  const prevSecret = process.env.WORKER_SECRET;
+  const prevUrl = process.env.RENDER_WORKER_URL;
+  try {
+    process.env.WORKER_SECRET = '   ';
+    process.env.RENDER_WORKER_URL = '';
+    assert.equal(hasWorkerSecretEnv(), false);
+    assert.equal(hasRenderUrlEnv(), false);
+
+    process.env.WORKER_SECRET = 'super-secret-value';
+    process.env.RENDER_WORKER_URL = 'https://nest-worker.onrender.com';
+    assert.equal(hasWorkerSecretEnv(), true);
+    assert.equal(hasRenderUrlEnv(), true);
+  } finally {
+    if (prevSecret === undefined) delete process.env.WORKER_SECRET; else process.env.WORKER_SECRET = prevSecret;
+    if (prevUrl === undefined) delete process.env.RENDER_WORKER_URL; else process.env.RENDER_WORKER_URL = prevUrl;
+  }
+});
+

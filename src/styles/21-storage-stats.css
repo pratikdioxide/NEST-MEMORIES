@@ -811,6 +811,15 @@
   gap: 2px;
 }
 
+.cs-banners {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.cs-banners .cs-alert {
+  margin-top: 0;
+}
+
 @media (max-width: 700px) {
   .cs-conn-grid { grid-template-columns: 1fr; }
 }

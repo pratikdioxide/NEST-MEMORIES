@@ -8,7 +8,7 @@ import { dbConfigured, query } from '../../../../server/db';
 import { b2Configured, isValidB2AccountId, presignGetUrl } from '../../../../server/b2';
 import { clearAccessCache } from '../../../../server/library';
 import { requireApiUser } from '../../../../server/sessions';
-import { probeRenderWorker } from '../../../../server/syncWorker';
+import { probeRenderWorker } from '../../../../server/renderProbe';
 import { isAdmin } from '../../../../core/users';
 import { isSafeB2Key, shouldGenerateInBrowser } from '../../../../core/mediaPolicy.mjs';
 

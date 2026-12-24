@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { requireApiUser } from '../../../../server/sessions';
 import { b2Configured, getB2Account, getB2Accounts, presignPutUrl, selectB2Account } from '../../../../server/b2';
-import { getB2UsageByAccount } from '../../../../server/syncWorker';
+import { getB2UsageByAccount } from '../../../../server/cloudStatus';
 import { USERS } from '../../../../core/users';
 import { isAllowedUploadMime, MAX_UPLOAD_BYTES, buildSafeB2Key, safeUploadMime } from '../../../../core/mediaPolicy.mjs';
 

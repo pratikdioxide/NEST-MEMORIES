@@ -15,7 +15,7 @@ import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from '../
 import { unauthorizedResponse, verifyServerSession } from '../../../../../server/sessions';
 import { getSpritesEnabled } from '../../../../../server/spriteSetting';
 import { isAdmin } from '../../../../../core/users';
-import { probeRenderWorker } from '../../../../../server/syncWorker';
+import { probeRenderWorker } from '../../../../../server/renderProbe';
 import { VAULT_COOKIE, verifyVaultToken } from '../../../../../server/vault';
 
 export const runtime = 'nodejs';

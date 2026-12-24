@@ -1,10 +1,18 @@
-/* Zero-dependency live Render worker ON/OFF auto-detection probe.
+/* Zero-dependency live Render worker ON/OFF auto-detection probe & wake notifier.
    - Local / worker roles ('worker', 'all') report online (self).
    - Web role ('web') pings RENDER_WORKER_URL/api/ping with a 3.5s timeout and caches result for 25s.
    - Validates URL strictly (http/https from server env only; never accepts user-supplied URLs). */
 const g = globalThis;
 const RENDER_PROBE_CACHE = (g.__nestRenderProbe = g.__nestRenderProbe || { ts: 0, value: null });
 const RENDER_PROBE_TTL_MS = 25000;
+
+export function hasRenderUrlEnv() {
+  return Boolean(String(process.env.RENDER_WORKER_URL || '').trim());
+}
+
+export function hasWorkerSecretEnv() {
+  return Boolean(String(process.env.WORKER_SECRET || '').trim());
+}
 
 export async function probeRenderWorker({ force = false } = {}) {
   const role = String(process.env.APP_ROLE || 'all').trim().toLowerCase() || 'all';
@@ -105,4 +113,28 @@ export async function probeRenderWorker({ force = false } = {}) {
   RENDER_PROBE_CACHE.ts = Date.now();
   RENDER_PROBE_CACHE.value = result;
   return result;
+}
+
+/* Safe non-blocking wake call from Vercel -> Render worker (uses env-configured server URL + shared secret only). */
+export function notifyRemoteWorker(reason = 'change') {
+  const base = String(process.env.RENDER_WORKER_URL || '').trim().replace(/\/+$/, '');
+  const secret = String(process.env.WORKER_SECRET || '').trim();
+  if (!base || !secret) return;
+  let target;
+  try {
+    const u = new URL(`${base}/api/worker/wake`);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return;
+    target = u.toString();
+  } catch {
+    return;
+  }
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), 3000);
+  t.unref?.();
+  fetch(target, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-worker-secret': secret },
+    body: JSON.stringify({ reason: String(reason).slice(0, 40) }),
+    signal: ac.signal,
+  }).catch(() => {}).finally(() => clearTimeout(t));
 }

@@ -16,8 +16,9 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { query } from './db';
-import { b2Configured, b2PublicStatus, getB2Accounts, getObjectToFile, putObjectFromFile, selectB2Account } from './b2';
-import { backupDbStatus, syncBackupDb } from './dbBackup';
+import { b2Configured, getB2Accounts, getObjectToFile, putObjectFromFile, selectB2Account } from './b2';
+import { getB2UsageByAccount, getCloudOverview } from './cloudStatus';
+import { syncBackupDb } from './dbBackup';
 import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
 import { buildSafeB2Key, safeUploadMime, SERVER_MEDIA_MAX_BYTES, shouldGenerateInBrowser } from '../core/mediaPolicy.mjs';
 import { makeImageThumb, makeThumb, THUMB_VERSION } from './thumbBuild.mjs';
@@ -85,17 +86,7 @@ async function generatePreviewOnServer({ filePath, dir, kind, duration = 0, size
   return makeImageThumb({ bin, file: filePath, dir });
 }
 
-export async function getB2UsageByAccount() {
-  const { rows } = await query(
-    `select coalesce(nullif(b2_account, ''), 'b2_1') as acc, coalesce(sum(size), 0)::bigint as bytes
-     from photos
-     where b2_key is not null and deleted_at is null
-     group by 1`
-  );
-  const out = {};
-  for (const r of rows) out[r.acc] = Number(r.bytes) || 0;
-  return out;
-}
+export { getB2UsageByAccount };
 
 /* ---------- Direction 1: Backblaze B2 -> Telegram ---------- */
 async function nextPendingToTelegram() {
@@ -345,42 +336,7 @@ async function syncOneTelegramToB2(row) {
 }
 
 /* ---------- Status & Queue ---------- */
-export async function syncWorkerStatus() {
-  const [{ rows }, usageByAccount] = await Promise.all([
-    query(
-      `select
-         count(*)::int as total,
-         count(*) filter (where b2_key is not null)::int as in_b2,
-         count(*) filter (where tg_msg_id > 0)::int as in_tg,
-         count(*) filter (where b2_key is not null and (tg_msg_id <= 0 or tg_sync_status = 'pending'))::int as pending_to_tg,
-         count(*) filter (where tg_msg_id > 0 and (b2_key is null or b2_sync_status = 'pending'))::int as pending_to_b2,
-         count(*) filter (where coalesce(sync_tries, 0) >= $1)::int as failed
-       from photos
-       where deleted_at is null`,
-      [MAX_TRIES]
-    ),
-    getB2UsageByAccount(),
-  ]);
-  const s = rows[0] || {};
-  return {
-    b2: b2PublicStatus(usageByAccount),
-    b2Configured: b2Configured(),
-    telegramConfigured: telegramConfigured(),
-    busy: ST.busy,
-    current: ST.current,
-    lastError: ST.lastError,
-    maxServerMb: Math.round(SERVER_MEDIA_MAX_BYTES / 1048576),
-    counts: {
-      total: s.total || 0,
-      inB2: s.in_b2 || 0,
-      inTelegram: s.in_tg || 0,
-      pendingToTelegram: s.pending_to_tg || 0,
-      pendingToB2: s.pending_to_b2 || 0,
-      failed: s.failed || 0,
-    },
-    backupDb: backupDbStatus(),
-  };
-}
+export { getCloudOverview as syncWorkerStatus };
 
 function wake(ms = 1200) {
   if (ST.timer) { clearTimeout(ST.timer); ST.timer = null; }
@@ -446,31 +402,7 @@ export function wakeSyncWorker() {
   if (!ST.busy) wake(1200);
 }
 
-export { probeRenderWorker } from './renderProbe';
-
-/* Safe non-blocking wake call from Vercel -> Render worker (uses env-configured server URL + shared secret only). */
-export function notifyRemoteWorker(reason = 'change') {
-  const base = String(process.env.RENDER_WORKER_URL || '').trim().replace(/\/+$/, '');
-  const secret = String(process.env.WORKER_SECRET || '').trim();
-  if (!base || !secret) return;
-  let target;
-  try {
-    const u = new URL(`${base}/api/worker/wake`);
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return;
-    target = u.toString();
-  } catch {
-    return;
-  }
-  const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), 3000);
-  t.unref?.();
-  fetch(target, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-worker-secret': secret },
-    body: JSON.stringify({ reason: String(reason).slice(0, 40) }),
-    signal: ac.signal,
-  }).catch(() => {}).finally(() => clearTimeout(t));
-}
+export { notifyRemoteWorker, probeRenderWorker } from './renderProbe';
 
 export function startSyncWorker() {
   if (ST.started) return;

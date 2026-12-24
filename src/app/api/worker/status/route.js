@@ -1,5 +1,7 @@
 /* Reports hybrid architecture sync status (multi-account Backblaze B2, Telegram sync queues, Dual Neon DB mirror).
    Requires either valid WORKER_SECRET header or an authenticated admin session.
+   Fault-isolated: never loads heavy worker/ffmpeg/GramJS dependencies on Vercel, and never fails the whole
+   status response if a single sub-check (DB, Render probe, or B2 HEAD) has an issue.
    Never exposes secret keys or connection strings to the browser. */
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
@@ -7,7 +9,8 @@ import { requireApiUser } from '../../../../server/sessions';
 import { isAdmin } from '../../../../core/users';
 import { getAppRole, shouldRunWorkers } from '../../../../core/mediaPolicy.mjs';
 import { probeAllB2Connections } from '../../../../server/b2';
-import { notifyRemoteWorker, probeRenderWorker, syncWorkerStatus, wakeSyncWorker } from '../../../../server/syncWorker';
+import { getCloudOverview } from '../../../../server/cloudStatus';
+import { hasRenderUrlEnv, notifyRemoteWorker, probeRenderWorker } from '../../../../server/renderProbe';
 import { syncBackupDb } from '../../../../server/dbBackup';
 
 export const runtime = 'nodejs';
@@ -32,32 +35,64 @@ async function authorize(req) {
 
 export async function GET(req) {
   const auth = await authorize(req);
-  if (!auth.ok) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
-  try {
-    const [sync, renderWorker, b2Checks] = await Promise.all([
-      syncWorkerStatus(),
-      probeRenderWorker(),
-      probeAllB2Connections(),
-    ]);
-    return NextResponse.json(
-      {
-        role: getAppRole(process.env.APP_ROLE),
-        renderWorkerConfigured: renderWorker.configured,
-        renderWorker,
-        b2Checks,
-        ...sync,
-      },
-      { headers: { 'Cache-Control': 'no-store' } }
-    );
-  } catch (e) {
-    console.error('[worker/status] failed:', e?.message || e);
-    return NextResponse.json({ error: 'Could not read sync status.' }, { status: 500 });
+  if (!auth.ok) {
+    return NextResponse.json({ error: 'Unauthorized (sign in as admin)' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
   }
+
+  const [syncRes, renderRes, b2Res] = await Promise.allSettled([
+    getCloudOverview(),
+    probeRenderWorker(),
+    probeAllB2Connections(),
+  ]);
+
+  const sync = syncRes.status === 'fulfilled'
+    ? syncRes.value
+    : {
+      b2: { configured: false, accounts: [], needsMoreSpace: true, allFull: false, nextSlot: 1, nextSlotPrefix: 'B2_' },
+      b2Configured: false,
+      telegramConfigured: false,
+      hasRenderUrl: hasRenderUrlEnv(),
+      hasWorkerSecret: Boolean(String(process.env.WORKER_SECRET || '').trim()),
+      hasPrimaryDb: Boolean(String(process.env.DATABASE_URL || '').trim()),
+      busy: false,
+      current: null,
+      lastError: null,
+      dbError: String(syncRes.reason?.message || syncRes.reason || 'Status read failed').slice(0, 180),
+      counts: { total: 0, inB2: 0, inTelegram: 0, pendingToTelegram: 0, pendingToB2: 0, failed: 0 },
+      backupDb: {},
+    };
+
+  const renderWorker = renderRes.status === 'fulfilled'
+    ? renderRes.value
+    : {
+      configured: hasRenderUrlEnv(),
+      self: false,
+      online: false,
+      status: 'offline',
+      latencyMs: null,
+      checkedAt: Date.now(),
+      error: String(renderRes.reason?.message || 'Render probe failed').slice(0, 140),
+    };
+
+  const b2Checks = b2Res.status === 'fulfilled' ? b2Res.value : [];
+
+  return NextResponse.json(
+    {
+      role: getAppRole(process.env.APP_ROLE),
+      renderWorkerConfigured: Boolean(renderWorker?.configured),
+      renderWorker,
+      b2Checks,
+      ...sync,
+    },
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 }
 
 export async function POST(req) {
   const auth = await authorize(req);
-  if (!auth.ok) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
+  if (!auth.ok) {
+    return NextResponse.json({ error: 'Unauthorized (sign in as admin)' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
+  }
   let body = {};
   try { body = await req.json(); } catch {}
   if (body?.action === 'mirror-db') {
@@ -73,8 +108,12 @@ export async function POST(req) {
     return NextResponse.json({ ok: true, renderWorker }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (body?.action === 'wake') {
-    if (shouldRunWorkers(process.env.APP_ROLE)) wakeSyncWorker();
-    else notifyRemoteWorker('dashboard');
+    if (shouldRunWorkers(process.env.APP_ROLE)) {
+      const { wakeSyncWorker } = await import('../../../../server/syncWorker');
+      wakeSyncWorker();
+    } else {
+      notifyRemoteWorker('dashboard');
+    }
     return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
   }
   return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });
