@@ -98,7 +98,9 @@ async function photoAccessUncached(me, id, vaultUnlocked = false) {
   const admin = USERS[me]?.role === 'admin';
   const shared = Array.isArray(r.shared_with) && r.shared_with.includes(me); // the admin shared this one with me
   if (!admin && r.owner !== me && r.album_owner !== me && !shared) return { value: 'denied', cacheable: true };
-  return { value: r, cacheable: true };
+  // Don't remember a row whose preview or sprites are still being built: another server instance may save them any moment.
+  const complete = Boolean(r.b2_thumb_key || r.thumb_msg_id) && (r.kind !== 'video' || Boolean(r.sprite_meta));
+  return { value: r, cacheable: complete };
 }
 
 /* The photos of a zip download that this user may see, keyed by id (one query for the whole batch). */
