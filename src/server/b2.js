@@ -245,7 +245,8 @@ function signingKey(secret, dateStamp, region, service = 's3') {
 function buildCanonicalQuery(params) {
   return Object.entries(params)
     .filter(([, v]) => v !== undefined && v !== null)
-    .sort(([a, av], [b, bv]) => (a === b ? String(av).localeCompare(String(bv)) : a.localeCompare(b)))
+    // AWS signatures need byte order ("X-Amz-*" before "response-*"); localeCompare ignores case and breaks them.
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(String(v))}`)
     .join('&');
 }
