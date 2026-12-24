@@ -461,15 +461,19 @@ export async function deleteObject(key, accountId = 'b2_1') {
   return true;
 }
 
+const B2_PROBE_CACHE = (g.__nestB2Probe = g.__nestB2Probe || { ts: 0, value: null });
+const B2_PROBE_TTL_MS = 25000;
+
 /* Lightweight live bucket connectivity check (never writes data, uses HEAD on bucket root). */
 export async function checkB2Connection(accountId = 'b2_1') {
   const acc = getB2Account(accountId);
-  if (!acc) return { ok: false, error: 'Not configured' };
+  if (!acc) return { ok: false, id: accountId, error: 'Not configured', checkedAt: Date.now() };
   const started = Date.now();
   try {
     const { url, headers } = signedRequestHeaders({ method: 'HEAD', key: '', payloadHash: sha256Hex(''), config: acc });
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 8000);
+    const timer = setTimeout(() => ac.abort(), 5000);
+    timer.unref?.();
     let res;
     try {
       res = await fetch(url, { method: 'HEAD', headers, signal: ac.signal });
@@ -477,17 +481,44 @@ export async function checkB2Connection(accountId = 'b2_1') {
       clearTimeout(timer);
     }
     const ms = Date.now() - started;
-    if (res.ok || res.status === 404) return { ok: true, id: acc.id, ms, status: res.status };
-    if (res.status === 403) return { ok: false, id: acc.id, ms, error: 'Access denied (check key ID, app key, and bucket name).' };
-    return { ok: false, id: acc.id, ms, error: `HTTP ${res.status}` };
+    const checkedAt = Date.now();
+    if (res.ok) return { ok: true, id: acc.id, label: acc.label, bucket: acc.bucket, ms, status: res.status, checkedAt };
+    if (res.status === 404) {
+      return { ok: false, id: acc.id, label: acc.label, bucket: acc.bucket, ms, status: 404, checkedAt, error: 'Bucket not found (check B2_BUCKET and B2_ENDPOINT).' };
+    }
+    if (res.status === 403) {
+      return { ok: false, id: acc.id, label: acc.label, bucket: acc.bucket, ms, status: 403, checkedAt, error: 'Access denied (check B2_KEY_ID, B2_APPLICATION_KEY, and bucket permissions).' };
+    }
+    return { ok: false, id: acc.id, label: acc.label, bucket: acc.bucket, ms, status: res.status, checkedAt, error: `HTTP ${res.status}` };
   } catch (e) {
-    return { ok: false, id: acc.id, ms: Date.now() - started, error: String(e?.message || e).slice(0, 140) };
+    const isAbort = e?.name === 'AbortError';
+    return {
+      ok: false,
+      id: acc.id,
+      label: acc.label,
+      bucket: acc.bucket,
+      ms: Date.now() - started,
+      checkedAt: Date.now(),
+      error: isAbort ? 'Timed out (check B2_ENDPOINT / B2_REGION)' : String(e?.message || e).slice(0, 140),
+    };
   }
 }
 
 export async function checkAllB2Connections() {
   const accounts = getB2Accounts();
   return Promise.all(accounts.map((a) => checkB2Connection(a.id)));
+}
+
+export async function probeAllB2Connections({ force = false } = {}) {
+  const accounts = getB2Accounts();
+  if (!accounts.length) return [];
+  if (!force && B2_PROBE_CACHE.value && Date.now() - B2_PROBE_CACHE.ts < B2_PROBE_TTL_MS) {
+    return B2_PROBE_CACHE.value;
+  }
+  const checks = await checkAllB2Connections();
+  B2_PROBE_CACHE.ts = Date.now();
+  B2_PROBE_CACHE.value = checks;
+  return checks;
 }
 
 export { pipeline };

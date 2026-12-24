@@ -2,8 +2,10 @@
    can be restored. After that it is wiped from the database for good, or earlier when someone presses "Delete forever" on the bin page.
 
    STRICT RULE: nothing in this file (or anywhere in the website) ever deletes a message from Telegram. The photos and videos stay in the
-   channel forever. When an item is wiped, its Telegram message ids go on the `tg_ignored` list so the channel watcher does not import it again. */
+   channel forever. When an item is wiped permanently, its Backblaze B2 copies (original, thumbnail, and sprites) are deleted to free
+   B2 space, and its Telegram message ids go on the `tg_ignored` list so the channel watcher does not import it again. */
 import { query, tx } from './db';
+import { b2Configured, deleteObject, isValidB2AccountId } from './b2';
 import { ignoreMessages } from './telegram';
 import { USERS } from '../core/users';
 import { repairCovers } from './covers';
@@ -11,6 +13,50 @@ import { repairCovers } from './covers';
 const g = globalThis;
 export const KEEP_DAYS = 30;
 const str = (v, max) => String(v ?? '').slice(0, max);
+
+function collectB2Targets(rows) {
+  const seen = new Set();
+  const out = [];
+  const add = (key, accountId) => {
+    const k = String(key || '').trim();
+    if (!k) return;
+    const acc = isValidB2AccountId(accountId) ? accountId : 'b2_1';
+    const sig = `${acc}:${k}`;
+    if (seen.has(sig)) return;
+    seen.add(sig);
+    out.push({ key: k, accountId: acc });
+  };
+  for (const r of rows || []) {
+    const acc = isValidB2AccountId(r.b2_account) ? r.b2_account : 'b2_1';
+    add(r.b2_key, acc);
+    add(r.b2_thumb_key, acc);
+    if (Array.isArray(r.b2_sprite_keys)) {
+      for (const sk of r.b2_sprite_keys) add(sk, acc);
+    }
+    if (Array.isArray(r.sprite_meta?.sheets)) {
+      for (const s of r.sprite_meta.sheets) {
+        add(s?.b2Key, s?.b2Account || acc);
+      }
+    }
+  }
+  return out;
+}
+
+async function deleteB2Targets(targets) {
+  if (!targets.length || !b2Configured()) return;
+  const CONCURRENCY = 4;
+  for (let i = 0; i < targets.length; i += CONCURRENCY) {
+    const slice = targets.slice(i, i + CONCURRENCY);
+    const results = await Promise.allSettled(
+      slice.map((t) => deleteObject(t.key, t.accountId))
+    );
+    for (let j = 0; j < results.length; j += 1) {
+      if (results[j].status === 'rejected') {
+        console.error('[trash] B2 delete failed:', slice[j].accountId, slice[j].key, results[j].reason?.message || results[j].reason);
+      }
+    }
+  }
+}
 
 /* ---------- what is in the bin ---------- */
 const photoRow = (r) => {
@@ -53,12 +99,20 @@ export async function countTrash(me) {
   return p.rows[0].n + a.rows[0].n + c.rows[0].n;
 }
 
-/* ---------- wiping for good (database only) ---------- */
-async function wipePhotos(c, ids) {
+/* ---------- wiping for good (database + Backblaze B2; Telegram is never touched) ---------- */
+async function wipePhotos(c, ids, b2Targets) {
   if (!ids.length) return;
-  const { rows } = await c.query('delete from photos where id = any($1) returning id, tg_msg_id, thumb_msg_id', [ids]);
+  const { rows } = await c.query(
+    `delete from photos where id = any($1)
+     returning id, tg_msg_id, thumb_msg_id, b2_key, b2_account, b2_thumb_key, b2_sprite_keys, sprite_meta`,
+    [ids]
+  );
+  if (b2Targets) b2Targets.push(...collectB2Targets(rows));
   const msgs = [];
-  for (const r of rows) { msgs.push(Number(r.tg_msg_id)); if (r.thumb_msg_id) msgs.push(Number(r.thumb_msg_id)); }
+  for (const r of rows) {
+    if (Number(r.tg_msg_id) > 0) msgs.push(Number(r.tg_msg_id));
+    if (Number(r.thumb_msg_id) > 0) msgs.push(Number(r.thumb_msg_id));
+  }
   const done = rows.map((r) => r.id);
   if (done.length) {
     await c.query(`delete from comments where target_type = 'photo' and target_id = any($1)`, [done]);
@@ -69,10 +123,10 @@ async function wipePhotos(c, ids) {
   if (msgs.length) await c.query('insert into tg_ignored (msg_id) select unnest($1::bigint[]) on conflict do nothing', [msgs]);
   ignoreMessages(msgs);
 }
-async function wipeAlbums(c, ids) {
+async function wipeAlbums(c, ids, b2Targets) {
   for (const id of ids) {
     const via = await c.query('select id from photos where deleted_via = $1', [id]);
-    await wipePhotos(c, via.rows.map((r) => r.id));
+    await wipePhotos(c, via.rows.map((r) => r.id), b2Targets);
     await c.query(`delete from comments where target_type = 'album' and target_id = $1`, [id]);
     await c.query(`delete from favourites where kind = 'album' and target_id = $1`, [id]);
     await c.query('delete from albums where id = $1', [id]);
@@ -85,20 +139,22 @@ export async function purgeItems(me, items) {
   const admin = USERS[me].role === 'admin';
   const list = (Array.isArray(items) ? items : []).slice(0, 3000);
   const pick = (kind) => [...new Set(list.filter((x) => x?.kind === kind).map((x) => str(x.id, 80)).filter(Boolean))];
+  const b2Targets = [];
   await tx(async (c) => {
     const p = pick('photo');
     if (p.length) {
       const r = await c.query(`select id from photos where id = any($1) and deleted_at is not null and (${admin ? 'true' : 'owner = $2'})`, admin ? [p] : [p, me]);
-      await wipePhotos(c, r.rows.map((x) => x.id));
+      await wipePhotos(c, r.rows.map((x) => x.id), b2Targets);
     }
     const al = pick('album');
     if (al.length) {
       const r = await c.query(`select id from albums where id = any($1) and deleted_at is not null and (${admin ? 'true' : 'owner = $2'})`, admin ? [al] : [al, me]);
-      await wipeAlbums(c, r.rows.map((x) => x.id));
+      await wipeAlbums(c, r.rows.map((x) => x.id), b2Targets);
     }
     const ci = pick('circle');
     if (ci.length) await c.query('delete from circles where id = any($1) and owner = $2 and deleted_at is not null', [ci, me]);
   });
+  await deleteB2Targets(b2Targets);
 }
 
 export async function emptyTrash(me) {
@@ -109,13 +165,15 @@ export async function emptyTrash(me) {
 /* Everything that has been in the bin for 30 days goes for good (for every person). */
 export async function purgeExpired() {
   const cut = `now() - interval '${KEEP_DAYS} days'`;
+  const b2Targets = [];
   await tx(async (c) => {
     const al = await c.query(`select id from albums where deleted_at < ${cut}`);
-    await wipeAlbums(c, al.rows.map((r) => r.id));
+    await wipeAlbums(c, al.rows.map((r) => r.id), b2Targets);
     const ph = await c.query(`select id from photos where deleted_at < ${cut}`);
-    await wipePhotos(c, ph.rows.map((r) => r.id));
+    await wipePhotos(c, ph.rows.map((r) => r.id), b2Targets);
     await c.query(`delete from circles where deleted_at < ${cut}`);
   });
+  await deleteB2Targets(b2Targets);
 }
 
 /* Run it lazily (when the library is loaded, at most every half hour) and from a timer on the server. */

@@ -6,7 +6,7 @@ import { NextResponse } from 'next/server';
 import { requireApiUser } from '../../../../server/sessions';
 import { isAdmin } from '../../../../core/users';
 import { getAppRole, shouldRunWorkers } from '../../../../core/mediaPolicy.mjs';
-import { checkAllB2Connections } from '../../../../server/b2';
+import { probeAllB2Connections } from '../../../../server/b2';
 import { notifyRemoteWorker, probeRenderWorker, syncWorkerStatus, wakeSyncWorker } from '../../../../server/syncWorker';
 import { syncBackupDb } from '../../../../server/dbBackup';
 
@@ -34,15 +34,17 @@ export async function GET(req) {
   const auth = await authorize(req);
   if (!auth.ok) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
   try {
-    const [sync, renderWorker] = await Promise.all([
+    const [sync, renderWorker, b2Checks] = await Promise.all([
       syncWorkerStatus(),
       probeRenderWorker(),
+      probeAllB2Connections(),
     ]);
     return NextResponse.json(
       {
         role: getAppRole(process.env.APP_ROLE),
         renderWorkerConfigured: renderWorker.configured,
         renderWorker,
+        b2Checks,
         ...sync,
       },
       { headers: { 'Cache-Control': 'no-store' } }
@@ -63,7 +65,7 @@ export async function POST(req) {
     return NextResponse.json(res, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (body?.action === 'check-b2') {
-    const checks = await checkAllB2Connections();
+    const checks = await probeAllB2Connections({ force: true });
     return NextResponse.json({ ok: true, checks }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (body?.action === 'check-render') {

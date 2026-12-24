@@ -624,3 +624,193 @@
   white-space: nowrap;
   max-width: 100%;
 }
+
+/* Separated status & connection layout */
+.cs-sections {
+  display: grid;
+  gap: 16px;
+}
+.cs-section {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.cs-section.is-first {
+  padding-top: 4px;
+  border-top: 0;
+}
+.cs-sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cs-sec-title {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.cs-sec-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* Small glowing connection status dots (green / red / amber) */
+.cs-dot {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--muted);
+}
+.cs-dot.sm {
+  width: 7px;
+  height: 7px;
+}
+.cs-dot.is-ok {
+  background: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22), 0 0 8px rgba(34, 197, 94, 0.72);
+}
+.cs-dot.is-bad {
+  background: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22), 0 0 8px rgba(239, 68, 68, 0.72);
+}
+.cs-dot.is-warn {
+  background: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22), 0 0 8px rgba(245, 158, 11, 0.68);
+}
+
+/* Side-by-side connection status cards (separate from storage/sync boxes) */
+.cs-conn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.cs-conn-card {
+  padding: 13px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.cs-conn-card.is-ok {
+  border-color: color-mix(in srgb, #22c55e 30%, var(--line));
+}
+.cs-conn-card.is-bad {
+  border-color: color-mix(in srgb, #ef4444 35%, var(--line));
+}
+.cs-conn-card.is-warn {
+  border-color: color-mix(in srgb, #f59e0b 35%, var(--line));
+}
+.cs-conn-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cs-conn-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cs-conn-name strong {
+  font-size: 14px;
+  color: var(--text);
+}
+.cs-conn-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cs-conn-state.is-ok { color: #16a34a; border-color: color-mix(in srgb, #22c55e 35%, var(--line)); }
+.cs-conn-state.is-bad { color: #dc2626; border-color: color-mix(in srgb, #ef4444 35%, var(--line)); }
+.cs-conn-state.is-warn { color: #d97706; border-color: color-mix(in srgb, #f59e0b 35%, var(--line)); }
+[data-theme='dark'] .cs-conn-state.is-ok { color: #4ade80; }
+[data-theme='dark'] .cs-conn-state.is-bad { color: #f87171; }
+[data-theme='dark'] .cs-conn-state.is-warn { color: #fbbf24; }
+
+.cs-conn-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.cs-conn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.cs-conn-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cs-conn-list li span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.cs-conn-foot {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* Actionable "What to do" box shown when B2 or Render is offline / disconnected */
+.cs-fix {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px dashed var(--line);
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.cs-fix strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 11.5px;
+  color: var(--text);
+}
+.cs-fix ul {
+  margin: 4px 0 0;
+  padding-left: 16px;
+  display: grid;
+  gap: 2px;
+}
+
+@media (max-width: 700px) {
+  .cs-conn-grid { grid-template-columns: 1fr; }
+}
