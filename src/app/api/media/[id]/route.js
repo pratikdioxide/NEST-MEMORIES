@@ -2,11 +2,11 @@
    ETag revalidation, HEAD metadata support, and bounded server chunk caching.
    Strictly enforces session auth and Private Vault isolation (owner + active vault cookie). */
 import { COOKIE } from '../../../../core/auth';
+import { shouldRunWorkers } from '../../../../core/mediaPolicy.mjs';
 import { parseMediaRange, videoWindowBytes } from '../../../../core/videoRange.mjs';
 import { dbConfigured } from '../../../../server/db';
 import { b2Configured, mediaReadUrl } from '../../../../server/b2';
 import { photoAccess } from '../../../../server/library';
-import { getDocInfo, streamRange, telegramConfigured } from '../../../../server/telegram';
 import { cleanName } from '../../../../server/zip';
 import { unauthorizedResponse, verifyServerSession } from '../../../../server/sessions';
 import { VAULT_COOKIE, verifyVaultToken } from '../../../../server/vault';
@@ -42,8 +42,10 @@ async function resolveMedia(req, params) {
   const isVaulted = Boolean(row.vault_owner);
 
   // Zero-bandwidth fast path: redirect directly to Cloudflare CDN (non-vaulted) or short-lived signed Backblaze B2 URL.
-  // Also serves media seamlessly when Render or Telegram is offline/suspended!
-  const b2Key = useThumb ? row.b2_thumb_key : row.b2_key;
+  // Also serves media seamlessly when Render is offline/suspended!
+  const b2Key = useThumb
+    ? (row.b2_thumb_key || (row.kind === 'image' ? row.b2_key : null))
+    : row.b2_key;
   const forceProxy = url.searchParams.get('proxy') === '1';
   if (!forceProxy && b2Key && b2Configured()) {
     const safe = wantDownload ? cleanName(row.name, `${row.kind === 'video' ? 'video' : 'photo'}-${row.id}`) : '';
@@ -53,7 +55,7 @@ async function resolveMedia(req, params) {
       isVaulted,
       wantDownload,
       filename: safe,
-      contentType: useThumb ? 'image/jpeg' : (row.mime || ''),
+      contentType: useThumb && row.b2_thumb_key ? 'image/jpeg' : (row.mime || ''),
     });
     const reqV = url.searchParams.get('v') || '';
     const rowV = row.edited_v ? String(row.edited_v) : '';
@@ -75,9 +77,24 @@ async function resolveMedia(req, params) {
     };
   }
 
+  // On Vercel (APP_ROLE=web), keep Telegram streaming OFF so serverless functions never load GramJS or stream media.
+  if (!shouldRunWorkers(process.env.APP_ROLE)) {
+    return {
+      error: new Response('Archived in Telegram — waiting for Render Worker sync to Backblaze B2.', {
+        status: 503,
+        headers: {
+          'Cache-Control': 'no-store',
+          'X-Nest-Media-State': 'tg-archived',
+          ...(isVaulted ? { 'X-Nest-Vault': '1' } : {}),
+        },
+      }),
+    };
+  }
+
   const msgId = useThumb ? Number(row.thumb_msg_id) : Number(row.tg_msg_id);
   if (!msgId) return { error: new Response('Not found', { status: 404 }) };
 
+  const { getDocInfo, streamRange, telegramConfigured } = await import('../../../../server/telegram');
   if (!telegramConfigured()) {
     return {
       error: new Response('Media storage is not configured yet.', {
@@ -109,7 +126,7 @@ async function resolveMedia(req, params) {
     : (reqV && rowV && reqV === rowV) || (!reqV && !rowV)
       ? 'private, max-age=31536000, immutable'
       : 'private, no-cache';
-  return { row, msgId, total, contentType, etag, useThumb, wantDownload, isVaulted, cacheControl };
+  return { row, msgId, total, contentType, etag, useThumb, wantDownload, isVaulted, cacheControl, streamRange };
 }
 
 export async function HEAD(req, { params }) {
@@ -134,7 +151,7 @@ export async function GET(req, { params }) {
   if (ctx.redirect) return ctx.redirect;
   if (ctx.error) return ctx.error;
 
-  const { row, msgId, total, contentType, etag, useThumb, wantDownload, isVaulted, cacheControl } = ctx;
+  const { row, msgId, total, contentType, etag, useThumb, wantDownload, isVaulted, cacheControl, streamRange } = ctx;
   const rangeHeader = req.headers.get('range');
 
   if (!isVaulted && !rangeHeader && !wantDownload) {

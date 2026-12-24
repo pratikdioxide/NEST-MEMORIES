@@ -18,6 +18,7 @@ const key = (it) => `${it.kind}:${it.id}`;
 const daysLeft = (iso) => Math.max(0, Math.ceil((new Date(iso).getTime() + KEEP_DAYS * 86400000 - Date.now()) / 86400000));
 const leftText = (iso) => { const d = daysLeft(iso); return d <= 0 ? 'Wiped today' : d === 1 ? '1 day left' : `${d} days left`; };
 const thumbOf = (ph) => (ph.th ? `/api/media/${ph.id}?thumb=1` : `/api/media/${ph.id}`);
+const canShowThumb = (ph) => Boolean(ph && (!ph.tgOnly || ph.b2Th));
 const centred = (size) => (el) => { const r = el.getBoundingClientRect(); const x = r.left + r.width / 2; const y = r.top + r.height / 2; return { left: x - size / 2, top: y - size / 2, width: size, height: size, right: x + size / 2, bottom: y + size / 2 }; };
 const TABS = [['all', 'All'], ['photo', 'Photos'], ['album', 'Events'], ['circle', 'Circles']];
 
@@ -102,8 +103,8 @@ function TrashContent() {
   /* the hold / right-click menu on a photo, event or circle */
   const menuFor = (it) => qm.bind({
     custom: true, id: key(it), round: it.kind === 'circle', label: 'Deleted item actions',
-    preview: it.kind === 'photo' ? <img src={thumbOf(it)} alt="" draggable={false} />
-      : it.kind === 'album' ? (it.prev[0] ? <img src={thumbOf(it.prev[0])} alt="" draggable={false} /> : <span className="qm-av" />)
+    preview: it.kind === 'photo' ? (canShowThumb(it) ? <img src={thumbOf(it)} alt="" draggable={false} /> : <span className="qm-av" />)
+      : it.kind === 'album' ? (it.prev[0] && canShowThumb(it.prev[0]) ? <img src={thumbOf(it.prev[0])} alt="" draggable={false} /> : <span className="qm-av" />)
       : (it.icon ? <span className="qm-av"><img src={it.icon} alt="" draggable={false} /></span> : <span className="qm-av" style={circleVars(it)} />),
     items: [
       { key: 'restore', label: 'Restore', icon: 'history', run: () => restore([it]) },
@@ -192,7 +193,11 @@ function PhotoTile({ p, on, held, menu, pick, selecting }) {
   return (
     <button type="button" {...menu} className={`rd-photo ${on ? 'is-selected' : ''} ${held ? 'is-held' : ''}`} aria-pressed={selecting ? on : undefined}
       aria-label={`Deleted ${p.kind === 'video' ? 'video' : 'photo'}, ${leftText(p.deletedAt)}`} onClick={pick}>
-      <img src={thumbOf(p)} alt="" loading="lazy" draggable={false} />
+      {canShowThumb(p) ? (
+        <img src={thumbOf(p)} alt="" loading="lazy" draggable={false} />
+      ) : (
+        <span className="ph-fallback rd-ph" aria-hidden="true"><Icon name={p.kind === 'video' ? 'video' : 'image'} size={20} /></span>
+      )}
       {p.kind === 'video' && <span className="vid-badge sm"><Icon name="play" size={8} /></span>}
       <span className="rd-left">{daysLeft(p.deletedAt)}d</span>
       {selecting && <Tick on={on} />}
@@ -214,7 +219,11 @@ function AlbumCard({ a, on, held, menu, pick, selecting, onRestore, onWipe }) {
   return (
     <div role="button" tabIndex={0} {...menu} className={`rd-card rd-album ${on ? 'is-selected' : ''} ${held ? 'is-held' : ''}`} onClick={selecting ? pick : undefined} onKeyDown={(e) => { if (selecting && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(); } }}>
       <span className={`rd-collage n${Math.min(prev.length, 4)}`}>
-        {prev.length ? prev.map((x) => <img key={x.id} src={thumbOf(x)} alt="" loading="lazy" draggable={false} />) : <span className="rd-none"><Icon name="image" size={22} /></span>}
+        {prev.length ? prev.map((x) => (
+          canShowThumb(x)
+            ? <img key={x.id} src={thumbOf(x)} alt="" loading="lazy" draggable={false} />
+            : <span key={x.id} className="rd-none"><Icon name={x.kind === 'video' ? 'video' : 'image'} size={18} /></span>
+        )) : <span className="rd-none"><Icon name="image" size={22} /></span>}
         {selecting && <Tick on={on} />}
       </span>
       <span className="rd-body">

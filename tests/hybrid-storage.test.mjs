@@ -265,5 +265,30 @@ test('normalizeRenderBaseUrl strips accidental paths and corsOriginMatches valid
   assert.equal(corsOriginMatches([], 'https://nest-memories-abc.vercel.app'), false);
 });
 
+test('webMediaFlags turns Telegram streaming off on APP_ROLE=web and signals preview state cleanly', async () => {
+  const { webMediaFlags } = await import('../src/core/mediaPolicy.mjs');
+
+  assert.deepEqual(
+    webMediaFlags({ b2_key: null, b2_thumb_key: null, thumb_msg_id: 123 }, 'web'),
+    { th: true, b2: false, b2Th: false, tgOnly: true }
+  );
+  assert.deepEqual(
+    webMediaFlags({ b2_key: null, b2_thumb_key: 'thumbs/u/1.jpg', thumb_msg_id: 123 }, 'web'),
+    { th: true, b2: false, b2Th: true, tgOnly: true }
+  );
+  assert.deepEqual(
+    webMediaFlags({ b2_key: 'media/u/1.jpg', b2_thumb_key: null, thumb_msg_id: null }, 'web'),
+    { th: false, b2: true, b2Th: false, tgOnly: false }
+  );
+  assert.deepEqual(
+    webMediaFlags({ b2_key: null, b2_thumb_key: null, thumb_msg_id: 123 }, 'worker'),
+    { th: true, b2: false, b2Th: false, tgOnly: false }
+  );
+  assert.deepEqual(
+    webMediaFlags({ b2_key: null, b2_thumb_key: null, thumb_msg_id: 123 }, 'all'),
+    { th: true, b2: false, b2Th: false, tgOnly: false }
+  );
+});
+
 
 

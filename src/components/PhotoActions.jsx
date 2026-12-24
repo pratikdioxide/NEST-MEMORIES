@@ -52,8 +52,10 @@ export function ShareButtons({ photos, to = 'ashish', onDone }) {
 
 /* Download the original file(s). */
 export function DownloadButton({ photos, className = 'btn btn-ghost btn-sm', label = 'Download' }) {
+  const ready = photos.filter((p) => !p?.tgOnly);
+  const blocked = photos.length > 0 && ready.length === 0;
   return (
-    <button type="button" className={className} disabled={!photos.length} onClick={() => downloadPhotos(photos)}>
+    <button type="button" className={className} disabled={!photos.length || blocked} title={blocked ? 'Waiting for Backblaze B2 sync' : undefined} onClick={() => downloadPhotos(ready)}>
       <Icon name="download" size={className.includes('lb-act') ? 19 : 15} />{className.includes('lb-act') ? <span>{label}</span> : label}
     </button>
   );
@@ -82,12 +84,13 @@ export function FavSelButton({ photos, onDone }) {
 /* Copy one photo (as a picture) or one video (its link). */
 export function CopyButton({ photo, className = 'btn btn-ghost btn-sm' }) {
   const [state, setState] = useState('');
+  const blocked = !photo || Boolean(photo.tgOnly);
   const go = async () => {
     try { setState(await copyPhoto(photo)); } catch (e) { setState('failed'); }
     setTimeout(() => setState(''), 2200);
   };
   return (
-    <button type="button" className={`${className}${state && state !== 'failed' ? ' done' : ''}`} disabled={!photo} onClick={go} aria-live="polite">
+    <button type="button" className={`${className}${state && state !== 'failed' ? ' done' : ''}`} disabled={blocked} title={photo?.tgOnly ? 'Waiting for Backblaze B2 sync' : undefined} onClick={go} aria-live="polite">
       <Icon name={state && state !== 'failed' ? 'check' : 'copy'} size={className.includes('lb-act') ? 19 : 15} />
       {(() => { const txt = state === 'image' ? 'Copied' : state === 'link' ? 'Link copied' : state === 'failed' ? 'Failed' : 'Copy'; return className.includes('lb-act') ? <span>{txt}</span> : txt; })()}
     </button>

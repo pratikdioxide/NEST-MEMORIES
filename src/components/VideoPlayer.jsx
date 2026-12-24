@@ -411,12 +411,14 @@ export default function VideoPlayer({
   if (failed) {
     return (
       <div data-photo-id={photoId || undefined} className={`vid-fail ${className}`} style={style} role="alert">
-        <p>This video can’t be played in the browser.</p>
-        {photoId && (
+        <p>{photo?.tgOnly ? 'Waiting for Backblaze B2 sync' : 'This video can’t be played in the browser.'}</p>
+        {photo?.tgOnly ? (
+          <small>This video is safely archived in Telegram. Turn on Render Worker to sync it to Backblaze B2 for web playback.</small>
+        ) : photoId ? (
           <a className="btn btn-primary btn-sm" href={`/api/media/${photoId}?download=1`} download>
             Download it instead
           </a>
-        )}
+        ) : null}
       </div>
     );
   }

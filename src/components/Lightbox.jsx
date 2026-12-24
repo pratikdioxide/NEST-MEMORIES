@@ -147,7 +147,7 @@ export default function Lightbox() {
               <div className="lb-actions" role="toolbar" aria-label="Photo actions">
                 <DownloadButton photos={[photo]} className="lb-act" />
                 <CopyButton photo={photo} className="lb-act" />
-                {photo.kind === 'image' && <button type="button" className="lb-act" disabled={photo.pending} onClick={() => setIconing(true)} title="Use this photo as a circle icon"><Icon name="user" size={19} /><span>Set as</span></button>}
+                {photo.kind === 'image' && <button type="button" className="lb-act" disabled={photo.pending || (photo.tgOnly && !photo.b2Th)} onClick={() => setIconing(true)} title={photo.tgOnly && !photo.b2Th ? 'Waiting for Backblaze B2 sync' : 'Use this photo as a circle icon'}><Icon name="user" size={19} /><span>Set as</span></button>}
                 {canEdit && album && (() => {
                   const isCover = album.cover === photo.id;
                   return (
@@ -157,8 +157,8 @@ export default function Lightbox() {
                     </button>
                   );
                 })()}
-                {canEdit && photo.kind === 'image' && <button type="button" className="lb-act" disabled={photo.pending} onClick={() => setImgEdit({ id: photo.id, src: photo.src, name: photo.name })}><Icon name="crop" size={19} /><span>Edit</span></button>}
-                {canEdit && photo.kind === 'video' && <button type="button" className="lb-act" disabled={photo.pending} onClick={() => { setSheet(false); setVidEdit(photo); }}><Icon name="rotr" size={19} /><span>Rotate</span></button>}
+                {canEdit && photo.kind === 'image' && <button type="button" className="lb-act" disabled={photo.pending || photo.tgOnly} title={photo.tgOnly ? 'Waiting for Backblaze B2 sync' : undefined} onClick={() => setImgEdit({ id: photo.id, src: photo.src, name: photo.name })}><Icon name="crop" size={19} /><span>Edit</span></button>}
+                {canEdit && photo.kind === 'video' && <button type="button" className="lb-act" disabled={photo.pending || photo.tgOnly} title={photo.tgOnly ? 'Waiting for Backblaze B2 sync' : undefined} onClick={() => { setSheet(false); setVidEdit(photo); }}><Icon name="rotr" size={19} /><span>Rotate</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setEditing(true)}><Icon name="calendar" size={19} /><span>Date</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => setMoving(true)}><Icon name="folder" size={19} /><span>Move</span></button>}
                 {canEdit && <button type="button" className="lb-act" onClick={() => moveIdsToVault([photo.id], { refresh })} title="Hide in Private Vault"><Icon name="lock" size={19} /><span>Vault</span></button>}

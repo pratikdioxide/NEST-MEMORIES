@@ -539,7 +539,6 @@ export default function CloudStorageCard() {
   const nextSlot = b2.nextSlot || (accounts.length + 1);
   const template = buildEnvTemplate(nextPrefix, nextSlot);
   const alertOpen = Boolean(st) && (!b2.configured || b2.allFull || b2.needsMoreSpace);
-  const totalPct = b2.totalMaxBytes > 0 ? Math.min(100, Math.round((b2.totalUsedBytes / b2.totalMaxBytes) * 1000) / 10) : 0;
   const renderIsOffline = Boolean(rw && !rw.online);
   const showOfflineBox = b2.configured && (renderIsOffline || queueCount > 0 || qRunning);
 
@@ -550,7 +549,7 @@ export default function CloudStorageCard() {
           <h2 className="vp-title">
             Cloud backup &amp; sync
             <InfoTip label="About cloud backup">
-              Media (including Private Vault) always loads from Backblaze B2 first, with Telegram fallback for any unsynced item. Private Vault always uses short-lived signed B2 URLs and never touches the public CDN.
+              On web (Vercel), media (including Private Vault) loads strictly from Backblaze B2 — unsynced Telegram items show a preview card &amp; notice until Render syncs them. Private Vault always uses short-lived signed B2 URLs and never touches the public CDN.
             </InfoTip>
           </h2>
           <button
@@ -603,7 +602,7 @@ export default function CloudStorageCard() {
         <div className="cs-section is-first">
           <div className="cs-sec-head">
             <h3 className="cs-sec-title">Connections &amp; Storage Nodes</h3>
-            <span className="cs-sec-note">Reads: Backblaze B2 → Telegram fallback · Forever-deleted items wiped from B2, kept in TG</span>
+            <span className="cs-sec-note">Reads: Backblaze B2 only on web (TG streaming off) · Forever-deleted items wiped from B2, kept in TG</span>
           </div>
 
           <div className="cs-conn-grid">
@@ -837,85 +836,74 @@ export default function CloudStorageCard() {
           </div>
         </div>
 
-        {/* SECTION 2: COMBINED BACKBLAZE SPACE & ADD NEXT ACCOUNT */}
-        <div className="cs-section">
-          <div className="cs-sec-head">
-            <h3 className="cs-sec-title">Total Backblaze B2 Space &amp; Expansion</h3>
-            <span className="cs-sec-note">Includes Private Vault (signed private URLs only)</span>
-          </div>
+        {/* EXPANSION & MULTI-BUCKET CONTROLS (progress bars stay inside each Backblaze box above — never duplicated) */}
+        {(alertOpen || showTemplate || accounts.length > 1 || !alertOpen) && (
+          <div className="cs-section">
+            {alertOpen && (
+              <div className={`cs-alert ${b2.allFull ? 'is-full' : ''}`} style={{ marginTop: 0 }}>
+                <Icon name="alert" size={16} strokeWidth={2.2} />
+                <div>
+                  <strong>
+                    {!b2.configured
+                      ? 'Connect your first Backblaze B2 account'
+                      : b2.allFull
+                        ? 'All Backblaze B2 accounts are full'
+                        : 'Backblaze B2 is almost full (≥85%)'}
+                  </strong>
+                  <p>
+                    {!b2.configured
+                      ? `Add the ${nextPrefix}* variables below to Vercel and Render so new uploads and Telegram backups save to Backblaze B2.`
+                      : `Create another Backblaze B2 bucket and add ${nextPrefix}* in Vercel and Render, then redeploy. New uploads switch automatically; existing files keep loading from their current bucket.`}
+                  </p>
+                </div>
+              </div>
+            )}
 
-          <div className="ss-job-count">
-            <b>{b2.configured ? `${fmtBytes(b2.totalUsedBytes)} / ${fmtBytes(b2.totalMaxBytes)}` : 'Not connected'}</b>
-            {b2.configured
-              ? ` across ${accounts.length} Backblaze B2 account${accounts.length === 1 ? '' : 's'} (${totalPct}%)`
-              : ' · add your first Backblaze B2 account below'}
-          </div>
-          {b2.configured && <Bar value={b2.totalUsedBytes} total={b2.totalMaxBytes} />}
-
-          {alertOpen && (
-            <div className={`cs-alert ${b2.allFull ? 'is-full' : ''}`}>
-              <Icon name="alert" size={16} strokeWidth={2.2} />
-              <div>
-                <strong>
-                  {!b2.configured
-                    ? 'Connect your first Backblaze B2 account'
-                    : b2.allFull
-                      ? 'All Backblaze B2 accounts are full'
-                      : 'Backblaze B2 is almost full (≥85%)'}
-                </strong>
-                <p>
-                  {!b2.configured
-                    ? `Add the ${nextPrefix}* variables below to Vercel and Render so new uploads and Telegram backups save to Backblaze B2.`
-                    : `Create another Backblaze B2 bucket and add ${nextPrefix}* in Vercel and Render, then redeploy. New uploads switch automatically; existing files keep loading from their current bucket.`}
+            {(alertOpen || showTemplate) && (
+              <div className="cs-template">
+                <div className="cs-template-head">
+                  <strong>Next account env vars ({nextPrefix}*)</strong>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => copyTemplate(template)}
+                  >
+                    <Icon name={copied ? 'check' : 'copy'} size={13} strokeWidth={2.2} />
+                    {copied ? 'Copied' : 'Copy template'}
+                  </button>
+                </div>
+                <pre className="cs-code">{template}</pre>
+                <p className="hint">
+                  Paste into both Vercel and Render Environment Variables (keys stay server-only). Add the same CORS rule to the new bucket.
                 </p>
               </div>
-            </div>
-          )}
+            )}
 
-          {(alertOpen || showTemplate) && (
-            <div className="cs-template">
-              <div className="cs-template-head">
-                <strong>Next account env vars ({nextPrefix}*)</strong>
+            <div className="ss-job-btns">
+              {accounts.length > 1 && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  onClick={() => copyTemplate(template)}
+                  disabled={Boolean(busy)}
+                  onClick={() => runAction('check-b2')}
                 >
-                  <Icon name={copied ? 'check' : 'copy'} size={13} strokeWidth={2.2} />
-                  {copied ? 'Copied' : 'Copy template'}
+                  <Icon name="check" size={14} strokeWidth={2.2} />
+                  {busy === 'check-b2' ? 'Testing all…' : `Test all ${accounts.length} B2 buckets`}
                 </button>
-              </div>
-              <pre className="cs-code">{template}</pre>
-              <p className="hint">
-                Paste into both Vercel and Render Environment Variables (keys stay server-only). Add the same CORS rule to the new bucket.
-              </p>
+              )}
+              {!alertOpen && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setShowTemplate((v) => !v)}
+                >
+                  <Icon name="plus" size={14} strokeWidth={2.2} />
+                  {showTemplate ? 'Hide add B2 account' : 'Add another B2 account'}
+                </button>
+              )}
             </div>
-          )}
-
-          <div className="ss-job-btns">
-            {accounts.length > 1 && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                disabled={Boolean(busy)}
-                onClick={() => runAction('check-b2')}
-              >
-                <Icon name="check" size={14} strokeWidth={2.2} />
-                {busy === 'check-b2' ? 'Testing all…' : `Test all ${accounts.length} B2 buckets`}
-              </button>
-            )}
-            {!alertOpen && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setShowTemplate((v) => !v)}
-              >
-                <Icon name="plus" size={14} strokeWidth={2.2} />
-                {showTemplate ? 'Hide add B2 account' : 'Add another B2 account'}
-              </button>
-            )}
           </div>
-        </div>
+        )}
 
         {/* SECTION 3: OFFLINE BROWSER QUEUE (strictly when Render is OFF) */}
         {showOfflineBox && (

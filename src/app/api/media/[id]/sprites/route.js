@@ -9,9 +9,8 @@ import crypto from 'crypto';
 import { COOKIE } from '../../../../../core/auth';
 import { dbConfigured, query } from '../../../../../server/db';
 import { b2Configured, mediaReadUrl, putObjectFromFile } from '../../../../../server/b2';
-import { buildSafeB2Key, shouldGenerateInBrowser } from '../../../../../core/mediaPolicy.mjs';
+import { buildSafeB2Key, shouldGenerateInBrowser, shouldRunWorkers } from '../../../../../core/mediaPolicy.mjs';
 import { clearAccessCache, photoAccess } from '../../../../../server/library';
-import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from '../../../../../server/telegram';
 import { unauthorizedResponse, verifyServerSession } from '../../../../../server/sessions';
 import { getSpritesEnabled } from '../../../../../server/spriteSetting';
 import { isAdmin } from '../../../../../core/users';
@@ -97,8 +96,11 @@ export async function GET(req, { params }) {
       });
       return new Response(null, { status: 302, headers: { Location: sheetUrl, 'Cache-Control': 'private, max-age=3600' } });
     }
+    if (!shouldRunWorkers(process.env.APP_ROLE)) return new Response('Not found', { status: 404 });
     const msgId = Number(sheet?.msgId || 0);
-    if (!msgId || !telegramConfigured()) return new Response('Not found', { status: 404 });
+    if (!msgId) return new Response('Not found', { status: 404 });
+    const { getDocInfo, streamRange, telegramConfigured } = await import('../../../../../server/telegram');
+    if (!telegramConfigured()) return new Response('Not found', { status: 404 });
 
     let info;
     try {
@@ -198,7 +200,9 @@ export async function POST(req, { params }) {
 
   // Already persisted or neither storage configured
   if (row.sprite_meta?.mode === 'poster' || row.sprite_meta?.sheets?.length) return NextResponse.json({ saved: true, cached: true });
-  if (!telegramConfigured() && !b2Configured()) return NextResponse.json({ saved: false, reason: 'local-only' });
+  const tgApi = shouldRunWorkers(process.env.APP_ROLE) ? await import('../../../../../server/telegram') : null;
+  const tgOn = Boolean(tgApi?.telegramConfigured?.());
+  if (!tgOn && !b2Configured()) return NextResponse.json({ saved: false, reason: 'local-only' });
 
   let fd;
   try {
@@ -240,8 +244,8 @@ export async function POST(req, { params }) {
       const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
       let msgId = 0;
       let b2Key = null;
-      if (telegramConfigured()) {
-        msgId = Number(await uploadFromDisk({
+      if (tgOn) {
+        msgId = Number(await tgApi.uploadFromDisk({
           path: tmpPath,
           name: `nest-sprite-${safeId}-${i}.jpg`,
           size: buf.length,

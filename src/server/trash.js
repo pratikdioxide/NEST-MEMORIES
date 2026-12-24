@@ -8,6 +8,7 @@ import { query, tx } from './db';
 import { b2Configured, deleteObject, isValidB2AccountId } from './b2';
 import { ignoreMessages } from './telegram';
 import { USERS } from '../core/users';
+import { shouldRunWorkers } from '../core/mediaPolicy.mjs';
 import { repairCovers } from './covers';
 
 const g = globalThis;
@@ -61,22 +62,31 @@ async function deleteB2Targets(targets) {
 /* ---------- what is in the bin ---------- */
 const photoRow = (r) => {
   const o = { id: r.id, kind: r.kind, mime: r.mime, name: r.name, size: Number(r.size), w: r.w, h: r.h, duration: r.duration, takenAt: r.taken_at, owner: r.owner, deletedAt: new Date(r.deleted_at).toISOString() };
-  if (r.thumb_msg_id) o.th = 1;
+  if (r.thumb_msg_id || r.b2_thumb_key) o.th = 1;
+  if (r.b2_thumb_key) o.b2Th = 1;
+  if (!shouldRunWorkers(process.env.APP_ROLE) && !r.b2_key) o.tgOnly = 1;
   return o;
 };
 
 export async function loadTrash(me) {
   if (!USERS[me]) throw new Error('bad user');
   const admin = USERS[me].role === 'admin';
+  const webTgOff = !shouldRunWorkers(process.env.APP_ROLE);
   const [p, a, c] = await Promise.all([
     query(`select * from photos where deleted_at is not null and deleted_via is null and (${admin ? 'true' : 'owner = $1'}) order by deleted_at desc limit 3000`, admin ? [] : [me]),
     query(`select a.id, a.type, a.title, a.date, a.end_date, a.owner, a.cover, a.deleted_at,
              (select count(*) from photos p where p.deleted_via = a.id) + jsonb_array_length(a.deleted_keep) as n,
-             (select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'th', x.thumb_msg_id is not null)), '[]'::jsonb)
-                from (select p.id, p.thumb_msg_id from photos p
+             (select coalesce(jsonb_agg(jsonb_build_object(
+                'id', x.id,
+                'kind', x.kind,
+                'th', (x.thumb_msg_id is not null or x.b2_thumb_key is not null),
+                'b2Th', (x.b2_thumb_key is not null),
+                'tgOnly', ($${admin ? 1 : 2}::boolean and x.b2_key is null)
+              )), '[]'::jsonb)
+                from (select p.id, p.kind, p.thumb_msg_id, p.b2_key, p.b2_thumb_key from photos p
                       where p.deleted_via = a.id or p.id in (select jsonb_array_elements_text(a.deleted_keep))
                       order by (p.id = a.cover) desc, p.taken_at limit 4) x) as prev
-           from albums a where a.deleted_at is not null and (${admin ? 'true' : 'a.owner = $1'}) order by a.deleted_at desc`, admin ? [] : [me]),
+           from albums a where a.deleted_at is not null and (${admin ? 'true' : 'a.owner = $1'}) order by a.deleted_at desc`, admin ? [webTgOff] : [me, webTgOff]),
     query(`select c.*, (select count(*) from photos p where p.deleted_at is null and p.circle_ids @> jsonb_build_array(c.id)) as n
            from circles c where c.owner = $1 and c.deleted_at is not null order by c.deleted_at desc`, [me]),
   ]);

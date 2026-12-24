@@ -21,8 +21,11 @@ const album = (r) => ({ id: r.id, type: r.type, title: r.title, date: r.date, en
 /* Slim shape: no URLs (the browser builds /api/media/<id> itself) and no empty fields. `th: 1` means a preview image exists. */
 const photo = (r) => {
   const o = { id: r.id, albumId: r.album_id, kind: r.kind, mime: r.mime, name: r.name, size: Number(r.size), w: r.w, h: r.h, duration: r.duration, takenAt: r.taken_at, caption: r.caption, owner: r.owner };
+  const webTgOff = !shouldRunWorkers(process.env.APP_ROLE);
   if (r.thumb_msg_id || r.b2_thumb_key) o.th = 1;
   if (r.b2_key) o.b2 = 1;
+  if (r.b2_thumb_key) o.b2Th = 1;
+  if (webTgOff && !r.b2_key) o.tgOnly = 1;
   if (r.tg_sync_status && r.tg_sync_status !== 'synced') o.tgPending = 1;
   if (r.edited_v) o.ev = Number(r.edited_v); // edited in the app: changes the image URL so browsers drop the old cached picture
   if (r.shared_from) o.sharedFrom = r.shared_from;

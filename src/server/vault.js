@@ -84,8 +84,11 @@ const mapVaultPhoto = (r) => {
     vaultOwner: r.vault_owner,
     vaultFolderId: r.vault_folder_id || null,
   };
+  const webTgOff = !shouldRunWorkers(process.env.APP_ROLE);
   if (r.thumb_msg_id || r.b2_thumb_key) o.th = 1;
   if (r.b2_key) o.b2 = 1;
+  if (r.b2_thumb_key) o.b2Th = 1;
+  if (webTgOff && !r.b2_key) o.tgOnly = 1;
   if (r.edited_v) o.ev = Number(r.edited_v);
   return o;
 };

@@ -418,7 +418,8 @@ export default function VaultLightbox({
                 <button
                   type="button"
                   className="lb-act"
-                  disabled={photo.pending}
+                  disabled={photo.pending || photo.tgOnly}
+                  title={photo.tgOnly ? 'Waiting for Backblaze B2 sync' : undefined}
                   onClick={() => { setSheet(false); setImgEdit({ id: photo.id, src: photo.src, name: photo.name }); }}
                 >
                   <Icon name="crop" size={19} /><span>Edit</span>
@@ -428,7 +429,8 @@ export default function VaultLightbox({
                 <button
                   type="button"
                   className="lb-act"
-                  disabled={photo.pending}
+                  disabled={photo.pending || photo.tgOnly}
+                  title={photo.tgOnly ? 'Waiting for Backblaze B2 sync' : undefined}
                   onClick={() => { setSheet(false); setVidEdit(photo); }}
                 >
                   <Icon name="rotr" size={19} /><span>Rotate</span>

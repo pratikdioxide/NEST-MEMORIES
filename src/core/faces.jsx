@@ -105,7 +105,7 @@ export function FacesProvider({ children }) {
   const eligible = useCallback(() => {
     const L = libRef.current;
     const s = S.current;
-    return L.photos.filter((p) => (p.kind === 'video' ? !!p.thumb : true) && !s.scanned.has(p.id) && !failed.current.has(p.id))
+    return L.photos.filter((p) => (!p.tgOnly || p.b2Th) && (p.kind === 'video' ? !!p.thumb : true) && !s.scanned.has(p.id) && !failed.current.has(p.id))
       .sort((a, b) => String(b.takenAt).localeCompare(String(a.takenAt)));
   }, []);
 
@@ -463,8 +463,8 @@ export function FacesProvider({ children }) {
     const reviews = list.filter((g) => g.named && g.suggest.length)
       .map((g) => ({ person: g, items: [...g.suggest].sort((a, b) => String(photoOfDate(lib, b.p)).localeCompare(String(photoOfDate(lib, a.p)))) }))
       .sort((a, b) => b.items.length - a.items.length);
-    const eligibleCount = lib.photos.filter((p) => (p.kind === 'video' ? !!p.thumb : true)).length;
-    const scannedCount = lib.photos.filter((p) => (p.kind === 'video' ? !!p.thumb : true) && s.scanned.has(p.id)).length;
+    const eligibleCount = lib.photos.filter((p) => (!p.tgOnly || p.b2Th) && (p.kind === 'video' ? !!p.thumb : true)).length;
+    const scannedCount = lib.photos.filter((p) => (!p.tgOnly || p.b2Th) && (p.kind === 'video' ? !!p.thumb : true) && s.scanned.has(p.id)).length;
     return { loaded: s.loaded, enabled, progress, named, unnamed, few, hidden, suggestions, reviews, byPerson: groups, eligibleCount, scannedCount, faceCount: s.faces.length, actions };
   }, [lib, enabled, progress, actions, tick, S.current]); // eslint-disable-line react-hooks/exhaustive-deps
 

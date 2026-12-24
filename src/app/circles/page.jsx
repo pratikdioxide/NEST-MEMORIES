@@ -66,7 +66,7 @@ function Bubbles({ list, ask, photoMap, onOpen, sel, qm, onSelect, onDo, canMerg
 /* While scanning: the picture being looked at, with a box round every face found in it. */
 function LivePreview({ now, photoMap, found }) {
   const ph = now && photoMap.get(now.photoId);
-  if (!ph) return null;
+  if (!ph || (ph.tgOnly && !ph.b2Th)) return null;
   return (
     <section className="pc-live" aria-label="Scanning now">
       <div className="pc-live-frame">

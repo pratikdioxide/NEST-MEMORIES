@@ -239,3 +239,46 @@ input[type='time'].field { padding-right: 10px; }
 [data-theme='dark'] .btn.btn-sun.sel-done { background: #ececec; color: #000000; border-color: transparent; }
 [data-theme='dark'] .btn.btn-sun.sel-done:hover { background: #ffffff; }
 .btn.btn-sun.sel-done .icon { color: inherit; }
+
+/* ---------- Telegram-archived / waiting-for-B2 preview cards and full viewer notices ---------- */
+.ph-preview-card { position: relative; display: grid; place-items: center; overflow: hidden; color: rgba(255, 255, 255, 0.85); }
+.ph-art { display: block; flex: none; pointer-events: none; }
+.ph-preview-badge {
+  position: absolute; left: 8px; bottom: 8px; z-index: 2;
+  padding: 3px 8px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62); color: rgba(255, 255, 255, 0.92);
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.01em;
+  pointer-events: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.ph-stage-wrap {
+  position: relative; display: grid; place-items: center;
+  width: 100%; height: 100%; max-width: 100%; max-height: 100%;
+}
+.ph-stage-wrap img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; border-radius: 10px; }
+.ph-sync-banner {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 4;
+  display: flex; align-items: flex-start; gap: 10px;
+  width: min(460px, calc(100% - 24px)); padding: 11px 14px; border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(14, 14, 14, 0.84);
+  color: #f5f5f5; text-align: left; pointer-events: none;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+.ph-sync-banner .icon { flex: none; margin-top: 2px; color: #f5b971; }
+.ph-sync-banner > div { display: grid; gap: 2px; min-width: 0; }
+.ph-sync-banner strong { font-size: 13px; line-height: 1.25; color: #ffffff; }
+.ph-sync-banner span { font-size: 12px; line-height: 1.35; color: rgba(255, 255, 255, 0.78); }
+.ph-stage-preview {
+  display: grid; place-content: center; justify-items: center; gap: 16px;
+  width: min(560px, 92%); min-height: 300px; padding: 36px 28px;
+  border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.92); text-align: center;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.36);
+}
+.ph-stage-copy { display: grid; gap: 8px; max-width: 400px; }
+.ph-stage-copy strong { font-size: 1.08rem; font-weight: 700; color: #ffffff; }
+.ph-stage-copy p { margin: 0; font-size: 13.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.78); }
+.ph-stage-copy small { font-size: 12px; color: rgba(255, 255, 255, 0.56); word-break: break-word; }
+.vid-fail small { max-width: 340px; font-size: 12.5px; line-height: 1.45; color: rgba(255, 255, 255, 0.74); }
+.rd-ph { display: grid; place-items: center; width: 100%; height: 100%; color: var(--muted); }
+

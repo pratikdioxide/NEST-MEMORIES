@@ -39,10 +39,10 @@ export default function ThumbBackfill() {
     if (!tried.current) tried.current = readFailed();
     const admin = isAdmin(me);
     const mine = (p) => admin || ownerOf(p) === me.id;
-    const next = photos.find((p) => p.kind === 'video' && !p.thumb && !tried.current.has(p.id) && mine(p));
+    const next = photos.find((p) => p.kind === 'video' && !p.thumb && !p.tgOnly && !tried.current.has(p.id) && mine(p));
     if (!next) {
       // Every video preview shows its length: an older video that has none gets it read once (from its metadata) and saved.
-      const nod = photos.find((p) => p.kind === 'video' && !(p.duration > 0) && !tried.current.has('d' + p.id) && mine(p));
+      const nod = photos.find((p) => p.kind === 'video' && !(p.duration > 0) && !p.tgOnly && !tried.current.has('d' + p.id) && mine(p));
       if (!nod) return undefined;
       busy.current = true;
       tried.current.add('d' + nod.id);

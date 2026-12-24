@@ -26,6 +26,15 @@ export function shouldRunWorkers(envValue) {
   return getAppRole(envValue) !== 'web';
 }
 
+export function webMediaFlags(row, appRole) {
+  const webTgOff = !shouldRunWorkers(appRole);
+  const b2 = Boolean(row?.b2_key);
+  const b2Th = Boolean(row?.b2_thumb_key);
+  const th = Boolean(row?.thumb_msg_id || b2Th);
+  const tgOnly = webTgOff && !b2;
+  return { th, b2, b2Th, tgOnly };
+}
+
 const SAFE_KEY_RE = /^[a-zA-Z0-9][a-zA-Z0-9/_\-.]{0,299}$/;
 
 export function isSafeB2Key(key) {

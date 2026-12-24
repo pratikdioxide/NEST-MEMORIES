@@ -5,7 +5,7 @@ import { cropRect } from '../core/faceMath.mjs';
 /* One face cut out of its photo (the photo's own preview, moved and zoomed with CSS: nothing extra is stored). */
 export function FaceCrop({ photo, box, className = '' }) {
   const [dim, setDim] = useState(null);
-  if (!photo || !box) return <span className={`fc ${className}`} aria-hidden="true" />;
+  if (!photo || !box || (photo.tgOnly && !photo.b2Th)) return <span className={`fc ${className}`} aria-hidden="true" />;
   const W = dim?.w || photo.w || 1; const H = dim?.h || photo.h || 1;
   const r = cropRect(box, W, H);
   return (
