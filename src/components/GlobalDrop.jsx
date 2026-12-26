@@ -4,10 +4,10 @@ import { usePathname } from 'next/navigation';
 import Icon from './Icon';
 import { useUI } from '../core/ui';
 import { useLibrary } from '../core/store';
-import { isImage, isVideo } from '../core/media';
+import { isImage, isVideo, isZip } from '../core/media';
 
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
-const media = (list) => [...(list || [])].filter((f) => isImage(f) || isVideo(f));
+const media = (list) => [...(list || [])].filter((f) => isImage(f) || isVideo(f) || isZip(f));
 
 /* On any page: drop photos / videos anywhere, or paste with Ctrl/Cmd + V, and the "Add memories" dialog opens by itself with them already in it.
    (While the dialog is open it takes drops and pastes itself.) */
@@ -32,14 +32,19 @@ export default function GlobalDrop() {
     };
     const reset = () => { depth.current = 0; setOver(false); };
 
-    const onEnter = (e) => { if (!hasFiles(e)) return; depth.current += 1; if (!live.current.upload) setOver(true); };
+    const inVault = (e) => Boolean(e.target?.closest?.('.pv-unlocked'));
+    const onEnter = (e) => { if (!hasFiles(e)) return; depth.current += 1; if (!live.current.upload && !inVault(e)) setOver(true); };
     const onLeave = (e) => { if (!hasFiles(e)) return; depth.current = Math.max(0, depth.current - 1); if (depth.current === 0) setOver(false); };
-    const onOver = (e) => { if (hasFiles(e)) e.preventDefault(); }; // otherwise the browser would open the file in this tab
+    const onOver = (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); // otherwise the browser would open the file in this tab
+      if (inVault(e)) setOver(false);
+    };
     const onDrop = (e) => {
       if (!hasFiles(e)) return;
       e.preventDefault();
       reset();
-      if (live.current.upload) return; // the dialog handles its own drops
+      if (live.current.upload || inVault(e)) return; // the dialog or Private Vault handles its own drops
       const files = media(e.dataTransfer.files);
       if (files.length) open(files);
     };
@@ -73,7 +78,7 @@ export default function GlobalDrop() {
       <div className="gdrop-card">
         <Icon name="upload" size={38} />
         <strong>Drop to add memories</strong>
-        <span>Photos and videos open in the upload window</span>
+        <span>Photos, videos, and .zip archives open and extract live</span>
       </div>
     </div>
   );

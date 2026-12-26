@@ -6,7 +6,8 @@ import { useLibrary } from '../core/store';
 import OptionPicker, { eventOptions } from './OptionPicker';
 import { useUI } from '../core/ui';
 import { fmtDate, plural, todayISO } from '../core/utils';
-import { MAX_BYTES, isImage, isVideo, uploadMany } from '../core/media';
+import { MAX_BYTES, isImage, isVideo, isZip, uploadMany } from '../core/media';
+import { expandMediaFiles, formatZipStatsNote } from '../core/zipExtract.mjs';
 import { SOURCE_LABEL, detectTakenAt, makeTaken, quickGuess } from '../core/photoDate';
 import CirclePicker from './CirclePicker';
 import ImageEditor from './ImageEditor';
@@ -33,7 +34,13 @@ export default function UploadDialog() {
   const warn = (text, type = 'error') => notify({ key: 'upload', type, title: type === 'error' ? 'Couldn’t add files' : 'Some files skipped', text });
   const [over, setOver] = useState(false);
   const [closing, setClosing] = useState(false);
-  const requestClose = () => { if (closing || busy) return; setClosing(true); setTimeout(closeUpload, 200); };
+  const [zipState, setZipState] = useState(null); // { zipName, zipIndex, zipCount, done, total, currentName }
+  const zipAbortRef = useRef(null);
+  const filesCountRef = useRef(0);
+  filesCountRef.current = files.length;
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const requestClose = () => { if (closing || busy || zipState) return; setClosing(true); setTimeout(closeUpload, 200); };
   const closeRef = useRef(null);
   closeRef.current = requestClose;
 
@@ -44,22 +51,66 @@ export default function UploadDialog() {
     document.body.style.overflow = 'hidden';
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
   }, [closeUpload]);
-  useEffect(() => () => files.forEach((f) => URL.revokeObjectURL(f.url)), []); // eslint-disable-line
+  useEffect(() => () => {
+    zipAbortRef.current?.abort();
+    filesRef.current.forEach((f) => URL.revokeObjectURL(f.url));
+  }, []);
 
-  const addFiles = (list) => {
-    const all = [...list].filter((f) => isImage(f) || isVideo(f));
-    if (!all.length) { warn('Only photos and videos can be added.'); return; }
-    const imgs = all.filter((f) => f.size <= MAX_BYTES);
-    if (imgs.length < all.length) warn('Telegram takes files up to 2 GB, so the bigger ones were skipped.', 'info');
-    if (!imgs.length) return;
-    // Each file starts with a quick guess (file name / file date) and is then read for the real date taken (photo info, video info).
-    const entries = imgs.map((file, i) => {
-      const guess = quickGuess(file);
-      return { id: Date.now() + '-' + i + '-' + Math.random().toString(36).slice(2, 6), file, url: URL.createObjectURL(file), ...guess, auto: guess, detecting: true, edited: false, caption: '' };
+  const stopZip = () => { zipAbortRef.current?.abort(); };
+
+  const appendOneFile = (file) => {
+    const guess = quickGuess(file);
+    const id = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    const entry = { id, file, url: URL.createObjectURL(file), ...guess, auto: guess, detecting: true, edited: false, caption: '' };
+    setFiles((cur) => {
+      if (cur.length >= 60) {
+        URL.revokeObjectURL(entry.url);
+        return cur;
+      }
+      const next = [...cur, entry];
+      filesCountRef.current = next.length;
+      return next;
     });
-    setFiles((cur) => [...cur, ...entries].slice(0, 60));
-    for (const en of entries) {
-      detectTakenAt(en.file).then((r) => setFiles((cur) => cur.map((f) => (f.id !== en.id ? f : { ...f, detecting: false, auto: r, ...(f.edited ? {} : r) }))));
+    detectTakenAt(file).then((r) => setFiles((cur) => cur.map((f) => (f.id !== id ? f : { ...f, detecting: false, auto: r, ...(f.edited ? {} : r) }))));
+  };
+
+  const addFiles = async (list) => {
+    if (busy || zipState) return;
+    const raw = [...(list || [])].filter(Boolean);
+    if (!raw.length) return;
+    const hasZip = raw.some((f) => isZip(f));
+    const hasAnyCandidate = hasZip || raw.some((f) => isImage(f) || isVideo(f));
+    if (!hasAnyCandidate) { warn('Only photos, videos, and .zip archives can be added.'); return; }
+
+    const controller = new AbortController();
+    zipAbortRef.current = controller;
+    if (hasZip) setZipState({ zipName: raw.find((f) => isZip(f))?.name || 'archive.zip', zipIndex: 1, zipCount: raw.filter((f) => isZip(f)).length, done: 0, total: 0, currentName: 'Reading archive…' });
+
+    try {
+      const stats = await expandMediaFiles(raw, {
+        isDirectMedia: (f) => isImage(f) || isVideo(f),
+        maxFiles: 60,
+        existingCount: filesCountRef.current,
+        maxBytes: MAX_BYTES,
+        signal: controller.signal,
+        onProgress: (p) => setZipState(p),
+        onFile: (file) => appendOneFile(file),
+      });
+
+      const note = formatZipStatsNote(stats, 60);
+      if (stats.cancelled) {
+        notify({ key: 'upload-zip', type: 'info', title: 'Extraction stopped', text: stats.extracted ? `Kept ${plural(stats.extracted, 'photo/video')} already extracted.` : '' });
+      } else if (note) {
+        const onlyError = stats.zipErrors.length > 0 && !stats.extracted && !stats.direct;
+        warn(note, onlyError ? 'error' : 'info');
+      } else if (!stats.extracted && !stats.direct) {
+        warn(hasZip ? 'No photos or videos were found inside this .zip file.' : 'Only photos, videos, and .zip archives can be added.');
+      }
+    } catch (e) {
+      warn(e?.message || 'Could not read those files.');
+    } finally {
+      if (zipAbortRef.current === controller) zipAbortRef.current = null;
+      setZipState(null);
     }
   };
   const addRef = useRef(null);
@@ -68,13 +119,13 @@ export default function UploadDialog() {
   // Files dropped or pasted on a page (no dialog open yet) arrive with the dialog and are added straight away.
   useEffect(() => { if (upload.files?.length) addRef.current(upload.files); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Ctrl/Cmd+V anywhere while the dialog is open: paste copied images or screenshots.
+  // Ctrl/Cmd+V anywhere while the dialog is open: paste copied images, screenshots, or .zip files.
   useEffect(() => {
     const onPaste = (e) => {
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') && !(e.clipboardData?.files?.length)) return;
       const items = [...(e.clipboardData?.items || [])];
-      const pics = items.filter((it) => it.kind === 'file' && it.type.startsWith('image/')).map((it) => it.getAsFile()).filter(Boolean);
+      const pics = items.filter((it) => it.kind === 'file').map((it) => it.getAsFile()).filter((f) => f && (isImage(f) || isVideo(f) || isZip(f)));
       if (!pics.length) return;
       e.preventDefault();
       addRef.current(pics);
@@ -99,7 +150,7 @@ export default function UploadDialog() {
   const evDate = date || dates[0] || todayISO(); // a new event starts on the earliest photo's day unless changed
   const dayCount = new Set(dates).size;
   const detecting = files.some((f) => f.detecting);
-  const canSubmit = files.length > 0 && !busy && !detecting && files.every((f) => f.date) && (kind !== 'event' || albumId) && (kind !== 'new' || (title.trim() && evDate));
+  const canSubmit = files.length > 0 && !busy && !zipState && !detecting && files.every((f) => f.date) && (kind !== 'event' || albumId) && (kind !== 'new' || (title.trim() && evDate));
 
   const submit = async () => {
     setBusy(files.length);
@@ -159,13 +210,29 @@ export default function UploadDialog() {
             <div className={`drop ${over ? 'over' : ''} ${files.length ? 'compact' : ''}`}>
               <Icon name="upload" size={files.length ? 24 : 30} />
               <p>
-                <strong className="drop-pc">Drag &amp; drop photos or videos here</strong>
-                <strong className="drop-m">Add photos or videos</strong>
+                <strong className="drop-pc">Drag &amp; drop photos, videos, or .zip here</strong>
+                <strong className="drop-m">Add photos, videos, or .zip</strong>
                 <span className="drop-pc">, paste with <kbd>Ctrl</kbd> + <kbd>V</kbd>, or</span>
               </p>
-              <button type="button" className="btn btn-sky btn-sm" onClick={() => input.current?.click()} disabled={Boolean(busy)}>{files.length ? 'Add more' : 'Pick from device'}</button>
-              <input ref={input} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
+              <button type="button" className="btn btn-sky btn-sm" onClick={() => input.current?.click()} disabled={Boolean(busy || zipState)}>{files.length ? 'Add more' : 'Pick from device'}</button>
+              <input ref={input} type="file" accept="image/*,video/*,.zip,application/zip,application/x-zip-compressed" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
             </div>
+
+            {zipState && (
+              <div className="up-zip-bar" role="status" aria-live="polite">
+                <div className="up-zip-top">
+                  <span>
+                    Extracting <strong>{zipState.zipName}</strong>
+                    {zipState.total > 0 ? ` · ${zipState.done} of ${zipState.total}` : ''}
+                    {zipState.currentName ? ` (${zipState.currentName})` : ''}
+                  </span>
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={stopZip}>Stop</button>
+                </div>
+                <div className="up-zip-track">
+                  <span style={{ width: `${zipState.total > 0 ? Math.min(100, Math.round((zipState.done / zipState.total) * 100)) : 8}%` }} />
+                </div>
+              </div>
+            )}
 
             {files.length > 0 && (
               <>
@@ -270,9 +337,9 @@ export default function UploadDialog() {
               <span style={{ width: `${overall}%` }} />
             </div>
           )}
-          <button type="button" className="btn btn-ghost" onClick={requestClose} disabled={Boolean(busy)}>Cancel</button>
+          <button type="button" className="btn btn-ghost" onClick={requestClose} disabled={Boolean(busy || zipState)}>Cancel</button>
           <button type="button" className="btn btn-orange" disabled={!canSubmit} onClick={submit}>
-            {busy ? `Uploading ${Math.min(files.length, finished + 1)} of ${files.length} · ${overall}%` : files.length ? `Add ${files.length} ${files.length === 1 ? 'file' : 'files'}` : 'Add photos'}
+            {busy ? `Uploading ${Math.min(files.length, finished + 1)} of ${files.length} · ${overall}%` : zipState ? 'Extracting ZIP…' : files.length ? `Add ${files.length} ${files.length === 1 ? 'file' : 'files'}` : 'Add photos'}
           </button>
         </div>
       </div>

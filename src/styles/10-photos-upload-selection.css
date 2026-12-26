@@ -282,3 +282,49 @@ input[type='time'].field { padding-right: 10px; }
 .vid-fail small { max-width: 340px; font-size: 12.5px; line-height: 1.45; color: rgba(255, 255, 255, 0.74); }
 .rd-ph { display: grid; place-items: center; width: 100%; height: 100%; color: var(--muted); }
 
+/* ---------- Live ZIP extraction progress bar & Private Vault drop outline ---------- */
+.up-zip-bar {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+}
+.up-zip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+.up-zip-top > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.up-zip-top strong {
+  color: var(--terra);
+  font-weight: 700;
+}
+.up-zip-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.up-zip-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--terra);
+  transition: width 0.2s var(--ease);
+}
+.pv-unlocked.pv-drag-over {
+  outline: 2px dashed var(--terra);
+  outline-offset: 6px;
+  border-radius: 18px;
+}

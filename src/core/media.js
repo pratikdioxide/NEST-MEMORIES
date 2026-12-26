@@ -3,10 +3,12 @@
    - Only files > 500 MB fall back to browser-side preview/poster generation.
    - Prefers direct Backblaze B2 presigned PUT uploads (zero bytes through Vercel/Render); falls back to /api/media/upload when B2 is not configured. */
 import { MAX_UPLOAD_BYTES, shouldGenerateInBrowser } from './mediaPolicy.mjs';
+import { isZipFile } from './zipExtract.mjs';
 
 export const MAX_BYTES = MAX_UPLOAD_BYTES; // 2 GB (Telegram's limit per file)
-export const isVideo = (f) => f.type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv)$/i.test(f.name);
-export const isImage = (f) => f.type.startsWith('image/');
+export const isZip = isZipFile;
+export const isVideo = (f) => (f?.type || '').startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|3gp|avi)$/i.test(f?.name || '');
+export const isImage = (f) => (f?.type || '').startsWith('image/') || /\.(jpe?g|png|gif|webp|avif|heic|heif|bmp|tiff?)$/i.test(f?.name || '');
 
 const toBlob = (canvas, type, q) => new Promise((res) => canvas.toBlob((b) => res(b), type, q));
 

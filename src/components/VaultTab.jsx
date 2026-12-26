@@ -12,7 +12,8 @@ import { confirmDialog } from '../core/confirm';
 import { destroyPhotosEffect } from '../core/burnShred';
 import { notify } from '../core/toast';
 import { downloadPhotos } from '../core/download';
-import { MAX_BYTES, isImage, isVideo, uploadMany, uploadMedia } from '../core/media';
+import { MAX_BYTES, isImage, isVideo, isZip, uploadMany, uploadMedia } from '../core/media';
+import { expandMediaFiles, formatZipStatsNote } from '../core/zipExtract.mjs';
 import { detectTakenAt, makeTaken } from '../core/photoDate';
 import { useSelectAll } from '../core/useSelectAll';
 import { useRangeSelect } from '../core/useRangeSelect';
@@ -694,11 +695,15 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
   const [folderModal, setFolderModal] = useState(null); // { mode: 'create'|'rename', parentId, parentName, folder? }
   const [moveTarget, setMoveTarget] = useState(null); // { kind: 'photos', ids, currentFolderId } | { kind: 'folder', folder }
   const [dateModalIds, setDateModalIds] = useState(null);
-  const [uploadProgress, setUploadProgress] = useState(null); // { total, done, pct }
+  const [uploadProgress, setUploadProgress] = useState(null); // { mode?: 'extract'|'upload', zipName?, currentName?, total, done, pct }
+  const [dragOver, setDragOver] = useState(false);
 
   const pinInputRef = useRef(null);
   const fileInputRef = useRef(null);
   const headerActionsRef = useRef(null);
+  const zipAbortRef = useRef(null);
+
+  useEffect(() => () => { zipAbortRef.current?.abort(); }, []);
 
   const reportCount = useCallback((n) => {
     if (typeof onCountChange === 'function') onCountChange(Number(n || 0));
@@ -979,16 +984,62 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
 
   /* Direct upload into Private Vault (current folder or Lobby when at root) */
   const handleDirectUpload = async (fileList) => {
-    const all = [...(fileList || [])].filter((f) => isImage(f) || isVideo(f));
-    if (!all.length) {
-      notify({ key: 'vault-up', type: 'error', title: 'Only photos and videos can be added.' });
+    if (uploadProgress) return;
+    const raw = [...(fileList || [])].filter(Boolean);
+    if (!raw.length) return;
+    const hasZip = raw.some((f) => isZip(f));
+    if (!hasZip && !raw.some((f) => isImage(f) || isVideo(f))) {
+      notify({ key: 'vault-up', type: 'error', title: 'Only photos, videos, and .zip archives can be added.' });
       return;
     }
-    const valid = all.filter((f) => f.size <= MAX_BYTES).slice(0, 60);
-    if (valid.length < all.length) {
-      notify({ key: 'vault-up-skip', type: 'info', title: 'Some files skipped', text: 'Files up to 2 GB are supported.' });
+
+    const valid = [];
+    const controller = new AbortController();
+    zipAbortRef.current = controller;
+
+    try {
+      if (hasZip) {
+        setUploadProgress({
+          mode: 'extract',
+          zipName: raw.find((f) => isZip(f))?.name || 'archive.zip',
+          currentName: 'Reading archive…',
+          done: 0,
+          total: 0,
+          pct: 8,
+        });
+      }
+      const stats = await expandMediaFiles(raw, {
+        isDirectMedia: (f) => isImage(f) || isVideo(f),
+        maxFiles: 60,
+        existingCount: 0,
+        maxBytes: MAX_BYTES,
+        signal: controller.signal,
+        onProgress: (p) => {
+          const pct = p.total > 0 ? Math.min(100, Math.round((p.done / p.total) * 100)) : 8;
+          setUploadProgress({ mode: 'extract', zipName: p.zipName, currentName: p.currentName, done: p.done, total: p.total, pct });
+        },
+        onFile: (f) => { valid.push(f); },
+      });
+      const note = formatZipStatsNote(stats, 60);
+      if (stats.cancelled) {
+        notify({ key: 'vault-up-skip', type: 'info', title: 'Extraction stopped', text: valid.length ? `Uploading ${valid.length} extracted item${valid.length === 1 ? '' : 's'}.` : '' });
+      } else if (note) {
+        notify({ key: 'vault-up-skip', type: stats.zipErrors.length && !valid.length ? 'error' : 'info', title: stats.zipErrors.length && !valid.length ? 'Couldn’t read ZIP' : 'Some files skipped', text: note });
+      }
+      if (!valid.length) {
+        if (!note && !stats.cancelled) {
+          notify({ key: 'vault-up', type: 'error', title: hasZip ? 'No photos or videos found in this .zip file.' : 'Only photos, videos, and .zip archives can be added.' });
+        }
+        setUploadProgress(null);
+        return;
+      }
+    } catch (e) {
+      notify({ key: 'vault-up', type: 'error', title: e?.message || 'Could not read those files.' });
+      setUploadProgress(null);
+      return;
+    } finally {
+      if (zipAbortRef.current === controller) zipAbortRef.current = null;
     }
-    if (!valid.length) return;
 
     const targetFolderId = view.currentFolderId;
     const states = valid.map(() => 'wait');
@@ -1605,12 +1656,31 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
     ],
   }, { disabled: selecting });
 
+  const hasDroppedFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+
   return (
-    <div className={`${rootCls} pv-unlocked ${selecting ? 'pv-has-sel' : ''}`}>
+    <div
+      className={`${rootCls} pv-unlocked ${selecting ? 'pv-has-sel' : ''} ${dragOver ? 'pv-drag-over' : ''}`}
+      onDragOver={(e) => {
+        if (!hasDroppedFiles(e)) return;
+        e.preventDefault();
+        if (!dragOver) setDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setDragOver(false);
+      }}
+      onDrop={(e) => {
+        if (!hasDroppedFiles(e)) return;
+        e.preventDefault();
+        setDragOver(false);
+        const dropped = e.dataTransfer?.files;
+        if (dropped?.length) handleDirectUpload(dropped);
+      }}
+    >
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*,video/*"
+        accept="image/*,video/*,.zip,application/zip,application/x-zip-compressed"
         multiple
         className="sr-only"
         tabIndex={-1}
@@ -1640,9 +1710,23 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
         <div className="pv-upload-bar" role="status" aria-live="polite">
           <div className="pv-upload-bar-top">
             <span>
-              Adding {uploadProgress.total === 1 ? '1 file' : `${Math.min(uploadProgress.total, uploadProgress.done + 1)} of ${uploadProgress.total}`} to {view.currentFolder ? `“${view.currentFolder.name}”` : 'Vault Lobby'}…
+              {uploadProgress.mode === 'extract' ? (
+                <>
+                  Extracting <strong>{uploadProgress.zipName}</strong>
+                  {uploadProgress.total > 0 ? ` · ${uploadProgress.done} of ${uploadProgress.total}` : ''}
+                  {uploadProgress.currentName ? ` (${uploadProgress.currentName})` : ''}
+                </>
+              ) : (
+                <>
+                  Adding {uploadProgress.total === 1 ? '1 file' : `${Math.min(uploadProgress.total, uploadProgress.done + 1)} of ${uploadProgress.total}`} to {view.currentFolder ? `“${view.currentFolder.name}”` : 'Vault Lobby'}…
+                </>
+              )}
             </span>
-            <strong>{uploadProgress.pct}%</strong>
+            {uploadProgress.mode === 'extract' ? (
+              <button type="button" className="btn btn-ghost btn-xs" onClick={() => zipAbortRef.current?.abort()}>Stop</button>
+            ) : (
+              <strong>{uploadProgress.pct}%</strong>
+            )}
           </div>
           <div className="pv-upload-track">
             <span style={{ width: `${uploadProgress.pct}%` }} />
