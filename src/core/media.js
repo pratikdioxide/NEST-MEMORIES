@@ -2,13 +2,22 @@
    - Rule: media <= 500 MB does NOT generate preview images or video posters in the browser (Render builds them).
    - Only files > 500 MB fall back to browser-side preview/poster generation.
    - Prefers direct Backblaze B2 presigned PUT uploads (zero bytes through Vercel/Render); falls back to /api/media/upload when B2 is not configured. */
-import { MAX_UPLOAD_BYTES, shouldGenerateInBrowser } from './mediaPolicy.mjs';
-import { isZipFile } from './zipExtract.mjs';
+import { isAllowedUploadMime, MAX_UPLOAD_BYTES, shouldGenerateInBrowser } from './mediaPolicy.mjs';
+import { isZipFile, mimeFromMediaName } from './zipExtract.mjs';
 
 export const MAX_BYTES = MAX_UPLOAD_BYTES; // 2 GB (Telegram's limit per file)
 export const isZip = isZipFile;
 export const isVideo = (f) => (f?.type || '').startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv|3gp|avi)$/i.test(f?.name || '');
 export const isImage = (f) => (f?.type || '').startsWith('image/') || /\.(jpe?g|png|gif|webp|avif|heic|heif|bmp|tiff?)$/i.test(f?.name || '');
+
+/* Normalize empty or non-standard browser MIME types (e.g. .mkv as application/x-matroska, .heic as '') using filename extension. */
+export function resolveUploadMime(file, video = false) {
+  const raw = String(file?.type || '').trim().toLowerCase().split(';')[0];
+  if (isAllowedUploadMime(raw) && raw !== 'application/octet-stream') return raw;
+  const byName = mimeFromMediaName(file?.name || '');
+  if (byName && isAllowedUploadMime(byName)) return byName;
+  return video ? 'video/mp4' : 'image/jpeg';
+}
 
 const toBlob = (canvas, type, q) => new Promise((res) => canvas.toBlob((b) => res(b), type, q));
 
@@ -31,6 +40,7 @@ async function loadImage(file) {
 
 /* Read image dimensions cleanly. Preview thumbnail is skipped for <= 500 MB so Render builds it. */
 export async function prepareImage(file) {
+  const mime = resolveUploadMime(file, false);
   const makeInBrowser = shouldGenerateInBrowser(file.size);
   try {
     const img = await loadImage(file);
@@ -38,9 +48,9 @@ export async function prepareImage(file) {
     const thumb = makeInBrowser
       ? await toBlob(drawScaled(img, w, h, 320).canvas, 'image/jpeg', 0.72)
       : null;
-    return { main: file, mime: file.type || 'image/jpeg', name: file.name, w, h, thumb };
+    return { main: file, mime, name: file.name, w, h, thumb };
   } catch (e) {
-    return { main: file, mime: file.type || 'image/jpeg', name: file.name, w: 1600, h: 1200, thumb: null };
+    return { main: file, mime, name: file.name, w: 1600, h: 1200, thumb: null };
   }
 }
 
@@ -152,7 +162,7 @@ export function readDuration(src, timeout = 20000) {
 
 /* Video: stored untouched. Only > 500 MB videos grab a poster frame in the browser; <= 500 MB rely on Render. */
 export async function prepareVideo(file) {
-  const fallback = { main: file, mime: file.type || 'video/mp4', name: file.name, w: 1280, h: 720, duration: null, thumb: null };
+  const fallback = { main: file, mime: resolveUploadMime(file, true), name: file.name, w: 1280, h: 720, duration: null, thumb: null };
   const makeInBrowser = shouldGenerateInBrowser(file.size);
   const url = URL.createObjectURL(file);
   try {
@@ -198,13 +208,16 @@ async function tryUploadDirectB2({ main, name, mime, video, thumb, as, vault, on
         vault: Boolean(vault),
       }),
     });
-    if (r.status === 401) throw Object.assign(new Error('Not signed in.'), { fatal: true });
     presign = await r.json().catch(() => ({}));
+    if (r.status === 401) throw Object.assign(new Error(presign?.error || 'Not signed in.'), { fatal: true });
     if (r.status === 507 || presign?.allFull) {
       throw Object.assign(
         new Error(presign?.error || `All Backblaze B2 accounts are full. Add ${presign?.nextSlotPrefix || 'B2_2_'}* in Vercel & Render env.`),
         { fatal: true, allFull: true }
       );
+    }
+    if (r.status === 400 && (main.size <= 0 || main.size > MAX_BYTES)) {
+      throw Object.assign(new Error(presign?.error || 'File must be between 1 byte and 2 GB.'), { fatal: true });
     }
     if (!presign?.enabled || !presign?.uploadUrl || !presign?.key) return null;
   } catch (e) {

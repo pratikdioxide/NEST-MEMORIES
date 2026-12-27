@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 
 const GUEST_RATE = (g => (g.__nestB2Guest = g.__nestB2Guest || new Map()))(globalThis);
 function guestOk(req, as) {
-  if (process.env.GUEST_UPLOAD === 'off' || !USERS[as]) return false;
+  if (process.env.GUEST_UPLOAD === 'off' || !Object.hasOwn(USERS, as)) return false;
   const ip = (req.headers.get('x-forwarded-for') || 'x').split(',')[0].trim();
   const now = Date.now();
   const rec = GUEST_RATE.get(ip);
@@ -37,11 +37,26 @@ export async function POST(req) {
     return NextResponse.json({ error: 'Bad request.' }, { status: 400 });
   }
 
-  let me = await requireApiUser(req);
-  if (!me) {
-    const as = String(body?.as || '');
-    if (!guestOk(req, as)) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
-    me = as;
+  const sessionUser = await requireApiUser(req);
+  const reqAs = String(body?.as || '').trim();
+  const isGuest = !sessionUser;
+  const isThumb = body?.scope === 'thumbs';
+  const isSprite = body?.scope === 'sprites';
+  const isVault = Boolean(body?.vault) && !isGuest && !reqAs && !isSprite;
+
+  let me = sessionUser;
+  if (isGuest) {
+    if (!guestOk(req, reqAs)) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });
+    me = reqAs;
+  } else if (reqAs && !isVault && !isSprite) {
+    if (!Object.hasOwn(USERS, reqAs) || (reqAs !== sessionUser && !guestOk(req, reqAs))) {
+      return NextResponse.json({ error: 'Not available.' }, { status: 403 });
+    }
+    me = reqAs;
+  }
+
+  if (isSprite && (isGuest || reqAs || !Object.hasOwn(USERS, sessionUser) || USERS[sessionUser].role !== 'admin')) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   const size = Number(body?.size);
@@ -55,14 +70,7 @@ export async function POST(req) {
     return NextResponse.json({ error: 'Only photo and video uploads are allowed.' }, { status: 400 });
   }
   const contentType = safeUploadMime(rawMime, kind);
-  const isThumb = body?.scope === 'thumbs';
-  const isSprite = body?.scope === 'sprites';
-  const isVault = Boolean(body?.vault) && !body?.as && !isSprite;
   const scope = isSprite ? 'sprites' : isThumb ? (isVault ? 'vault' : 'thumbs') : (isVault ? 'vault' : 'media');
-
-  if (isSprite && (!me || body?.as || !USERS[me] || USERS[me].role !== 'admin')) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
 
   let targetAccount;
   if ((isThumb || isSprite) && body?.accountId) {

@@ -5,6 +5,7 @@ import { dbConfigured } from '../../../server/db';
 import { applyOps } from '../../../server/library';
 import { isOwnRecent } from '../../../server/telegram';
 import { isSafeB2Key } from '../../../core/mediaPolicy.mjs';
+import { isValidB2AccountId } from '../../../server/b2';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,22 +20,25 @@ export async function POST(req) {
   if (!dbConfigured()) return fail('The database is not set up yet (DATABASE_URL).', 503);
   let body;
   try { body = await req.json(); } catch (e) { return fail('Something went wrong. Try again.', 400); }
-  const as = String(body?.as || '');
-  if (!USERS[as]) return fail('Not available.', 400);
+  const as = String(body?.as || '').trim();
+  if (!Object.hasOwn(USERS, as)) return fail('Not available.', 400);
 
   const photos = [];
   for (const f of (Array.isArray(body.items) ? body.items : []).slice(0, 60)) {
     const tg = Number(f?.tgMsgId) || 0;
-    const b2Key = isSafeB2Key(f?.b2Key) ? f.b2Key : null;
-    const b2ThumbKey = isSafeB2Key(f?.b2ThumbKey) ? f.b2ThumbKey : null;
+    const rawB2Key = isSafeB2Key(f?.b2Key) ? f.b2Key : null;
+    const b2Key = rawB2Key && rawB2Key.startsWith(`media/${as}/`) ? rawB2Key : null;
+    const rawB2ThumbKey = isSafeB2Key(f?.b2ThumbKey) ? f.b2ThumbKey : null;
+    const b2ThumbKey = rawB2ThumbKey && rawB2ThumbKey.startsWith(`thumbs/${as}/`) ? rawB2ThumbKey : null;
     const validTg = Number.isFinite(tg) && tg > 0 && isOwnRecent(tg);
     if (!validTg && !b2Key) continue;
     const th = Number(f.thumbMsgId);
+    const b2Account = isValidB2AccountId(f?.b2Account) ? f.b2Account : 'b2_1';
     photos.push({
       id: uid('p'), albumId: null, kind: f.kind === 'video' ? 'video' : 'image', mime: String(f.mime || '').slice(0, 100), name: String(f.name || 'file').slice(0, 300),
       size: Number(f.size) || 0, w: Number(f.w) || 1, h: Number(f.h) || 1, duration: Number.isFinite(Number(f.duration)) ? Number(f.duration) : null,
       tgMsgId: validTg ? tg : 0, thumbMsgId: Number.isFinite(th) && th > 0 && isOwnRecent(th) ? th : null,
-      b2Key, b2Account: typeof f?.b2Account === 'string' ? f.b2Account : 'b2_1', b2ThumbKey,
+      b2Key, b2Account, b2ThumbKey,
       takenAt: f.takenAt, caption: String(f.caption || '').slice(0, 2000), circleIds: [],
     });
   }

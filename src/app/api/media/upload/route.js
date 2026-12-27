@@ -23,7 +23,7 @@ const MAX = 2 * 1024 * 1024 * 1024; // Telegram's limit for one file
    /api/guest-upload then files them in that person's lobby). Set GUEST_UPLOAD=off to switch this door off. */
 const GUEST = (g => (g.__nestGuest = g.__nestGuest || new Map()))(globalThis);
 function guestOk(req, as) {
-  if (process.env.GUEST_UPLOAD === 'off' || !USERS[as]) return false;
+  if (process.env.GUEST_UPLOAD === 'off' || !Object.hasOwn(USERS, as)) return false;
   const ip = (req.headers.get('x-forwarded-for') || 'x').split(',')[0].trim();
   const now = Date.now();
   const rec = GUEST.get(ip);

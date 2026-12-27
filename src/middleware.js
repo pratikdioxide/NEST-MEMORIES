@@ -7,7 +7,14 @@ export async function middleware(req) {
   const { pathname, search, searchParams } = req.nextUrl;
   const raw = req.cookies.get(COOKIE)?.value;
   const userId = hasConfiguredSecret() ? await readSession(raw) : readUnverifiedUserId(raw);
-  const isPublic = pathname === '/login' || pathname === '/api/login' || pathname === '/api/logout' || pathname === '/api/ping' || pathname === '/api/guest-upload' || pathname.startsWith('/api/media/progress/');
+  const isPublic =
+    pathname === '/login'
+    || pathname === '/api/login'
+    || pathname === '/api/logout'
+    || pathname === '/api/ping'
+    || pathname === '/api/guest-upload'
+    || (pathname === '/api/media/b2-presign' && req.method === 'POST')
+    || pathname.startsWith('/api/media/progress/');
 
   if (pathname === '/login' && raw && (!userId || searchParams.get('expired') === '1')) {
     const res = NextResponse.next();
