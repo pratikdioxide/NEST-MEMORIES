@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BURN_CFG,
+  burnContourBands,
   burnField,
   burnThreshold,
   computeFittedRect,
@@ -50,4 +51,24 @@ test('trimParticleQueue enforces hard ceiling so heavy bursts never lag', () => 
   trimParticleQueue(q, BURN_CFG.maxParticles);
   assert.equal(q.length, BURN_CFG.maxParticles);
   assert.equal(q[0].id, 240 - BURN_CFG.maxParticles);
+});
+
+test('burnContourBands separates burnt void, glowing seam, char rim, and intact paper', () => {
+  const burnt = burnContourBands(-0.3);
+  assert.equal(burnt.paper, 0);
+  assert.equal(burnt.char, 0);
+  assert.equal(burnt.flameZone, 0);
+
+  const edge = burnContourBands(0.0);
+  assert.ok(edge.seam > 0.99, `expected peak seam glow at d=0, got ${edge.seam}`);
+  assert.ok(edge.core > 0.99, `expected peak core glow at d=0, got ${edge.core}`);
+
+  const charBand = burnContourBands(0.03);
+  assert.equal(charBand.paper, 1);
+  assert.ok(charBand.char > 0.5, `expected strong char intensity at d=0.03, got ${charBand.char}`);
+
+  const intact = burnContourBands(0.4);
+  assert.equal(intact.paper, 1);
+  assert.equal(intact.char, 0);
+  assert.ok(intact.seam < 0.01);
 });

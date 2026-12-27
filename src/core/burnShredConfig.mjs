@@ -82,3 +82,23 @@ export function trimParticleQueue(list, max = BURN_CFG.maxParticles) {
   if (!Array.isArray(list) || list.length <= max) return;
   list.splice(0, list.length - max);
 }
+
+/* Smoothstep helper mirroring GLSL smoothstep(edge0, edge1, x). */
+export function smoothstep(edge0, edge1, x) {
+  const span = edge1 - edge0;
+  if (span === 0) return x >= edge1 ? 1 : 0;
+  const t = Math.max(0, Math.min(1, (x - edge0) / span));
+  return t * t * (3 - 2 * t);
+}
+
+/* Pure contour band intensities from signed field distance d = burnField(...) - burnThreshold(...).
+   Used by the taint-safe Canvas 2D burn renderer (zero pixel reads from cross-origin photos). */
+export function burnContourBands(d) {
+  const paper = smoothstep(-0.008, 0.012, d);
+  const char = d >= -0.01 && d < 0.095 ? (1 - smoothstep(0.0, 0.095, Math.max(0, d))) * paper : 0;
+  const seam = Math.exp(-Math.abs(d) * 95);
+  const core = Math.exp(-Math.abs(d) * 260);
+  const flameZone = d > -0.22 && d < 0.03 ? smoothstep(-0.22, -0.01, d) * smoothstep(0.03, -0.015, d) : 0;
+  return { paper, char, seam, core, flameZone };
+}
+
