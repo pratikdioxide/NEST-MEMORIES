@@ -10,7 +10,7 @@ import { useSelectAll } from '../../../core/useSelectAll';
 import { confirmDialog } from '../../../core/confirm';
 import { notify } from '../../../core/toast';
 import { pingBin } from '../../../core/binCount';
-import { destroyElementEffect, destroyPhotosEffect } from '../../../core/burnShred';
+import { burnDeleteMany, slideSiblingsUp, snapshotSiblings } from '../../../core/burnShred';
 import { circleVars } from '../../../core/circleColors';
 import { fmtRange, plural } from '../../../core/utils';
 
@@ -93,17 +93,18 @@ function TrashContent() {
     try {
       const r = await fetch('/api/trash', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(all ? { action: 'empty' } : { action: 'purge', items: brief(items) }) });
       if (!r.ok) throw new Error('failed');
-      // Capture and burn visible tiles synchronously BEFORE React removes them from the DOM
-      const photoIds = items.filter((x) => x.kind === 'photo').map((x) => x.id);
-      if (photoIds.length) destroyPhotosEffect(photoIds);
-      const otherItems = items.filter((x) => x.kind !== 'photo').slice(0, 10);
-      otherItems.forEach((it, idx) => {
+      // Burn the real visible cards in place (double-click locked) before removing them from the DOM.
+      const els = [];
+      for (const it of items) {
         const k = key(it);
         const esc = window.CSS?.escape ? CSS.escape(k) : k.replace(/["\\]/g, '\\$&');
         const el = document.querySelector(`[data-trash-key="${esc}"]`);
-        if (el) destroyElementEffect(el, { bumpBin: photoIds.length === 0 && idx === 0 });
-      });
+        if (el) els.push(el);
+      }
+      const snap = els.length ? snapshotSiblings(els) : null;
+      if (els.length) await burnDeleteMany(els, { bumpBin: true });
       dropLocal(items); stop();
+      if (snap) requestAnimationFrame(() => slideSiblingsUp(snap));
       pingBin();
       notify({ type: 'success', title: all ? 'Bin emptied' : 'Deleted forever' });
     } catch (e) { notify({ type: 'error', title: 'Could not delete', text: 'Nothing was removed. Try again.' }); load(); }

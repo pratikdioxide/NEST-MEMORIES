@@ -539,6 +539,8 @@ export function StoreProvider({ children }) {
     addComment: (targetType, targetId, text) => act({ type: 'addComment', comment: { id: uid('c'), targetType, targetId, author: userRef.current?.name || 'Pratik', authorId: userRef.current?.id, text, at: new Date().toISOString() } }),
     updateComment: (id, text) => act({ type: 'updateComment', id, text }),
     deleteComment: (id) => act({ type: 'deleteComment', id }),
+    requestDeleteComment: (id) => sendRef.current({ type: 'deleteComment', id }),
+    commitDeleteComment: (id) => dispatch({ type: 'deleteComment', id }),
     setFavPhotos: (ids, on = true) => { if (ids.length) act({ type: 'favPhotos', ids: [...ids].slice(0, 500), on }); },
     toggleFavPhoto: (id) => act({ type: 'favPhotos', ids: [id], on: !ref.current.favPhotos.includes(id) }),
     toggleFavAlbum: (id) => act({ type: 'favAlbum', id, on: !ref.current.favAlbums.includes(id) }),

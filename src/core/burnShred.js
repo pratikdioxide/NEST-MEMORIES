@@ -1,130 +1,143 @@
 'use client';
-/* Tactile Monochrome Burn delete animation (instant click-triggered, theme-matched black & white flame):
-   - WebGL shader flame front + curling charcoal/silver char + stark monochrome seam + rising white/black flames, embers, ash & smoke
-   - Automatic Canvas 2D fallback if WebGL is unavailable
-   - All measurements & snapshots happen synchronously before React unmounts deleted items. */
+/* Plain JS / WebGL monochrome "burn to delete" animation — no external libraries.
+   Exact shader physics adapted from Keepsake (index_8d9fa47a.html), strictly black, white & grey:
+   - Duration: 2.2s, starts bottom-right corner and spreads to top-left with ragged noisy edge
+   - Paper curls slightly toward the heat & chars dark just ahead of a thin flickering glowing white seam
+   - Small pinholes appear ahead of the main fire and merge into it
+   - Burned areas become fully transparent; soft white flame tongues lift from the edge
+   - Rising white embers, tumbling grey ash flakes & faint grey smoke wisps fade out
+   - Smooth FLIP spring slide-up for remaining items after removal
+   - Prevents double clicks while burning; quick opacity fade for prefers-reduced-motion. */
 
 import {
   BURN_CFG,
   burnContourBands,
   burnField,
+  burnPinholeOffset,
   burnThreshold,
   computeFittedRect,
   trimParticleQueue,
+  vnoise,
 } from './burnShredConfig.mjs';
 
 const VERTEX_SRC = `
-attribute vec2 a_pos;
-varying vec2 v_uv;
+attribute vec2 a;
+varying vec2 uv;
 void main() {
-  v_uv = a_pos * 0.5 + 0.5;
-  gl_Position = vec4(a_pos, 0.0, 1.0);
+  uv = vec2(a.x * 0.5 + 0.5, 0.5 - a.y * 0.5);
+  gl_Position = vec4(a, 0.0, 1.0);
 }`;
 
+/* Strictly monochrome (black, white, grey only) adaptation of the exact shader from index_8d9fa47a.html. */
 const FRAGMENT_SRC = `
 precision highp float;
-varying vec2 v_uv;
-uniform sampler2D u_tex;
-uniform float u_p;
-uniform float u_t;
-uniform float u_seed;
-uniform float u_dark;
-uniform vec2 u_size;
-uniform float u_pad;
-uniform float u_scale;
+varying vec2 uv;
+uniform sampler2D tex;
+uniform vec2 size;
+uniform float pad;
+uniform float progress;
+uniform float time;
+uniform float scale;
+uniform float seed;
+uniform float dark;
 
-float h21(vec2 p) {
-  p = fract(p * vec2(127.1, 311.7));
-  p += dot(p, p + 34.17);
-  return fract(p.x * p.y);
+float hash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
 }
-float vnoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(
-    mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x),
-    mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x),
+    mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
     f.y
   );
 }
 float fbm(vec2 p) {
-  float v = 0.0, a = 0.5;
-  mat2 m = mat2(1.62, -1.2, 1.2, 1.62);
-  for (int i = 0; i < 5; i++) {
-    v += a * vnoise(p);
-    p = m * p + vec2(1.3, 2.1);
+  float n = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 4; i++) {
+    n += a * noise(p);
+    p = p * 2.03 + vec2(13.1, 7.7);
     a *= 0.5;
   }
-  return v;
+  return n;
 }
 float field(vec2 p) {
-  float n = fbm(p * u_scale + vec2(u_seed * 3.17, u_seed * 1.73));
-  return n * 0.42 + (1.0 - p.y) * 0.38 + (1.0 - abs(p.x - 0.5)) * 0.2;
+  return length((p - vec2(0.99, 0.90)) * vec2(0.86, 1.0)) + (fbm(p * scale + vec2(seed * 3.17, seed * 1.73)) - 0.48) * 0.27;
 }
 
 void main() {
-  vec2 full = u_size + 2.0 * u_pad;
-  vec2 uv = (vec2(v_uv.x, 1.0 - v_uv.y) * full - u_pad) / u_size;
-  float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
-  vec2 cuv = clamp(uv, 0.0, 1.0);
-  vec4 card = texture2D(u_tex, vec2(cuv.x, 1.0 - cuv.y));
-  card.a *= inside;
+  vec2 p = (uv * (size + pad * 2.0) - pad) / size;
+  float inside = step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0);
+  float t = progress * ${BURN_CFG.thrSpan.toFixed(4)} + (${BURN_CFG.thrStart.toFixed(4)});
+  float grain = noise(p * size * 0.65);
+  float fibers = noise(p * size * vec2(0.42, 0.91));
+  float d = field(p) - t + (grain - 0.5) * 0.014;
+  float flicker = 0.35 + 0.65 * noise(vec2(p.x * 65.0 + time * 3.0, p.y * 49.0 - time * 7.0));
 
-  float f = field(uv);
-  float thr = u_p * 1.47 - 0.065;
-  float d = f - thr;
+  // Small pinholes appear ahead of the main fire and join the charred edge.
+  float pores = smoothstep(0.74, 0.87, noise(p * size * 0.12 + vec2(seed * 2.3, seed * 1.1)));
+  d -= pores * 0.052 * (1.0 - smoothstep(0.025, 0.11, d));
 
-  float paper = smoothstep(-0.003, 0.008, d) * card.a;
-  float charM = smoothstep(0.0, 0.085, d);
+  // Slight curl toward the heat just ahead of the edge.
+  float curl = exp(-abs(d - 0.018) * 68.0) * 0.012;
+  vec2 sampleUV = clamp(p + vec2(curl * sin(p.y * 35.0), -curl), 0.0, 1.0);
+  vec4 paper = texture2D(tex, sampleUV);
 
-  // Bold deep carbon char edge so light and dark cards both show an unmistakable burnt border
-  vec3 charBase = mix(vec3(0.03, 0.03, 0.035), vec3(0.04, 0.04, 0.045), u_dark);
-  vec3 cCol = mix(charBase, card.rgb, charM);
-  vec3 rimTint = mix(vec3(0.01, 0.01, 0.01), vec3(0.85, 0.87, 0.90), u_dark);
-  cCol = mix(cCol, rimTint, exp(-max(d, 0.0) * 52.0) * (1.0 - charM * 0.65) * 0.48);
+  // Dark neutral charcoal band just ahead of the white seam (no brown/orange/yellow).
+  float charBand = 1.0 - smoothstep(0.008, 0.047 + (fibers - 0.5) * 0.025, d);
+  vec3 charColor = mix(vec3(0.02, 0.02, 0.02), vec3(0.14, 0.14, 0.14), smoothstep(0.008, 0.045, d)) * (0.55 + grain * 0.8);
+  vec3 color = mix(paper.rgb, charColor, charBand * 0.97);
+  color *= 1.0 - curl * 22.0;
 
-  float seam = exp(-abs(d) * 200.0);
-  float core = exp(-abs(d) * 620.0);
-  float fringe = exp(-abs(d) * 32.0) * smoothstep(-0.04, 0.06, d);
-  float edgeGlow = seam * card.a;
+  // Thin, flickering, glowing pure-white edge + cool grey halo.
+  float seam = exp(-abs(d) * 300.0) * flicker * (0.2 + 0.8 * smoothstep(0.18, 0.78, fibers));
+  float halo = exp(-abs(d + 0.006) * 125.0) * 0.55;
+  vec3 hot = mix(vec3(0.84), vec3(1.0), smoothstep(0.35, 0.7, seam));
+  vec3 edgeRim = mix(vec3(0.10), vec3(0.86), dark);
+  color += hot * seam * mix(2.2, 3.6, dark) + mix(edgeRim, vec3(0.88), dark) * halo * mix(0.45, 0.72, dark);
 
-  // Taller licking monochrome flame tongues rising in consumed region
-  float ft = u_t * 2.75;
-  float fn = fbm(vec2(uv.x * 12.5 + u_seed, uv.y * 7.2 + ft));
-  float fd = d + (fn - 0.5) * 0.22 + 0.045;
-  float flam = exp(-abs(fd) * 58.0) * smoothstep(-0.34, -0.004, d) * smoothstep(0.045, -0.02, d) * card.a;
-  float flCore = smoothstep(0.36, 0.82, fn);
+  // Burned areas become fully transparent; preserve rounded corners via paper.a.
+  float edgeMask = smoothstep(-0.008, 0.001, d) * inside;
+  float alpha = edgeMask * paper.a;
 
-  float fade = smoothstep(1.0, 0.91, u_p);
+  // Soft white flame tongues lift from the moving edge.
+  float lift = 0.015 + 0.036 * noise(vec2(p.x * 42.0 + seed, time * 4.0));
+  float fd = d - lift;
+  float flame = exp(-abs(fd) * 95.0) * (1.0 - smoothstep(0.035, 0.07, d)) * inside;
+  flame *= pow(noise(vec2(p.x * 75.0 + seed, p.y * 28.0 + time * 8.0)), 2.8) * 0.52;
+  float glow = exp(-abs(d) * 56.0) * 0.20 * inside;
+  // Keep flames attached to non-empty card area (avoids glowing in empty outer rounded corners).
+  float cardPresence = smoothstep(0.05, 0.65, paper.a) * smoothstep(-0.06, 0.0, d + 0.05);
+  float flameAlpha = (flame * 0.85 + glow * mix(0.75, 1.0, dark)) * cardPresence;
+  vec3 fire = mix(vec3(0.92), vec3(1.0), flame) * (flame * 1.9 + glow * 0.9);
 
-  // Strict Black & White theme-matched flame palette (zero yellow/orange):
-  // Light theme (u_dark=0): deep jet-black soot outer flames with stark white incandescent core
-  // Dark theme  (u_dark=1): cool silver outer flame mist with brilliant crisp pure-white core
-  vec3 outerSeam = mix(vec3(0.04, 0.04, 0.045), vec3(0.90, 0.91, 0.94), u_dark);
-  vec3 innerCore = vec3(1.0, 1.0, 1.0);
-  vec3 fringeCol = mix(vec3(0.03, 0.03, 0.035), vec3(0.82, 0.84, 0.88), u_dark);
-  vec3 flameOuter = mix(vec3(0.03, 0.03, 0.035), vec3(0.68, 0.70, 0.75), u_dark);
-  vec3 flameInner = vec3(1.0, 1.0, 1.0);
+  // Subtle dark grey contrast kiss behind white tongues on light backgrounds so tongues stay legible.
+  vec3 lightSoot = vec3(0.18) * flame * 0.28 * (1.0 - dark) * cardPresence;
+  color = mix(fire + lightSoot, color, alpha);
+  alpha = max(alpha, flameAlpha);
 
-  vec3 col = cCol * paper;
-  col += outerSeam * edgeGlow * mix(0.95, 1.25, u_dark);
-  col += innerCore * core * card.a * mix(1.05, 1.25, u_dark);
-  col += fringeCol * fringe * 0.36 * card.a;
-  col += mix(flameOuter, flameInner, flCore) * flam * 1.15;
-
-  float alpha = clamp(paper + edgeGlow * 0.95 + flam * 0.88, 0.0, 1.0) * fade;
-  gl_FragColor = vec4(col * alpha, alpha);
+  float fade = 1.0 - smoothstep(0.91, 1.0, progress);
+  gl_FragColor = vec4(clamp(color, 0.0, 1.0), clamp(alpha * fade, 0.0, 1.0));
 }`;
 
-const isDarkTheme = () => typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark';
-const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const isVisible = (r) => r && r.width > 8 && r.height > 8 && r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth;
+const isBrowser = () => typeof window !== 'undefined' && typeof document !== 'undefined';
+const isMobileViewport = () => isBrowser() && (window.innerWidth <= 768 || window.matchMedia?.('(pointer: coarse)').matches);
+const isDarkTheme = () => isBrowser() && document.documentElement.dataset.theme === 'dark';
+const isReducedMotion = () => isBrowser() && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+const isVisible = (r) => r && r.width > 4 && r.height > 4 && r.bottom > 0 && r.right > 0 && r.top < window.innerHeight && r.left < window.innerWidth;
 const cssId = (id) => (window.CSS && CSS.escape ? CSS.escape(String(id)) : String(id).replace(/["\\]/g, '\\$&'));
+const clamp01 = (n) => Math.max(0, Math.min(1, n));
 
-/* Global active engine state (only runs rAF when burn jobs or particles exist). */
+const activeBurns = new WeakMap();
+
+/* Global rAF engine — only runs while active burn jobs, particles, or FLIP springs exist. */
 const engine = {
   jobs: [],
   particles: [],
+  springs: [],
   raf: 0,
   lastTs: 0,
   particleCanvas: null,
@@ -157,84 +170,72 @@ function syncParticleCanvasSize() {
   const cv = engine.particleCanvas;
   const ctx = engine.particleCtx;
   if (!cv || !ctx) return;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const maxDpr = isMobileViewport() ? BURN_CFG.effectDPR : 1.5;
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
-  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
-    cv.width = Math.round(w * dpr);
-    cv.height = Math.round(h * dpr);
+  const tw = Math.round(w * dpr);
+  const th = Math.round(h * dpr);
+  if (cv.width !== tw || cv.height !== th) {
+    cv.width = tw;
+    cv.height = th;
     cv.style.width = `${w}px`;
     cv.style.height = `${h}px`;
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function spawnParticle(type, x, y, vx, vy, size, life) {
+/* Monochrome particles matching index_8d9fa47a.html physics: white embers, grey ash, faint grey smoke. */
+function spawnParticle(x, y, kind = 'ember', strength = 1) {
+  const cap = isMobileViewport() ? BURN_CFG.maxParticlesMobile : BURN_CFG.maxParticles;
+  if (engine.particles.length >= cap) {
+    trimParticleQueue(engine.particles, cap - 1);
+  }
+  const smoke = kind === 'smoke';
+  const ash = kind === 'ash';
   engine.particles.push({
-    type,
     x,
     y,
-    vx,
-    vy,
-    size,
-    life,
-    age: 0,
-    seed: Math.random() * 100,
-    rot: Math.random() * Math.PI * 2,
-    vrot: (Math.random() - 0.5) * 4,
+    vx: (Math.random() - 0.5) * (smoke ? 16 : 52),
+    vy: -(smoke ? 22 : ash ? 32 : 45) - Math.random() * 70,
+    life: 0,
+    max: smoke ? 1.2 : ash ? 0.9 : 0.45 + Math.random() * 0.6,
+    size: smoke ? 12 + Math.random() * 17 : ash ? 1.5 + Math.random() * 3 : 0.7 + Math.random() * 1.4,
+    kind,
+    angle: Math.random() * 6.283185,
+    spin: (Math.random() - 0.5) * 7,
+    strength,
   });
-  trimParticleQueue(engine.particles, BURN_CFG.maxParticles);
 }
 
-function emitFront(job, prog, dt) {
-  const thr = burnThreshold(prog);
-  const samples = job.samples || 24;
-  for (let i = 0; i < samples; i += 1) {
-    const nx = Math.random();
-    const ny = Math.random();
-    const f = burnField(nx, ny, job.seed);
-    if (Math.abs(f - thr) > 0.048) continue;
+function emitFront(job, p, dt) {
+  if (p > 0.91) return;
+  const r = job.rect;
+  if (r.top > window.innerHeight + 80 || r.top + r.height < -80) return;
 
-    const px = job.rect.left + nx * job.rect.width;
-    const py = job.rect.top + ny * job.rect.height;
+  const rate = isMobileViewport() ? 64 : 100;
+  job.emission += dt * rate;
+  const thr = burnThreshold(p);
 
-    if (Math.random() < dt * 28) {
-      spawnParticle(
-        'ember',
-        px,
-        py,
-        (Math.random() - 0.5) * 32,
-        -24 - Math.random() * 75,
-        1.1 + Math.random() * 2.1,
-        0.55 + Math.random() * 0.9,
-      );
+  while (job.emission >= 1) {
+    job.emission -= 1;
+    let found = false;
+    for (let n = 0; n < 35; n += 1) {
+      const u = Math.random();
+      const v = Math.random();
+      if (Math.abs(burnField(u, v, job.seed) - thr) < 0.035) {
+        const roll = Math.random();
+        const kind = roll < 0.12 ? 'smoke' : roll < 0.42 ? 'ash' : 'ember';
+        spawnParticle(r.left + u * r.width, r.top + v * r.height, kind, 1);
+        found = true;
+        break;
+      }
     }
-    if (Math.random() < dt * 11) {
-      spawnParticle(
-        'ash',
-        px,
-        py,
-        (Math.random() - 0.5) * 20,
-        -10 - Math.random() * 34,
-        1.4 + Math.random() * 2.5,
-        0.95 + Math.random() * 1.15,
-      );
-    }
-    if (Math.random() < dt * 9) {
-      spawnParticle(
-        'smoke',
-        px,
-        py,
-        (Math.random() - 0.5) * 16,
-        -18 - Math.random() * 44,
-        6 + Math.random() * 13,
-        0.9 + Math.random() * 1.1,
-      );
-    }
+    if (!found) break;
   }
 }
 
-function stepParticles(dt, ts) {
+function updateAndDrawParticles(dt) {
   syncParticleCanvasSize();
   const ctx = engine.particleCtx;
   if (!ctx) return;
@@ -243,71 +244,155 @@ function stepParticles(dt, ts) {
 
   for (let i = engine.particles.length - 1; i >= 0; i -= 1) {
     const p = engine.particles[i];
-    p.age += dt;
-    if (p.age >= p.life) {
+    p.life += dt;
+    if (p.life >= p.max) {
       engine.particles.splice(i, 1);
       continue;
     }
-    const k = p.age / p.life;
+    p.vx += Math.sin(p.life * 5 + p.angle) * dt * 14;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += (p.kind === 'ash' ? 32 : -7) * dt;
+    p.angle += p.spin * dt;
 
-    if (p.type === 'ember') {
-      p.vx += (Math.sin(ts * 0.008 + p.seed) * 14 - p.vx * 0.4) * dt;
-      p.vy -= 18 * dt;
-      p.vx *= 0.985;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
+    const k = clamp01(p.life / p.max);
+    const a = Math.sin(Math.PI * k) * (1 - k) * p.strength;
 
-      const a = Math.sin(k * Math.PI) * 0.95;
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 2.6);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+
+    if (p.kind === 'smoke') {
+      const rad = p.size * (1 + p.life);
+      ctx.globalAlpha = a * (dark ? 0.12 : 0.09);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rad);
       if (dark) {
-        g.addColorStop(0, `rgba(255,255,255,${a})`);
-        g.addColorStop(0.45, `rgba(212,212,216,${a * 0.65})`);
-        g.addColorStop(1, 'rgba(140,140,148,0)');
+        g.addColorStop(0, 'rgba(185, 185, 185, 1)');
+        g.addColorStop(1, 'rgba(185, 185, 185, 0)');
       } else {
-        g.addColorStop(0, `rgba(255,255,255,${a})`);
-        g.addColorStop(0.35, `rgba(28,28,30,${a * 0.85})`);
-        g.addColorStop(1, 'rgba(17,17,17,0)');
+        g.addColorStop(0, 'rgba(90, 90, 90, 1)');
+        g.addColorStop(1, 'rgba(90, 90, 90, 0)');
       }
       ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * 2.6, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (p.type === 'ash') {
-      p.vx += Math.sin(ts * 0.005 + p.seed) * 18 * dt;
-      p.vy += -14 * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.rot += p.vrot * dt;
-
-      const a = Math.sin(k * Math.PI) * 0.72;
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = dark ? `rgba(218,218,222,${a * 0.65})` : `rgba(20,20,22,${a})`;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, p.size, p.size * 0.56, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    } else if (p.type === 'smoke') {
-      p.vx += Math.sin(ts * 0.003 + p.seed) * 10 * dt;
-      p.vy -= 10 * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      const r = p.size * (0.7 + k * 2.2);
-      const a = Math.sin(k * Math.PI) * 0.14;
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+      ctx.fillRect(-rad, -rad, rad * 2, rad * 2);
+    } else if (p.kind === 'ash') {
+      ctx.globalAlpha = a * 0.72;
+      ctx.fillStyle = dark ? '#9a9a9a' : '#555555';
+      ctx.scale(Math.cos(p.life * 8), 1);
+      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+    } else {
+      // Pure white glowing embers (with crisp dark outer edge on light theme so they stay visible).
+      ctx.globalAlpha = a;
       if (dark) {
-        g.addColorStop(0, `rgba(220,220,225,${a})`);
-        g.addColorStop(1, 'rgba(220,220,225,0)');
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = '#e5e5e5';
+        ctx.shadowColor = '#ffffff';
+        ctx.shadowBlur = 7;
+        ctx.fillRect(-p.size / 2, -p.size, p.size, p.size * 2);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-0.5, -0.65, 1, 1.3);
       } else {
-        g.addColorStop(0, `rgba(18,18,20,${a})`);
-        g.addColorStop(1, 'rgba(18,18,20,0)');
+        ctx.fillStyle = '#222222';
+        ctx.fillRect(-p.size * 0.65, -p.size * 1.15, p.size * 1.3, p.size * 2.3);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-p.size * 0.4, -p.size * 0.85, p.size * 0.8, p.size * 1.7);
       }
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fill();
     }
+    ctx.restore();
+  }
+}
+
+/* Smooth damped spring slide-up for sibling elements (matches index_8d9fa47a.html). */
+function stepSprings(dt) {
+  for (let i = engine.springs.length - 1; i >= 0; i -= 1) {
+    const s = engine.springs[i];
+    if (!s.el.isConnected) {
+      engine.springs.splice(i, 1);
+      continue;
+    }
+    s.vx += (-BURN_CFG.springStiffness * s.x - BURN_CFG.springDamping * s.vx) * dt;
+    s.vy += (-BURN_CFG.springStiffness * s.y - BURN_CFG.springDamping * s.vy) * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+
+    if (Math.abs(s.x) < 0.12 && Math.abs(s.y) < 0.12 && Math.abs(s.vx) < 0.5 && Math.abs(s.vy) < 0.5) {
+      s.el.style.transform = s.baseTransform || '';
+      s.el.style.willChange = s.baseWillChange || '';
+      engine.springs.splice(i, 1);
+    } else {
+      const tx = s.x.toFixed(2);
+      const ty = s.y.toFixed(2);
+      s.el.style.transform = s.baseTransform
+        ? `${s.baseTransform} translate3d(${tx}px, ${ty}px, 0)`
+        : `translate3d(${tx}px, ${ty}px, 0)`;
+    }
+  }
+}
+
+export function snapshotSiblings(elOrList) {
+  if (!isBrowser() || isReducedMotion()) return null;
+  const targets = Array.isArray(elOrList) ? elOrList.filter(Boolean) : [elOrList].filter(Boolean);
+  if (!targets.length) return null;
+  const excluded = new Set(targets);
+  const map = new Map();
+
+  for (const el of targets) {
+    const parent = el.parentElement;
+    if (!parent) continue;
+    for (const child of parent.children) {
+      if (excluded.has(child) || !(child instanceof HTMLElement)) continue;
+      if (map.has(child)) continue;
+      const r = child.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      map.set(child, {
+        left: r.left,
+        top: r.top,
+        baseTransform: child.style.transform,
+        baseWillChange: child.style.willChange,
+      });
+    }
+  }
+  return map.size ? map : null;
+}
+
+export function slideSiblingsUp(snapshot) {
+  if (!snapshot || !isBrowser() || isReducedMotion()) return;
+  let added = false;
+  for (const [el, before] of snapshot.entries()) {
+    if (!el.isConnected) continue;
+    const after = el.getBoundingClientRect();
+    const dx = before.left - after.left;
+    const dy = before.top - after.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+
+    // Replace any existing spring on the same element cleanly.
+    const prevIdx = engine.springs.findIndex((s) => s.el === el);
+    if (prevIdx >= 0) engine.springs.splice(prevIdx, 1);
+
+    el.style.willChange = 'transform';
+    el.style.transform = before.baseTransform
+      ? `${before.baseTransform} translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)`
+      : `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0)`;
+
+    engine.springs.push({
+      el,
+      x: dx,
+      y: dy,
+      vx: 0,
+      vy: 0,
+      baseTransform: before.baseTransform,
+      baseWillChange: before.baseWillChange,
+    });
+    added = true;
+  }
+  if (added) wakeEngine();
+}
+
+function wakeEngine() {
+  if (!engine.raf) {
+    engine.lastTs = 0;
+    engine.raf = requestAnimationFrame(tick);
   }
 }
 
@@ -322,14 +407,12 @@ function isCanvasTainted(canvas) {
   }
 }
 
-/* Taint-safe Canvas 2D monochrome burn renderer for cross-origin media (e.g. Backblaze B2 / CDN redirects).
-   Never calls getImageData, toDataURL, or WebGL texImage2D on sourceCanvas, so it NEVER throws SecurityError
-   while still burning the real visible photo with organic jagged edges, char border, white seam, and flames. */
+/* Monochrome taint-safe Canvas 2D renderer for cross-origin images (never calls getImageData/texImage2D on source). */
 function makeTaintedCanvasBurn(sourceCanvas, rect, pad, seed) {
   const cv = document.createElement('canvas');
   cv.className = 'bs-canvas bs-burn-canvas';
   cv.setAttribute('aria-hidden', 'true');
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  const dpr = Math.min(window.devicePixelRatio || 1, BURN_CFG.effectDPR);
   const fullW = rect.width + pad * 2;
   const fullH = rect.height + pad * 2;
   cv.width = Math.max(1, Math.round(fullW * dpr));
@@ -381,12 +464,11 @@ function makeTaintedCanvasBurn(sourceCanvas, rect, pad, seed) {
   const maskData = maskImg.data;
   const fxData = fxImg.data;
 
-  // Seeded column anchors along the burning edge for rising flame tongues that lick outside the card border
-  const flameCount = Math.max(10, Math.min(28, Math.round(rect.width / 10)));
+  const flameCount = Math.max(10, Math.min(26, Math.round(rect.width / 12)));
   const flamePhase = Array.from({ length: flameCount }, (_, i) => ({
     u: (i + 0.5) / flameCount,
     phase: seed * 2.1 + i * 1.73,
-    tall: 0.7 + ((Math.sin(i * 12.9898 + seed * 7.13) * 43758.5453) % 1 + 1) % 1 * 0.9,
+    tall: 0.65 + ((((Math.sin(i * 12.9898 + seed * 7.13) * 43758.5453) % 1) + 1) % 1) * 0.9,
   }));
 
   return {
@@ -396,43 +478,44 @@ function makeTaintedCanvasBurn(sourceCanvas, rect, pad, seed) {
       const thr = burnThreshold(progress);
       const fade = progress > 0.91 ? Math.max(0, 1 - (progress - 0.91) / 0.09) : 1;
 
-      for (let i = 0; i < fieldW * fieldH; i += 1) {
-        const idx = i * 4;
-        const d = fieldGrid[i] - thr;
-        const bands = burnContourBands(d);
+      for (let y = 0; y < fieldH; y += 1) {
+        const py = (y / fieldH) * rect.height;
+        for (let x = 0; x < fieldW; x += 1) {
+          const i = y * fieldW + x;
+          const idx = i * 4;
+          const px = (x / fieldW) * rect.width;
+          let d = fieldGrid[i] - thr;
+          d -= burnPinholeOffset(px, py, d);
+          const bands = burnContourBands(d);
 
-        // Paper alpha mask (white opaque where unburnt, transparent where burnt)
-        const pa = Math.round(bands.paper * 255);
-        maskData[idx] = 255;
-        maskData[idx + 1] = 255;
-        maskData[idx + 2] = 255;
-        maskData[idx + 3] = pa;
+          maskData[idx] = 255;
+          maskData[idx + 1] = 255;
+          maskData[idx + 2] = 255;
+          maskData[idx + 3] = Math.round(bands.paper * 255);
 
-        // Char border + monochrome incandescent seam (strictly masked to photo via source-atop)
-        const charA = bands.char * 0.92;
-        const glowA = Math.min(1, bands.seam * 0.92 + bands.core * 0.85);
-        if (glowA > 0.02) {
-          const seamBase = dark ? 232 : 24;
-          const v = Math.round(seamBase + (255 - seamBase) * Math.min(1, bands.core * 1.25));
-          fxData[idx] = v;
-          fxData[idx + 1] = v;
-          fxData[idx + 2] = v;
-          fxData[idx + 3] = Math.round(glowA * 255);
-        } else if (charA > 0.02) {
-          const c = dark ? 14 : 10;
-          fxData[idx] = c;
-          fxData[idx + 1] = c;
-          fxData[idx + 2] = c;
-          fxData[idx + 3] = Math.round(charA * 255);
-        } else {
-          fxData[idx + 3] = 0;
+          const flicker = 0.45 + 0.55 * vnoise(px * 0.1 + timeSec * 4, py * 0.08 - timeSec * 7);
+          const glowA = Math.min(1, bands.seam * 1.15 * flicker + bands.halo * 0.7);
+          if (glowA > 0.04) {
+            const v = dark ? 255 : Math.round(220 + 35 * Math.min(1, bands.seam));
+            fxData[idx] = v;
+            fxData[idx + 1] = v;
+            fxData[idx + 2] = v;
+            fxData[idx + 3] = Math.round(glowA * 255);
+          } else if (bands.char > 0.02) {
+            const c = dark ? 18 : 12;
+            fxData[idx] = c;
+            fxData[idx + 1] = c;
+            fxData[idx + 2] = c;
+            fxData[idx + 3] = Math.round(bands.char * 0.95 * 255);
+          } else {
+            fxData[idx + 3] = 0;
+          }
         }
       }
 
       mCtx.putImageData(maskImg, 0, 0);
       fCtx.putImageData(fxImg, 0, 0);
 
-      // Composite real photo + char/seam rim clipped to the photo's rounded corners + organic jagged cut
       pCtx.globalCompositeOperation = 'source-over';
       pCtx.clearRect(0, 0, photoW, photoH);
       pCtx.drawImage(sourceCanvas, 0, 0, photoW, photoH);
@@ -446,13 +529,12 @@ function makeTaintedCanvasBurn(sourceCanvas, rect, pad, seed) {
       ctx.globalAlpha = fade;
       ctx.drawImage(photoCv, pad, pad, rect.width, rect.height);
 
-      // Draw rising monochrome flame tongues along active contour points into the pad margin
+      // Soft white flame tongues rising along the active burning front.
       if (progress < 0.94) {
-        const energy = Math.sin(Math.min(1, progress) * Math.PI);
+        const energy = Math.sin(clamp01(progress) * Math.PI);
         for (let k = 0; k < flamePhase.length; k += 1) {
           const fp = flamePhase[k];
           const gx = Math.min(fieldW - 1, Math.max(0, Math.round(fp.u * (fieldW - 1))));
-          // Find the lowest burning contour pixel in this column
           let activeY = -1;
           for (let gy = fieldH - 1; gy >= 0; gy -= 2) {
             const d = fieldGrid[gy * fieldW + gx] - thr;
@@ -462,30 +544,22 @@ function makeTaintedCanvasBurn(sourceCanvas, rect, pad, seed) {
             }
           }
           if (activeY < 0) continue;
-
           const wave = Math.sin(timeSec * 9.5 + fp.phase) * 0.35 + Math.cos(timeSec * 15.2 + fp.phase * 1.4) * 0.2;
-          const x = pad + fp.u * rect.width + wave * 6;
+          const x = pad + fp.u * rect.width + wave * 5;
           const y = pad + activeY * rect.height;
-          const h = (12 + 22 * fp.tall * (0.55 + 0.45 * energy)) * (0.75 + 0.35 * Math.sin(timeSec * 12 + fp.phase));
-          const r = 4.5 + 4.5 * fp.tall;
+          const h = (12 + 20 * fp.tall * (0.55 + 0.45 * energy)) * (0.75 + 0.35 * Math.sin(timeSec * 12 + fp.phase));
+          const r = 4.2 + 4.0 * fp.tall;
 
           const grad = ctx.createRadialGradient(x, y - h * 0.25, 0, x, y - h * 0.42, Math.max(r, h * 0.85));
-          if (dark) {
-            grad.addColorStop(0, `rgba(255,255,255,${0.86 * energy})`);
-            grad.addColorStop(0.32, `rgba(218,222,230,${0.55 * energy})`);
-            grad.addColorStop(1, 'rgba(140,145,156,0)');
-          } else {
-            grad.addColorStop(0, `rgba(255,255,255,${0.92 * energy})`);
-            grad.addColorStop(0.28, `rgba(22,22,24,${0.72 * energy})`);
-            grad.addColorStop(1, 'rgba(12,12,14,0)');
-          }
+          grad.addColorStop(0, `rgba(255,255,255,${(dark ? 0.85 : 0.92) * energy})`);
+          grad.addColorStop(0.4, `rgba(${dark ? '215,215,215' : '160,160,160'},${0.45 * energy})`);
+          grad.addColorStop(1, 'rgba(128,128,128,0)');
           ctx.fillStyle = grad;
           ctx.beginPath();
-          ctx.ellipse(x, y - h * 0.34, r * 1.15, h * 0.66, wave * 0.22, 0, Math.PI * 2);
+          ctx.ellipse(x, y - h * 0.34, r * 1.15, h * 0.66, wave * 0.2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
-
       ctx.globalAlpha = 1;
     },
     destroy() {
@@ -494,7 +568,7 @@ function makeTaintedCanvasBurn(sourceCanvas, rect, pad, seed) {
   };
 }
 
-/* WebGL monochrome burn renderer with automatic 2D pixel / taint-safe fallback and strict context cleanup. */
+/* Monochrome WebGL burn renderer matching index_8d9fa47a.html (with strict cleanup & Canvas 2D fallback). */
 function makeWebGLBurn(sourceCanvas, rect, pad, seed) {
   if (isCanvasTainted(sourceCanvas)) {
     return makeTaintedCanvasBurn(sourceCanvas, rect, pad, seed);
@@ -503,7 +577,8 @@ function makeWebGLBurn(sourceCanvas, rect, pad, seed) {
   const cv = document.createElement('canvas');
   cv.className = 'bs-canvas bs-burn-canvas';
   cv.setAttribute('aria-hidden', 'true');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const maxDpr = isMobileViewport() ? BURN_CFG.effectDPR : 1.5;
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   const fullW = rect.width + pad * 2;
   const fullH = rect.height + pad * 2;
   cv.width = Math.max(1, Math.round(fullW * dpr));
@@ -515,218 +590,190 @@ function makeWebGLBurn(sourceCanvas, rect, pad, seed) {
     height: `${fullH}px`,
   });
 
-  const gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: false });
-  if (!gl) return makeCanvasBurn(sourceCanvas, rect, pad, seed);
-
-  const compile = (type, src) => {
-    const sh = gl.createShader(type);
-    gl.shaderSource(sh, src);
-    gl.compileShader(sh);
-    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-      gl.deleteShader(sh);
-      return null;
-    }
-    return sh;
-  };
-  const vs = compile(gl.VERTEX_SHADER, VERTEX_SRC);
-  const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT_SRC);
-  if (!vs || !fs) {
-    if (vs) gl.deleteShader(vs);
-    if (fs) gl.deleteShader(fs);
-    return makeCanvasBurn(sourceCanvas, rect, pad, seed);
-  }
-  const prog = gl.createProgram();
-  gl.attachShader(prog, vs);
-  gl.attachShader(prog, fs);
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    gl.deleteProgram(prog);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    return makeCanvasBurn(sourceCanvas, rect, pad, seed);
-  }
-
-  gl.useProgram(prog);
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-  const aPos = gl.getAttribLocation(prog, 'a_pos');
-  gl.enableVertexAttribArray(aPos);
-  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-
-  const tex = gl.createTexture();
-  const cleanup = () => {
-    try {
-      gl.deleteTexture(tex);
-      gl.deleteBuffer(buf);
-      gl.deleteProgram(prog);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-    } catch {
-      /* ignore cleanup errors */
-    }
-    cv.remove();
-  };
-
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  let gl = null;
   try {
+    gl = cv.getContext('webgl', {
+      alpha: true,
+      premultipliedAlpha: false,
+      antialias: false,
+      depth: false,
+      preserveDrawingBuffer: false,
+    });
+    if (!gl) throw new Error('WebGL unavailable');
+
+    const shaders = [];
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      shaders.push(sh);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(sh) || 'shader compile failed');
+      }
+      return sh;
+    };
+
+    const program = gl.createProgram();
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX_SRC));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT_SRC));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program) || 'program link failed');
+    }
+
+    gl.useProgram(program);
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+      gl.STATIC_DRAW,
+    );
+    const a = gl.getAttribLocation(program, 'a');
+    gl.enableVertexAttribArray(a);
+    gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
+
+    const uniform = (name) => gl.getUniformLocation(program, name);
+    const uProgress = uniform('progress');
+    const uTime = uniform('time');
+    const uDark = uniform('dark');
+    gl.uniform2f(uniform('size'), rect.width, rect.height);
+    gl.uniform1f(uniform('pad'), pad);
+    gl.uniform1f(uniform('scale'), BURN_CFG.noiseScale);
+    gl.uniform1f(uniform('seed'), seed);
+    gl.uniform1f(uDark, isDarkTheme() ? 1.0 : 0.0);
+
+    gl.viewport(0, 0, cv.width, cv.height);
+    gl.clearColor(0, 0, 0, 0);
+
+    return {
+      el: cv,
+      draw(progress, timeSec) {
+        if (gl.isContextLost()) return;
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform1f(uDark, isDarkTheme() ? 1.0 : 0.0);
+        gl.uniform1f(uProgress, progress);
+        gl.uniform1f(uTime, timeSec);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      },
+      destroy() {
+        try {
+          gl.deleteTexture(tex);
+          gl.deleteBuffer(buffer);
+          shaders.forEach((s) => gl.deleteShader(s));
+          gl.deleteProgram(program);
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+        } catch {
+          /* ignore cleanup errors */
+        }
+        cv.remove();
+      },
+    };
   } catch {
-    cleanup();
-    return makeTaintedCanvasBurn(sourceCanvas, rect, pad, seed);
+    if (gl) {
+      try {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      } catch {
+        /* ignore */
+      }
+    }
+    return makeCanvasBurn(sourceCanvas, rect, pad, seed);
   }
-
-  const uTex = gl.getUniformLocation(prog, 'u_tex');
-  const uP = gl.getUniformLocation(prog, 'u_p');
-  const uT = gl.getUniformLocation(prog, 'u_t');
-  const uSeed = gl.getUniformLocation(prog, 'u_seed');
-  const uDark = gl.getUniformLocation(prog, 'u_dark');
-  const uSize = gl.getUniformLocation(prog, 'u_size');
-  const uPad = gl.getUniformLocation(prog, 'u_pad');
-  const uScale = gl.getUniformLocation(prog, 'u_scale');
-
-  gl.uniform1i(uTex, 0);
-  gl.uniform1f(uSeed, seed);
-  gl.uniform2f(uSize, rect.width, rect.height);
-  gl.uniform1f(uPad, pad);
-  gl.uniform1f(uScale, BURN_CFG.noiseScale);
-
-  gl.viewport(0, 0, cv.width, cv.height);
-  gl.clearColor(0, 0, 0, 0);
-
-  return {
-    el: cv,
-    draw(progress, timeSec) {
-      if (gl.isContextLost()) return;
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.uniform1f(uDark, isDarkTheme() ? 1.0 : 0.0);
-      gl.uniform1f(uP, progress);
-      gl.uniform1f(uT, timeSec);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    },
-    destroy: cleanup,
-  };
 }
 
-/* Pure Canvas 2D monochrome pixel burn fallback if WebGL is disabled/unavailable. */
+/* Monochrome Canvas 2D fallback (zero orange/red/yellow, includes pinholes, dark char, glowing white edge). */
 function makeCanvasBurn(sourceCanvas, rect, pad, seed) {
   const cv = document.createElement('canvas');
   cv.className = 'bs-canvas bs-burn-canvas';
   cv.setAttribute('aria-hidden', 'true');
-  const w = Math.max(24, Math.min(220, Math.round(rect.width)));
-  const h = Math.max(24, Math.min(220, Math.round(rect.height)));
-  cv.width = w;
-  cv.height = h;
+  const dpr = Math.min(window.devicePixelRatio || 1, BURN_CFG.effectDPR);
+  const fullW = rect.width + pad * 2;
+  const fullH = rect.height + pad * 2;
+  cv.width = Math.max(1, Math.round(fullW * dpr));
+  cv.height = Math.max(1, Math.round(fullH * dpr));
   Object.assign(cv.style, {
-    left: `${rect.left}px`,
-    top: `${rect.top}px`,
-    width: `${rect.width}px`,
-    height: `${rect.height}px`,
+    left: `${rect.left - pad}px`,
+    top: `${rect.top - pad}px`,
+    width: `${fullW}px`,
+    height: `${fullH}px`,
   });
 
   const ctx = cv.getContext('2d');
-  if (!ctx) return makeTaintedCanvasBurn(sourceCanvas, rect, pad, seed);
-  let baseData;
+  const maxDim = isMobileViewport() ? 160 : 220;
+  const scale = Math.min(1, maxDim / Math.max(rect.width, rect.height));
+  const w = Math.max(24, Math.round(rect.width * scale));
+  const h = Math.max(24, Math.round(rect.height * scale));
+  const small = document.createElement('canvas');
+  small.width = w;
+  small.height = h;
+  const sCtx = small.getContext('2d', { willReadFrequently: true });
+  if (!ctx || !sCtx) return makeTaintedCanvasBurn(sourceCanvas, rect, pad, seed);
+
+  let src;
   try {
-    ctx.drawImage(sourceCanvas, 0, 0, w, h);
-    baseData = ctx.getImageData(0, 0, w, h);
+    sCtx.drawImage(sourceCanvas, 0, 0, w, h);
+    src = sCtx.getImageData(0, 0, w, h).data;
   } catch {
-    cv.remove();
     return makeTaintedCanvasBurn(sourceCanvas, rect, pad, seed);
   }
+
+  const out = sCtx.createImageData(w, h);
   const fieldGrid = new Float32Array(w * h);
   for (let y = 0; y < h; y += 1) {
     for (let x = 0; x < w; x += 1) {
       fieldGrid[y * w + x] = burnField(x / w, y / h, seed);
     }
   }
-  const out = ctx.createImageData(w, h);
 
   return {
     el: cv,
-    draw(progress) {
-      const dark = isDarkTheme();
+    draw(progress, timeSec) {
       const thr = burnThreshold(progress);
       const fade = progress > 0.91 ? Math.max(0, 1 - (progress - 0.91) / 0.09) : 1;
-      const src = baseData.data;
       const dst = out.data;
-      for (let i = 0; i < w * h; i += 1) {
-        const idx = i * 4;
-        const a0 = src[idx + 3] / 255;
-        if (a0 <= 0.01) {
-          dst[idx + 3] = 0;
-          continue;
-        }
-        const d = fieldGrid[i] - thr;
-        if (d < -0.025) {
-          dst[idx + 3] = 0;
-          continue;
-        }
-        if (d < 0.022) {
-          const glow = Math.max(0, 1 - Math.abs(d) / 0.022);
-          const v = dark ? Math.round(170 + glow * 85) : Math.round(25 + glow * 225);
-          dst[idx] = v;
-          dst[idx + 1] = v;
-          dst[idx + 2] = v;
-          dst[idx + 3] = Math.round(Math.min(1, glow * 1.15) * a0 * fade * 255);
-        } else if (d < 0.068) {
-          const k = (d - 0.022) / 0.046;
-          const charVal = dark ? 24 : 14;
-          dst[idx] = Math.round(src[idx] * k + charVal * (1 - k));
-          dst[idx + 1] = Math.round(src[idx + 1] * k + charVal * (1 - k));
-          dst[idx + 2] = Math.round(src[idx + 2] * k + charVal * (1 - k));
-          dst[idx + 3] = Math.round(a0 * fade * 255);
-        } else {
-          dst[idx] = src[idx];
-          dst[idx + 1] = src[idx + 1];
-          dst[idx + 2] = src[idx + 2];
-          dst[idx + 3] = Math.round(a0 * fade * 255);
+
+      for (let y = 0; y < h; y += 1) {
+        const py = (y / h) * rect.height;
+        for (let x = 0; x < w; x += 1) {
+          const i = y * w + x;
+          const k = i * 4;
+          const a0 = src[k + 3];
+          if (a0 === 0) {
+            dst[k + 3] = 0;
+            continue;
+          }
+          const px = (x / w) * rect.width;
+          let d = fieldGrid[i] - thr;
+          d -= burnPinholeOffset(px, py, d);
+          const char = clamp01(d / 0.055);
+          const flicker = 0.45 + 0.55 * vnoise(px * 0.1 + timeSec * 4, py * 0.08 - timeSec * 7);
+          const hot = Math.exp(-Math.abs(d) * 190) * flicker;
+          const charShade = 0.08 + 0.92 * char;
+
+          dst[k] = Math.min(255, Math.round(src[k] * charShade + 255 * hot));
+          dst[k + 1] = Math.min(255, Math.round(src[k + 1] * charShade + 255 * hot));
+          dst[k + 2] = Math.min(255, Math.round(src[k + 2] * charShade + 255 * hot));
+          dst[k + 3] = Math.round(a0 * clamp01((d + 0.008) / 0.01) * fade);
         }
       }
-      ctx.putImageData(out, 0, 0);
+
+      sCtx.putImageData(out, 0, 0);
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(small, pad * dpr, pad * dpr, rect.width * dpr, rect.height * dpr);
     },
     destroy() {
+      small.width = 0;
       cv.remove();
     },
   };
-}
-
-function findBin() {
-  for (const el of document.querySelectorAll('[data-bin-target]')) {
-    const r = el.getBoundingClientRect();
-    if (isVisible(r)) return el;
-  }
-  return null;
-}
-
-function bumpBin(bin) {
-  if (!bin || typeof bin.animate !== 'function') return;
-  bin.animate(
-    [{ transform: 'scale(1)' }, { transform: 'scale(1.22,.86)' }, { transform: 'scale(.94,1.08)' }, { transform: 'scale(1)' }],
-    { duration: 340, easing: 'ease-out' },
-  );
-}
-
-/* Finds the largest visible DOM representation of a photo/video (Lightbox stage beats thumbnail behind scrim). */
-function findPhotoElement(id) {
-  let best = null;
-  let area = 0;
-  for (const el of document.querySelectorAll(`[data-photo-id="${cssId(id)}"]`)) {
-    const r = el.getBoundingClientRect();
-    if (!isVisible(r)) continue;
-    const a = r.width * r.height;
-    if (a > area) {
-      best = el;
-      area = a;
-    }
-  }
-  return best;
 }
 
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -753,8 +800,134 @@ function drawCoverImage(ctx, img, dw, dh, mw, mh, fit = 'cover') {
   ctx.drawImage(img, sx, sy, sw, sh, 0, 0, dw, dh);
 }
 
-/* Synchronously paints any photo, video, fallback, event card, or note card into a crisp offscreen canvas. */
-function captureSnapshot(el, opts = {}) {
+/* Copy computed styles onto a cloned DOM subtree so SVG foreignObject renders the exact real item. */
+const SKIP_STYLES = new Set(['transition', 'animation', 'transition-property', 'animation-name']);
+function inlineComputedStyles(src, dest, isRoot = false) {
+  const cs = getComputedStyle(src);
+  let css = '';
+  for (let i = 0; i < cs.length; i += 1) {
+    const prop = cs[i];
+    if (SKIP_STYLES.has(prop)) continue;
+    const val = cs.getPropertyValue(prop);
+    if (val) css += `${prop}:${val};`;
+  }
+  if (isRoot) {
+    css += 'margin:0!important;position:static!important;transform:none!important;opacity:1!important;visibility:visible!important;';
+  }
+  dest.setAttribute('style', css);
+}
+
+function imgToDataUrl(img) {
+  try {
+    if (!img.complete || !img.naturalWidth) return null;
+    const cv = document.createElement('canvas');
+    const maxD = isMobileViewport() ? 240 : 360;
+    const s = Math.min(1, maxD / Math.max(img.naturalWidth, img.naturalHeight));
+    cv.width = Math.max(1, Math.round(img.naturalWidth * s));
+    cv.height = Math.max(1, Math.round(img.naturalHeight * s));
+    cv.getContext('2d')?.drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/png');
+  } catch {
+    return null;
+  }
+}
+
+/* Attempt to rasterize the real live DOM element via SVG foreignObject (zero libraries). */
+function rasterizeRealDom(el, rect) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (canvas) => {
+      if (settled) return;
+      settled = true;
+      resolve(canvas);
+    };
+    const timer = setTimeout(() => finish(null), 220);
+
+    try {
+      const clone = el.cloneNode(true);
+      const srcNodes = [el, ...el.querySelectorAll('*')];
+      const dstNodes = [clone, ...clone.querySelectorAll('*')];
+      const count = Math.min(srcNodes.length, dstNodes.length);
+
+      for (let i = 0; i < count; i += 1) {
+        const s = srcNodes[i];
+        const d = dstNodes[i];
+        if (!(s instanceof Element) || !(d instanceof Element)) continue;
+        inlineComputedStyles(s, d, i === 0);
+
+        if (s.tagName === 'IMG' && d.tagName === 'IMG') {
+          const dataUrl = imgToDataUrl(s);
+          if (dataUrl) {
+            d.setAttribute('src', dataUrl);
+          } else {
+            // Avoid tainting the foreignObject SVG with cross-origin images.
+            clearTimeout(timer);
+            finish(null);
+            return;
+          }
+        } else if (s.tagName === 'CANVAS' && d.tagName === 'CANVAS') {
+          try {
+            const imgEl = document.createElement('img');
+            imgEl.setAttribute('src', s.toDataURL('image/png'));
+            imgEl.setAttribute('style', d.getAttribute('style') || '');
+            d.replaceWith(imgEl);
+          } catch {
+            clearTimeout(timer);
+            finish(null);
+            return;
+          }
+        } else if (s.tagName === 'VIDEO' && d.tagName === 'VIDEO') {
+          clearTimeout(timer);
+          finish(null);
+          return;
+        }
+      }
+
+      const w = Math.max(1, Math.ceil(rect.width));
+      const h = Math.max(1, Math.ceil(rect.height));
+      const maxSide = isMobileViewport() ? BURN_CFG.maxSideMobile : BURN_CFG.maxSide;
+      const scale = Math.min(isMobileViewport() ? BURN_CFG.effectDPR : 1.5, maxSide / Math.max(w, h));
+      const cw = Math.max(24, Math.round(w * scale));
+      const ch = Math.max(24, Math.round(h * scale));
+
+      const xhtml = new XMLSerializer().serializeToString(clone);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;width:${w}px;height:${h}px;overflow:hidden;">${xhtml}</div></foreignObject></svg>`;
+      const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => {
+        clearTimeout(timer);
+        try {
+          const cv = document.createElement('canvas');
+          cv.width = cw;
+          cv.height = ch;
+          const ctx = cv.getContext('2d');
+          if (!ctx) {
+            finish(null);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, cw, ch);
+          // Verify canvas is not tainted before accepting.
+          ctx.getImageData(0, 0, 1, 1);
+          finish(cv);
+        } catch {
+          finish(null);
+        }
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        finish(null);
+      };
+      img.src = url;
+    } catch {
+      clearTimeout(timer);
+      finish(null);
+    }
+  });
+}
+
+/* Synchronous canvas snapshot fallback (draws actual visible media, computed background, borders, & real text). */
+function captureSyncFallback(el) {
   const rawRect = el.getBoundingClientRect();
   if (!isVisible(rawRect)) return null;
 
@@ -778,7 +951,7 @@ function captureSnapshot(el, opts = {}) {
     }
   }
 
-  const maxSide = BURN_CFG.maxSide;
+  const maxSide = isMobileViewport() ? BURN_CFG.maxSideMobile : BURN_CFG.maxSide;
   const scale = Math.min(1, maxSide / Math.max(rect.width, rect.height));
   const cw = Math.max(24, Math.round(rect.width * scale));
   const ch = Math.max(24, Math.round(rect.height * scale));
@@ -795,206 +968,110 @@ function captureSnapshot(el, opts = {}) {
     ctx.clip();
   }
 
-  let painted = false;
+  // Pure image / video element fast path.
   if (mediaEl && mediaEl.tagName === 'IMG' && mediaEl.complete && mediaEl.naturalWidth > 0) {
     try {
       drawCoverImage(ctx, mediaEl, cw, ch, mediaEl.naturalWidth, mediaEl.naturalHeight, fit);
-      painted = true;
+      return { canvas: cv, rect };
     } catch {
-      painted = false;
+      /* continue to composite fallback */
     }
   } else if (mediaEl && mediaEl.tagName === 'VIDEO' && mediaEl.readyState >= 2 && mediaEl.videoWidth > 0) {
     try {
       drawCoverImage(ctx, mediaEl, cw, ch, mediaEl.videoWidth, mediaEl.videoHeight, 'contain');
-      painted = true;
+      return { canvas: cv, rect };
     } catch {
-      painted = false;
+      /* continue */
     }
   }
 
-  if (!painted && el.classList.contains('note-item')) {
-    paintNoteCard(ctx, cw, ch, scale, el, opts);
-    painted = true;
+  // Composite real element background, border, embedded images, and visible text nodes.
+  const bg = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)'
+    ? cs.backgroundColor
+    : (isDarkTheme() ? '#161616' : '#ffffff');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, cw, ch);
+
+  const imgs = el.querySelectorAll('img');
+  imgs.forEach((img) => {
+    if (!img.complete || !img.naturalWidth) return;
+    const ir = img.getBoundingClientRect();
+    if (ir.width < 2 || ir.height < 2) return;
+    const x = (ir.left - rect.left) * scale;
+    const y = (ir.top - rect.top) * scale;
+    const iw = ir.width * scale;
+    const ih = ir.height * scale;
+    const ics = getComputedStyle(img);
+    const ibr = parseFloat(ics.borderRadius) || 0;
+    try {
+      ctx.save();
+      if (ibr > 0) {
+        roundRectPath(ctx, x, y, iw, ih, ibr * scale);
+        ctx.clip();
+      }
+      ctx.translate(x, y);
+      drawCoverImage(ctx, img, iw, ih, img.naturalWidth, img.naturalHeight, ics.objectFit || 'cover');
+      ctx.restore();
+    } catch {
+      /* skip tainted sub-image */
+    }
+  });
+
+  // Paint real visible text in place using each text node's actual computed rect & color.
+  try {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let node;
+    let drawn = 0;
+    while ((node = walker.nextNode()) && drawn < 48) {
+      const txt = node.nodeValue?.trim();
+      if (!txt) continue;
+      const parent = node.parentElement;
+      if (!parent) continue;
+      const pcs = getComputedStyle(parent);
+      if (pcs.visibility === 'hidden' || pcs.display === 'none' || Number(pcs.opacity) === 0) continue;
+      range.selectNodeContents(node);
+      const tr = range.getBoundingClientRect();
+      if (tr.width < 1 || tr.height < 1) continue;
+      const x = (tr.left - rect.left) * scale;
+      const y = (tr.top - rect.top) * scale;
+      const fontSize = Math.max(8, (parseFloat(pcs.fontSize) || 13) * scale);
+      ctx.fillStyle = pcs.color || (isDarkTheme() ? '#f2f2f2' : '#141414');
+      ctx.font = `${pcs.fontWeight || 400} ${fontSize.toFixed(1)}px ${pcs.fontFamily || 'system-ui, sans-serif'}`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(txt.slice(0, 80), x, y, Math.max(10, (tr.width + 8) * scale));
+      drawn += 1;
+    }
+  } catch {
+    /* ignore text walking errors */
   }
 
-  if (!painted && el.classList.contains('ecard')) {
-    paintEventCard(ctx, cw, ch, scale, el, cs);
-    painted = true;
-  }
-
-  if (!painted && el.classList.contains('rd-card')) {
-    paintTrashCard(ctx, cw, ch, scale, el);
-    painted = true;
-  }
-
-  if (!painted && opts.previewCard) {
-    paintPreviewCard(ctx, cw, ch, scale, opts);
-    painted = true;
-  }
-
-  if (!painted) {
-    const bg = cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' ? cs.backgroundColor : '#262626';
-    const g = ctx.createLinearGradient(0, 0, cw, ch);
-    g.addColorStop(0, bg);
-    g.addColorStop(1, '#141414');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, cw, ch);
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.beginPath();
-    ctx.arc(cw / 2, ch / 2, Math.min(cw, ch) * 0.14, 0, Math.PI * 2);
-    ctx.fill();
+  const borderW = parseFloat(cs.borderTopWidth) || 0;
+  if (borderW > 0 && cs.borderTopColor && cs.borderTopColor !== 'rgba(0, 0, 0, 0)') {
+    ctx.strokeStyle = cs.borderTopColor;
+    ctx.lineWidth = Math.max(1, borderW * scale);
+    roundRectPath(ctx, 0.5, 0.5, cw - 1, ch - 1, br * scale);
+    ctx.stroke();
   }
 
   return { canvas: cv, rect };
 }
 
-function wrapLines(ctx, text, maxW, maxLines) {
-  const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ');
-  const lines = [];
-  let line = '';
-  for (const word of words) {
-    const next = line ? `${line} ${word}` : word;
-    if (ctx.measureText(next).width <= maxW) {
-      line = next;
-    } else {
-      if (line) lines.push(line);
-      line = word;
-      if (lines.length >= maxLines) break;
-    }
+async function captureElement(el) {
+  const rawRect = el.getBoundingClientRect();
+  if (!isVisible(rawRect)) return null;
+
+  // Direct pure <img> / <video> elements render identically & instantaneously via sync draw.
+  if (el.tagName === 'IMG' || el.classList.contains('vp')) {
+    return captureSyncFallback(el);
   }
-  if (line && lines.length < maxLines) lines.push(line);
-  return lines;
-}
 
-function paintTrashCard(ctx, cw, ch, scale, el) {
-  const dark = isDarkTheme();
-  ctx.fillStyle = dark ? '#161616' : '#ffffff';
-  ctx.fillRect(0, 0, cw, ch);
-  ctx.strokeStyle = dark ? '#2d2d2d' : '#dedede';
-  ctx.lineWidth = Math.max(1, scale);
-  roundRectPath(ctx, 0.5, 0.5, cw - 1, ch - 1, 14 * scale);
-  ctx.stroke();
-
-  const img = el.querySelector('img');
-  const thumbW = Math.min(ch - 16 * scale, 72 * scale);
-  const tx = 10 * scale;
-  const ty = (ch - thumbW) / 2;
-  ctx.save();
-  roundRectPath(ctx, tx, ty, thumbW, thumbW, (el.classList.contains('rd-circle') ? thumbW / 2 : 10 * scale));
-  ctx.clip();
-  if (img && img.complete && img.naturalWidth > 0) {
-    try {
-      ctx.save();
-      ctx.translate(tx, ty);
-      drawCoverImage(ctx, img, thumbW, thumbW, img.naturalWidth, img.naturalHeight, 'cover');
-      ctx.restore();
-    } catch {
-      ctx.fillStyle = dark ? '#2a2a2a' : '#e5e5e5';
-      ctx.fillRect(tx, ty, thumbW, thumbW);
-    }
-  } else {
-    ctx.fillStyle = dark ? '#2a2a2a' : '#e5e5e5';
-    ctx.fillRect(tx, ty, thumbW, thumbW);
+  // Try exact SVG foreignObject rasterization of the real DOM element first.
+  const domCanvas = await rasterizeRealDom(el, rawRect);
+  if (domCanvas) {
+    return { canvas: domCanvas, rect: { left: rawRect.left, top: rawRect.top, width: rawRect.width, height: rawRect.height } };
   }
-  ctx.restore();
-
-  const title = el.querySelector('strong')?.textContent?.trim() || 'Deleted item';
-  const sub = el.querySelector('small')?.textContent?.trim() || '';
-  const x = tx + thumbW + 12 * scale;
-  const maxW = Math.max(40, cw - x - 16 * scale);
-  ctx.fillStyle = dark ? '#f0f0f0' : '#141414';
-  ctx.font = `700 ${Math.round(14 * scale)}px system-ui, -apple-system, sans-serif`;
-  ctx.textBaseline = 'top';
-  wrapLines(ctx, title, maxW, 1).forEach((ln) => ctx.fillText(ln, x, ty + 6 * scale));
-  if (sub) {
-    ctx.fillStyle = dark ? '#a0a0a0' : '#666666';
-    ctx.font = `500 ${Math.round(12 * scale)}px system-ui, -apple-system, sans-serif`;
-    wrapLines(ctx, sub, maxW, 1).forEach((ln) => ctx.fillText(ln, x, ty + 28 * scale));
-  }
-}
-
-function paintNoteCard(ctx, cw, ch, scale, el, opts) {
-  const dark = isDarkTheme();
-  ctx.fillStyle = dark ? '#141414' : '#ffffff';
-  ctx.fillRect(0, 0, cw, ch);
-  ctx.strokeStyle = dark ? '#2a2a2a' : '#e0e0e0';
-  ctx.lineWidth = Math.max(1, scale);
-  roundRectPath(ctx, 0.5, 0.5, cw - 1, ch - 1, 14 * scale);
-  ctx.stroke();
-
-  const pad = 14 * scale;
-  const fg = dark ? '#f2f2f2' : '#111111';
-  const muted = dark ? '#9a9a9a' : '#666666';
-  const author = opts.author || el.querySelector('.note-head strong')?.textContent || 'Note';
-  const rawBody = opts.text || el.querySelector('.note-rich')?.textContent || '';
-
-  ctx.fillStyle = fg;
-  ctx.font = `700 ${Math.max(10, Math.round(13 * scale))}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  ctx.fillText(author, pad, pad + 13 * scale);
-
-  ctx.fillStyle = muted;
-  ctx.font = `400 ${Math.max(9, Math.round(12.5 * scale))}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  const lines = wrapLines(ctx, rawBody, cw - pad * 2, 4);
-  lines.forEach((ln, idx) => {
-    ctx.fillText(ln, pad, pad + (32 + idx * 16) * scale);
-  });
-}
-
-function paintEventCard(ctx, cw, ch, scale, el, cs) {
-  const dark = isDarkTheme();
-  ctx.fillStyle = cs.backgroundColor || (dark ? '#141414' : '#ffffff');
-  ctx.fillRect(0, 0, cw, ch);
-  const imgs = el.querySelectorAll('img');
-  if (imgs.length && imgs[0].complete && imgs[0].naturalWidth > 0) {
-    try {
-      drawCoverImage(ctx, imgs[0], cw, ch * 0.62, imgs[0].naturalWidth, imgs[0].naturalHeight, 'cover');
-    } catch { /* ignore */ }
-  }
-  const title = el.querySelector('.ecard-title')?.textContent || 'Event';
-  ctx.fillStyle = dark ? '#f2f2f2' : '#111111';
-  ctx.font = `700 ${Math.max(11, Math.round(14 * scale))}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  ctx.fillText(title.slice(0, 32), 14 * scale, ch * 0.78);
-}
-
-function paintPreviewCard(ctx, cw, ch, scale, opts) {
-  const dark = isDarkTheme();
-  const g = ctx.createLinearGradient(0, 0, cw, ch);
-  if (dark) {
-    g.addColorStop(0, '#1d1d1d');
-    g.addColorStop(1, '#0e0e0e');
-  } else {
-    g.addColorStop(0, '#faf9f7');
-    g.addColorStop(1, '#ebe9e4');
-  }
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, cw, ch);
-
-  ctx.strokeStyle = dark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.14)';
-  ctx.lineWidth = Math.max(1, scale);
-  roundRectPath(ctx, 1, 1, cw - 2, ch - 2, 12 * scale);
-  ctx.stroke();
-
-  const m = 12 * scale;
-  ctx.fillStyle = dark ? '#272727' : '#d9d5cc';
-  roundRectPath(ctx, m, m, cw - m * 2, ch * 0.56, 8 * scale);
-  ctx.fill();
-
-  ctx.fillStyle = dark ? '#3a3a3a' : '#b8b2a6';
-  ctx.beginPath();
-  ctx.moveTo(m, m + ch * 0.56);
-  ctx.lineTo(m + (cw - m * 2) * 0.35, m + ch * 0.24);
-  ctx.lineTo(m + (cw - m * 2) * 0.62, m + ch * 0.42);
-  ctx.lineTo(m + (cw - m * 2) * 0.82, m + ch * 0.28);
-  ctx.lineTo(cw - m, m + ch * 0.56);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = dark ? '#f2f2f2' : '#111111';
-  ctx.font = `700 ${Math.max(10, Math.round(13 * scale))}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  ctx.fillText(opts.title || 'Sample keepsake', m, ch * 0.78);
-  ctx.fillStyle = dark ? '#9c9c9c' : '#666666';
-  ctx.font = `500 ${Math.max(9, Math.round(11 * scale))}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  ctx.fillText(opts.subtitle || 'Monochrome burn on delete', m, ch * 0.89);
+  return captureSyncFallback(el);
 }
 
 function tick(ts) {
@@ -1011,10 +1088,11 @@ function tick(ts) {
     if (!job.mounted) {
       job.mounted = true;
       document.body.append(job.renderer.el);
+      if (job.onMount) job.onMount();
     }
 
     const elapsed = (ts - job.startAt) / 1000;
-    const rawP = Math.min(1, elapsed / BURN_CFG.burnDuration);
+    const rawP = clamp01(elapsed / BURN_CFG.burnDuration);
 
     try {
       job.renderer.draw(rawP, ts / 1000);
@@ -1026,7 +1104,7 @@ function tick(ts) {
       continue;
     }
 
-    if (rawP < 0.86) emitFront(job, rawP, dt);
+    if (rawP < 0.91) emitFront(job, rawP, dt);
     burnEnergy = Math.max(burnEnergy, Math.sin(rawP * Math.PI));
 
     if (rawP >= 1) {
@@ -1036,13 +1114,14 @@ function tick(ts) {
     }
   }
 
-  stepParticles(dt, ts);
+  updateAndDrawParticles(dt);
+  stepSprings(dt);
 
   if (engine.firelight) {
-    engine.firelight.style.opacity = burnEnergy > 0.01 ? String((0.72 * burnEnergy).toFixed(3)) : '0';
+    engine.firelight.style.opacity = burnEnergy > 0.01 ? String((0.68 * burnEnergy).toFixed(3)) : '0';
   }
 
-  if (engine.jobs.length > 0 || engine.particles.length > 0) {
+  if (engine.jobs.length > 0 || engine.particles.length > 0 || engine.springs.length > 0) {
     engine.raf = requestAnimationFrame(tick);
   } else {
     engine.raf = 0;
@@ -1052,112 +1131,219 @@ function tick(ts) {
   }
 }
 
-function scheduleJob(snap, delayMs, onDone) {
+function scheduleBurnJob(snap, delayMs, { onMount, onDone } = {}) {
   ensureGlobalLayers();
   const seed = Math.random() * 14;
   const renderer = makeWebGLBurn(snap.canvas, snap.rect, BURN_CFG.pad, seed);
 
-  const area = snap.rect.width * snap.rect.height;
-  const samples = area > 90000 ? 32 : area > 25000 ? 22 : 14;
-
   engine.jobs.push({
     rect: snap.rect,
     seed,
-    samples,
+    emission: 0,
     renderer,
     startAt: performance.now() + delayMs,
     mounted: false,
+    onMount,
     onDone,
   });
 
-  if (!engine.raf) {
-    engine.lastTs = 0;
-    engine.raf = requestAnimationFrame(tick);
-  }
+  wakeEngine();
 }
 
-/* Trigger monochrome burn immediately on deleted photo/video elements (call BEFORE React removes DOM nodes). */
+function findBin() {
+  for (const el of document.querySelectorAll('[data-bin-target]')) {
+    const r = el.getBoundingClientRect();
+    if (isVisible(r)) return el;
+  }
+  return null;
+}
+
+function bumpBin(bin) {
+  if (!bin || typeof bin.animate !== 'function') return;
+  bin.animate(
+    [{ transform: 'scale(1)' }, { transform: 'scale(1.22,.86)' }, { transform: 'scale(.94,1.08)' }, { transform: 'scale(1)' }],
+    { duration: 340, easing: 'ease-out' },
+  );
+}
+
+function findPhotoElement(id) {
+  let best = null;
+  let area = 0;
+  for (const el of document.querySelectorAll(`[data-photo-id="${cssId(id)}"]`)) {
+    const r = el.getBoundingClientRect();
+    if (!isVisible(r)) continue;
+    const a = r.width * r.height;
+    if (a > area) {
+      best = el;
+      area = a;
+    }
+  }
+  return best;
+}
+
+/* ============================================================================
+   PUBLIC REUSABLE API: burnDelete(element) -> Promise<void>
+   - Burns the REAL visible DOM element in monochrome black/white/grey for 2.2s
+   - Prevents double clicks while burning (returns the in-flight Promise)
+   - Quick opacity fade when prefers-reduced-motion: reduce is enabled
+   - Keeps element in layout (visibility: hidden) until resolved so siblings don't jump early
+   - Pass { keepElement: true } (e.g. preview mode) to restore visibility after burning
+   ============================================================================ */
+export function burnDelete(element, opts = {}) {
+  if (!isBrowser() || !element || !(element instanceof Element)) {
+    return Promise.resolve();
+  }
+  if (activeBurns.has(element)) {
+    return activeBurns.get(element);
+  }
+
+  const prevVisibility = element.style.visibility;
+  const prevPointerEvents = element.style.pointerEvents;
+  const prevOpacity = element.style.opacity;
+  const prevTransition = element.style.transition;
+  const prevAriaBusy = element.getAttribute('aria-busy');
+
+  element.dataset.burning = 'true';
+  element.setAttribute('aria-busy', 'true');
+  element.style.pointerEvents = 'none';
+
+  const cleanupState = (restoreVisual = false) => {
+    activeBurns.delete(element);
+    delete element.dataset.burning;
+    if (prevAriaBusy === null) element.removeAttribute('aria-busy');
+    else element.setAttribute('aria-busy', prevAriaBusy);
+    element.style.pointerEvents = prevPointerEvents;
+    if (restoreVisual) {
+      element.style.visibility = prevVisibility;
+      element.style.opacity = prevOpacity;
+      element.style.transition = prevTransition;
+    }
+  };
+
+  const promise = new Promise((resolve) => {
+    const bin = opts.bumpBin ? findBin() : null;
+    const finish = () => {
+      if (bin) bumpBin(bin);
+      cleanupState(Boolean(opts.keepElement));
+      opts.onDone?.();
+      resolve();
+    };
+
+    if (isReducedMotion()) {
+      element.style.transition = `opacity ${BURN_CFG.reducedFadeMs}ms ease`;
+      requestAnimationFrame(() => {
+        element.style.opacity = '0';
+      });
+      setTimeout(finish, BURN_CFG.reducedFadeMs + 20);
+      return;
+    }
+
+    const runWithSnap = (snap) => {
+      if (!snap) {
+        finish();
+        return;
+      }
+      scheduleBurnJob(snap, opts.delayMs || 0, {
+        onMount: () => {
+          element.style.visibility = 'hidden';
+        },
+        onDone: finish,
+      });
+    };
+
+    // Fast sync path when caller explicitly requests synchronous capture (before immediate React unmount).
+    if (opts.sync) {
+      try {
+        runWithSnap(captureSyncFallback(element));
+      } catch (err) {
+        console.warn('[burn] capture failed:', err);
+        finish();
+      }
+      return;
+    }
+
+    captureElement(element)
+      .then(runWithSnap)
+      .catch((err) => {
+        console.warn('[burn] capture failed:', err);
+        finish();
+      });
+  });
+
+  activeBurns.set(element, promise);
+  return promise;
+}
+
+/* Convenience wrapper for burning multiple elements concurrently and sliding survivors up. */
+export async function burnDeleteMany(elements, opts = {}) {
+  const valid = (elements || []).filter((el) => el && el instanceof Element && isVisible(el.getBoundingClientRect()));
+  if (!valid.length) return;
+  const maxConc = isMobileViewport() ? BURN_CFG.maxConcurrentMobile : BURN_CFG.maxConcurrent;
+  const batch = valid.slice(0, maxConc);
+  await Promise.all(
+    batch.map((el, idx) => burnDelete(el, { ...opts, delayMs: idx * BURN_CFG.staggerMs })),
+  );
+}
+
+/* Backwards-compatible helpers used across Nest (all powered by burnDelete). */
 export function destroyPhotosEffect(ids, opts = {}) {
   try {
-    if (typeof window === 'undefined' || !Array.isArray(ids) || !ids.length) return;
-    const bin = findBin();
-    if (reduced()) {
-      bumpBin(bin);
+    if (!isBrowser() || !Array.isArray(ids) || !ids.length) {
       opts.onDone?.();
-      return;
+      return Promise.resolve();
     }
-
-    const jobs = [];
+    const maxConc = isMobileViewport() ? BURN_CFG.maxConcurrentMobile : BURN_CFG.maxConcurrent;
+    const els = [];
     for (const id of ids) {
-      if (jobs.length >= BURN_CFG.maxConcurrent) break;
+      if (els.length >= maxConc) break;
       const el = findPhotoElement(id);
-      if (!el) continue;
-      const snap = captureSnapshot(el, opts);
-      if (snap) jobs.push(snap);
+      if (el) els.push(el);
     }
-
-    if (!jobs.length) {
-      bumpBin(bin);
+    if (!els.length) {
+      bumpBin(findBin());
       opts.onDone?.();
-      return;
+      return Promise.resolve();
     }
-
-    let remaining = jobs.length;
-    jobs.forEach((snap, idx) => {
-      scheduleJob(snap, idx * BURN_CFG.staggerMs, () => {
-        remaining -= 1;
-        if (remaining === 0) {
-          bumpBin(bin);
-          opts.onDone?.();
-        }
-      });
+    const jobs = els.map((el, idx) => burnDelete(el, {
+      sync: opts.sync !== false,
+      delayMs: idx * BURN_CFG.staggerMs,
+      bumpBin: idx === els.length - 1,
+      keepElement: opts.keepElement,
+    }));
+    return Promise.all(jobs).then(() => {
+      opts.onDone?.();
     });
   } catch (err) {
-    /* animation must never block a delete */
     console.warn('[burn] photo effect failed:', err);
     opts.onDone?.();
+    return Promise.resolve();
   }
 }
 
-/* Trigger monochrome burn immediately on any single DOM element (Note card, Event card, or Settings preview). */
 export function destroyElementEffect(el, opts = {}) {
   try {
-    if (typeof window === 'undefined' || !el) {
+    if (!isBrowser() || !el) {
       opts.onDone?.();
-      return;
+      return Promise.resolve();
     }
-    const bin = opts.bumpBin ? findBin() : null;
-    if (reduced()) {
-      if (bin) bumpBin(bin);
-      opts.onDone?.();
-      return;
-    }
-
-    const snap = captureSnapshot(el, opts);
-    if (!snap) {
-      if (bin) bumpBin(bin);
-      opts.onDone?.();
-      return;
-    }
-
-    scheduleJob(snap, 0, () => {
-      if (bin) bumpBin(bin);
-      opts.onDone?.();
-    });
+    return burnDelete(el, { ...opts, sync: opts.sync ?? false });
   } catch (err) {
     console.warn('[burn] element effect failed:', err);
     opts.onDone?.();
+    return Promise.resolve();
   }
 }
 
 export function destroyAlbumEffect(albumId) {
   try {
-    if (typeof window === 'undefined' || !albumId) return;
+    if (!isBrowser() || !albumId) return Promise.resolve();
     const el = document.querySelector(`[data-album-id="${cssId(albumId)}"]`);
     if (el && isVisible(el.getBoundingClientRect())) {
-      destroyElementEffect(el, { bumpBin: true });
+      return burnDelete(el, { sync: true, bumpBin: true });
     }
+    return Promise.resolve();
   } catch (err) {
     console.warn('[burn] album effect failed:', err);
+    return Promise.resolve();
   }
 }

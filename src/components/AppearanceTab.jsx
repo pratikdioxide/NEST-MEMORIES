@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import { useTheme } from '../core/theme';
 import { originFromEvent } from '../core/inkTransition';
-import { destroyElementEffect } from '../core/burnShred';
+import { burnDelete } from '../core/burnShred';
 import PWAInstallButton from './PWAInstallButton';
 
 export default function AppearanceTab() {
@@ -16,17 +16,11 @@ export default function AppearanceTab() {
     if (resetTimer.current) clearTimeout(resetTimer.current);
   }, []);
 
-  const runPreview = () => {
+  const runPreview = async () => {
     if (previewBusy || !keepsakeRef.current) return;
     setPreviewBusy(true);
-    destroyElementEffect(keepsakeRef.current, {
-      previewCard: true,
-      title: 'Sample keepsake',
-      subtitle: 'Deleted items stay in Bin for 30 days',
-      onDone: () => {
-        resetTimer.current = setTimeout(() => setPreviewBusy(false), 320);
-      },
-    });
+    await burnDelete(keepsakeRef.current, { keepElement: true });
+    resetTimer.current = setTimeout(() => setPreviewBusy(false), 120);
   };
 
   return (
@@ -93,7 +87,7 @@ export default function AppearanceTab() {
         <div className="ap-del-stage">
           <div
             ref={keepsakeRef}
-            className={`ap-del-keepsake ${previewBusy ? 'is-vanished' : ''}`}
+            className="ap-del-keepsake"
             aria-hidden={previewBusy}
           >
             <div className="ap-del-keepsake-img" />

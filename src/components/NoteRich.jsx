@@ -12,7 +12,6 @@ import {
   toggleBulletLines,
 } from '../core/noteFormat.mjs';
 import { fmtDate } from '../core/utils';
-import { destroyElementEffect } from '../core/burnShred';
 
 function renderInline(tokens, keyPrefix = 'n') {
   return tokens.map((tok, i) => {
@@ -554,13 +553,10 @@ export function NoteItem({
                       className="note-act-btn is-confirm"
                       disabled={busy}
                       onClick={async () => {
+                        if (busy) return;
                         setBusy(true);
-                        destroyElementEffect(itemRef.current, {
-                          author: authorName,
-                          text: note.text,
-                        });
                         try {
-                          await onDelete(note.id);
+                          await onDelete(note.id, itemRef.current);
                         } finally {
                           setBusy(false);
                           setConfirming(false);

@@ -42,6 +42,19 @@ html[data-theme='dark'] .bs-firelight {
   z-index: 2147483100;
 }
 
+[data-burning='true'] {
+  pointer-events: none !important;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-firelight,
+  .bs-particles,
+  .bs-canvas {
+    display: none !important;
+  }
+}
+
 /* ---------- Settings → Appearance: Burn preview ---------- */
 
 .ap-del-section {

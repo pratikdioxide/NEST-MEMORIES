@@ -5,6 +5,8 @@ import { userByName } from '../core/users';
 import { useProfiles } from '../core/profiles';
 import { useSession } from '../core/session';
 import { useLibrary } from '../core/store';
+import { burnDelete, slideSiblingsUp, snapshotSiblings } from '../core/burnShred';
+import { notify } from '../core/toast';
 
 /* Shared rich Notes box for Timeline popovers, Album pages, and the Lightbox. */
 export default function CommentBox({ targetType, targetId, placeholder = 'Write a note', compact = false, focusKey, showInfo = false }) {
@@ -54,7 +56,18 @@ export default function CommentBox({ targetType, targetId, placeholder = 'Write 
                   actions.updateComment(id, nextText);
                   return true;
                 }}
-                onDelete={(id) => actions.deleteComment(id)}
+                onDelete={async (id, el) => {
+                  const ok = await actions.requestDeleteComment(id);
+                  if (!ok) {
+                    notify({ key: 'note-del-err', type: 'error', title: 'Could not delete note', text: 'Nothing was removed. Try again.' });
+                    return false;
+                  }
+                  const snap = el ? snapshotSiblings(el) : null;
+                  if (el) await burnDelete(el);
+                  actions.commitDeleteComment(id);
+                  if (snap) requestAnimationFrame(() => slideSiblingsUp(snap));
+                  return true;
+                }}
               />
             );
           })}

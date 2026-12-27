@@ -9,7 +9,7 @@ import VaultLightbox, { VaultDateModal } from './VaultLightbox';
 import { useLibrary } from '../core/store';
 import { useSession } from '../core/session';
 import { confirmDialog } from '../core/confirm';
-import { destroyPhotosEffect } from '../core/burnShred';
+import { burnDelete, burnDeleteMany, slideSiblingsUp, snapshotSiblings } from '../core/burnShred';
 import { notify } from '../core/toast';
 import { downloadPhotos } from '../core/download';
 import { MAX_BYTES, isImage, isVideo, isZip, uploadMany, uploadMedia } from '../core/media';
@@ -1398,18 +1398,25 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
     }
   };
 
-  const handleDeleteComment = async (commentId) => {
-    const prevList = comments;
-    setComments((cur) => cur.filter((c) => c.id !== commentId));
+  const handleDeleteComment = async (commentId, el) => {
     try {
       const r = await fetch('/api/vault', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'delete-comment', id: commentId }),
       });
-      if (!r.ok) setComments(prevList);
+      if (!r.ok) {
+        notify({ key: 'vault-c', type: 'error', title: 'Could not delete note', text: 'Nothing was removed. Try again.' });
+        return false;
+      }
+      const snap = el ? snapshotSiblings(el) : null;
+      if (el) await burnDelete(el);
+      setComments((cur) => cur.filter((c) => c.id !== commentId));
+      if (snap) requestAnimationFrame(() => slideSiblingsUp(snap));
+      return true;
     } catch {
-      setComments(prevList);
+      notify({ key: 'vault-c', type: 'error', title: 'Could not delete note', text: 'Could not reach the server.' });
+      return false;
     }
   };
 
@@ -1472,10 +1479,19 @@ export default function VaultTab({ embedded = false, onCountChange, headerSlotEl
         notify({ key: 'vault-err', type: 'error', title: d.error || 'Could not delete.' });
         return;
       }
-      destroyPhotosEffect(clean);
+      const els = [];
+      for (const id of clean) {
+        const esc = window.CSS?.escape ? CSS.escape(String(id)) : String(id).replace(/["\\]/g, '\\$&');
+        const media = document.querySelector(`[data-photo-id="${esc}"]`);
+        const card = media?.closest('.pv-masonry-tile') || media;
+        if (card) els.push(card);
+      }
+      const snap = els.length ? snapshotSiblings(els) : null;
+      if (els.length) await burnDeleteMany(els, { bumpBin: true });
       const gone = new Set(clean);
       setPhotos((prev) => prev.filter((p) => !gone.has(p.id)));
       setComments((prev) => prev.filter((c) => !gone.has(c.targetId)));
+      if (snap) requestAnimationFrame(() => slideSiblingsUp(snap));
       setStatus((s) => {
         const nextCount = Math.max(0, s.count - (d.count || clean.length));
         reportCount(nextCount);

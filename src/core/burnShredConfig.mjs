@@ -1,62 +1,91 @@
 /* Pure constants and math helpers shared between the monochrome Burn renderer and tests. */
 
-export const BURN_CFG = {
-  burnDuration: 2.15,
+export const BURN_CFG = Object.freeze({
+  burnDuration: 2.2,
   noiseScale: 6.8,
-  pad: 34,
+  pad: 52,
   maxParticles: 190,
-  maxConcurrent: 8,
+  maxParticlesMobile: 110,
+  maxConcurrent: 6,
+  maxConcurrentMobile: 4,
   staggerMs: 55,
-  maxSide: 420,
-};
+  maxSide: 480,
+  maxSideMobile: 360,
+  effectDPR: 1.25,
+  springStiffness: 210,
+  springDamping: 23,
+  reducedFadeMs: 180,
+  // Threshold sweep covers [minField, maxField] cleanly for bottom-right -> top-left burn.
+  thrStart: -0.095,
+  thrSpan: 1.54,
+});
 
-/* Deterministic 2D value noise matching the GLSL burn front shader so particles hug the burning contour. */
-function hash21(x, y) {
-  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-  return s - Math.floor(s);
+/* Deterministic 2D value noise matching the GLSL shader in index_8d9fa47a.html. */
+export function fract(n) {
+  return n - Math.floor(n);
 }
 
-function vnoise(x, y) {
+export function hash21(x, y) {
+  return fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453123);
+}
+
+export function vnoise(x, y) {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
-  const fx = x - ix;
-  const fy = y - iy;
-  const ux = fx * fx * (3 - 2 * fx);
-  const uy = fy * fy * (3 - 2 * fy);
+  let fx = fract(x);
+  let fy = fract(y);
+  fx = fx * fx * (3 - 2 * fx);
+  fy = fy * fy * (3 - 2 * fy);
   const a = hash21(ix, iy);
   const b = hash21(ix + 1, iy);
   const c = hash21(ix, iy + 1);
   const d = hash21(ix + 1, iy + 1);
-  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 
-export function fbm2d(x, y, octaves = 5) {
-  let v = 0;
-  let amp = 0.5;
+export function fbm2d(x, y, octaves = 4) {
+  let n = 0;
+  let a = 0.5;
   let px = x;
   let py = y;
   for (let i = 0; i < octaves; i += 1) {
-    v += amp * vnoise(px, py);
-    const nx = px * 1.62 - py * 1.2 + 1.3;
-    const ny = px * 1.2 + py * 1.62 + 2.1;
-    px = nx;
-    py = ny;
-    amp *= 0.5;
+    n += a * vnoise(px, py);
+    px = px * 2.03 + 13.1;
+    py = py * 2.03 + 7.7;
+    a *= 0.5;
   }
-  return v;
+  return n;
 }
 
-/* Normalized burn contour value at (u, v) in [0..1]x[0..1] for a given seed.
-   Higher values burn later: bottom-center ignites first and sweeps upward + outward organically. */
+/* Smoothstep helper mirroring GLSL smoothstep(edge0, edge1, x). */
+export function smoothstep(edge0, edge1, x) {
+  const span = edge1 - edge0;
+  if (span === 0) return x >= edge1 ? 1 : 0;
+  const t = Math.max(0, Math.min(1, (x - edge0) / span));
+  return t * t * (3 - 2 * t);
+}
+
+/* Normalized burn contour value at (u, v) in [0..1]x[0..1].
+   Matches index_8d9fa47a.html: starts at bottom-right (0.99, 0.90) and spreads to top-left (0, 0). */
 export function burnField(u, v, seed = 0, scale = BURN_CFG.noiseScale) {
-  const n = fbm2d(u * scale + seed * 3.17, v * scale + seed * 1.73, 5);
-  return n * 0.42 + (1 - v) * 0.38 + (1 - Math.abs(u - 0.5)) * 0.2;
+  const ox = seed * 3.17;
+  const oy = seed * 1.73;
+  return (
+    Math.hypot((u - 0.99) * 0.86, v - 0.9) +
+    (fbm2d(u * scale + ox, v * scale + oy, 4) - 0.48) * 0.27
+  );
 }
 
-/* Maps progress p in [0..1] to the contour threshold swept from -0.065 through 1.405. */
+/* Maps progress p in [0..1] to the contour threshold sweeping strictly past min & max field values. */
 export function burnThreshold(p) {
   const clamped = Math.max(0, Math.min(1, Number(p) || 0));
-  return clamped * 1.47 - 0.065;
+  return clamped * BURN_CFG.thrSpan + BURN_CFG.thrStart;
+}
+
+/* Small pinholes ahead of the main fire front that join the ragged charred edge. */
+export function burnPinholeOffset(px, py, d) {
+  const pores = smoothstep(0.74, 0.87, vnoise(px * 0.12, py * 0.12));
+  return pores * 0.052 * (1 - smoothstep(0.025, 0.11, d));
 }
 
 /* Computes painted element rectangle accounting for CSS object-fit (cover vs contain). */
@@ -83,22 +112,13 @@ export function trimParticleQueue(list, max = BURN_CFG.maxParticles) {
   list.splice(0, list.length - max);
 }
 
-/* Smoothstep helper mirroring GLSL smoothstep(edge0, edge1, x). */
-export function smoothstep(edge0, edge1, x) {
-  const span = edge1 - edge0;
-  if (span === 0) return x >= edge1 ? 1 : 0;
-  const t = Math.max(0, Math.min(1, (x - edge0) / span));
-  return t * t * (3 - 2 * t);
-}
-
-/* Pure contour band intensities from signed field distance d = burnField(...) - burnThreshold(...).
-   Used by the taint-safe Canvas 2D burn renderer (zero pixel reads from cross-origin photos). */
+/* Pure monochrome contour band intensities from signed field distance d = burnField(...) - burnThreshold(...).
+   Used by the Canvas 2D fallback / taint-safe renderer. Zero orange, red, or yellow. */
 export function burnContourBands(d) {
-  const paper = smoothstep(-0.008, 0.012, d);
-  const char = d >= -0.01 && d < 0.095 ? (1 - smoothstep(0.0, 0.095, Math.max(0, d))) * paper : 0;
-  const seam = Math.exp(-Math.abs(d) * 95);
-  const core = Math.exp(-Math.abs(d) * 260);
-  const flameZone = d > -0.22 && d < 0.03 ? smoothstep(-0.22, -0.01, d) * smoothstep(0.03, -0.015, d) : 0;
-  return { paper, char, seam, core, flameZone };
+  const paper = smoothstep(-0.008, 0.001, d);
+  const char = d >= -0.008 && d < 0.065 ? (1 - smoothstep(0.008, 0.055, Math.max(0, d))) * paper : 0;
+  const seam = Math.exp(-Math.abs(d) * 300);
+  const halo = Math.exp(-Math.abs(d + 0.006) * 125) * 0.55;
+  const flameZone = d > -0.04 && d < 0.07 ? 1 - smoothstep(0.035, 0.07, d) : 0;
+  return { paper, char, seam, halo, flameZone };
 }
-
