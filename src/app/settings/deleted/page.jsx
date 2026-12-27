@@ -10,6 +10,7 @@ import { useSelectAll } from '../../../core/useSelectAll';
 import { confirmDialog } from '../../../core/confirm';
 import { notify } from '../../../core/toast';
 import { pingBin } from '../../../core/binCount';
+import { destroyElementEffect, destroyPhotosEffect } from '../../../core/burnShred';
 import { circleVars } from '../../../core/circleColors';
 import { fmtRange, plural } from '../../../core/utils';
 
@@ -92,6 +93,16 @@ function TrashContent() {
     try {
       const r = await fetch('/api/trash', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(all ? { action: 'empty' } : { action: 'purge', items: brief(items) }) });
       if (!r.ok) throw new Error('failed');
+      // Capture and burn visible tiles synchronously BEFORE React removes them from the DOM
+      const photoIds = items.filter((x) => x.kind === 'photo').map((x) => x.id);
+      if (photoIds.length) destroyPhotosEffect(photoIds);
+      const otherItems = items.filter((x) => x.kind !== 'photo').slice(0, 10);
+      otherItems.forEach((it, idx) => {
+        const k = key(it);
+        const esc = window.CSS?.escape ? CSS.escape(k) : k.replace(/["\\]/g, '\\$&');
+        const el = document.querySelector(`[data-trash-key="${esc}"]`);
+        if (el) destroyElementEffect(el, { bumpBin: photoIds.length === 0 && idx === 0 });
+      });
       dropLocal(items); stop();
       pingBin();
       notify({ type: 'success', title: all ? 'Bin emptied' : 'Deleted forever' });
@@ -189,14 +200,44 @@ function TrashContent() {
 
 const Tick = ({ on }) => <span className="tile-check rd-tick">{on && <Icon name="check" size={14} strokeWidth={3.4} />}</span>;
 
+function BinImg({ src, photoId, kind = 'photo', fallbackCls = 'ph-fallback rd-ph', iconSize = 20 }) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setLoaded(false); setFailed(false); }, [src]);
+  if (failed) {
+    return (
+      <span className={fallbackCls} data-photo-id={photoId} aria-hidden="true">
+        <Icon name={kind === 'video' ? 'video' : 'image'} size={iconSize} />
+      </span>
+    );
+  }
+  return (
+    <>
+      {!loaded && <span className="sk ph-sk" aria-hidden="true" />}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        data-photo-id={photoId}
+        alt=""
+        loading="lazy"
+        draggable={false}
+        className={`ph-img ${loaded ? 'is-loaded' : 'is-loading'}`}
+        ref={(el) => { if (el && el.complete && el.naturalWidth > 0) setLoaded(true); }}
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+      />
+    </>
+  );
+}
+
 function PhotoTile({ p, on, held, menu, pick, selecting }) {
   return (
-    <button type="button" {...menu} className={`rd-photo ${on ? 'is-selected' : ''} ${held ? 'is-held' : ''}`} aria-pressed={selecting ? on : undefined}
+    <button type="button" data-trash-key={key(p)} {...menu} className={`rd-photo ${on ? 'is-selected' : ''} ${held ? 'is-held' : ''}`} aria-pressed={selecting ? on : undefined}
       aria-label={`Deleted ${p.kind === 'video' ? 'video' : 'photo'}, ${leftText(p.deletedAt)}`} onClick={pick}>
       {canShowThumb(p) ? (
-        <img src={thumbOf(p)} alt="" loading="lazy" draggable={false} />
+        <BinImg src={thumbOf(p)} photoId={p.id} kind={p.kind} />
       ) : (
-        <span className="ph-fallback rd-ph" aria-hidden="true"><Icon name={p.kind === 'video' ? 'video' : 'image'} size={20} /></span>
+        <span className="ph-fallback rd-ph" data-photo-id={p.id} aria-hidden="true"><Icon name={p.kind === 'video' ? 'video' : 'image'} size={20} /></span>
       )}
       {p.kind === 'video' && <span className="vid-badge sm"><Icon name="play" size={8} /></span>}
       <span className="rd-left">{daysLeft(p.deletedAt)}d</span>
@@ -217,12 +258,14 @@ function Actions({ onRestore, onWipe }) {
 function AlbumCard({ a, on, held, menu, pick, selecting, onRestore, onWipe }) {
   const prev = a.prev || [];
   return (
-    <div role="button" tabIndex={0} {...menu} className={`rd-card rd-album ${on ? 'is-selected' : ''} ${held ? 'is-held' : ''}`} onClick={selecting ? pick : undefined} onKeyDown={(e) => { if (selecting && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(); } }}>
+    <div role="button" tabIndex={0} data-trash-key={key(a)} {...menu} className={`rd-card rd-album ${on ? 'is-selected' : ''} ${held ? 'is-held' : ''}`} onClick={selecting ? pick : undefined} onKeyDown={(e) => { if (selecting && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(); } }}>
       <span className={`rd-collage n${Math.min(prev.length, 4)}`}>
         {prev.length ? prev.map((x) => (
-          canShowThumb(x)
-            ? <img key={x.id} src={thumbOf(x)} alt="" loading="lazy" draggable={false} />
-            : <span key={x.id} className="rd-none"><Icon name={x.kind === 'video' ? 'video' : 'image'} size={18} /></span>
+          <span key={x.id} className="rd-cell">
+            {canShowThumb(x)
+              ? <BinImg src={thumbOf(x)} kind={x.kind} fallbackCls="rd-none" iconSize={18} />
+              : <span className="rd-none"><Icon name={x.kind === 'video' ? 'video' : 'image'} size={18} /></span>}
+          </span>
         )) : <span className="rd-none"><Icon name="image" size={22} /></span>}
         {selecting && <Tick on={on} />}
       </span>
@@ -238,7 +281,7 @@ function AlbumCard({ a, on, held, menu, pick, selecting, onRestore, onWipe }) {
 
 function CircleCard({ c, on, held, menu, pick, selecting, onRestore, onWipe }) {
   return (
-    <div role="button" tabIndex={0} {...menu} className={`rd-card rd-circle ${on ? 'is-selected' : ''} ${held ? 'is-held' : ''}`} onClick={selecting ? pick : undefined} onKeyDown={(e) => { if (selecting && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(); } }}>
+    <div role="button" tabIndex={0} data-trash-key={key(c)} {...menu} className={`rd-card rd-circle ${on ? 'is-selected' : ''} ${held ? 'is-held' : ''}`} onClick={selecting ? pick : undefined} onKeyDown={(e) => { if (selecting && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pick(); } }}>
       <span className="rd-circ-av" style={circleVars(c)}>{c.icon && <img src={c.icon} alt="" draggable={false} />}{selecting && <Tick on={on} />}</span>
       <span className="rd-body">
         <strong>{c.name || 'Circle'}</strong>

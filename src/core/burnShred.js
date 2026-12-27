@@ -619,6 +619,11 @@ function captureSnapshot(el, opts = {}) {
     painted = true;
   }
 
+  if (!painted && el.classList.contains('rd-card')) {
+    paintTrashCard(ctx, cw, ch, scale, el);
+    painted = true;
+  }
+
   if (!painted && opts.previewCard) {
     paintPreviewCard(ctx, cw, ch, scale, opts);
     painted = true;
@@ -656,6 +661,50 @@ function wrapLines(ctx, text, maxW, maxLines) {
   }
   if (line && lines.length < maxLines) lines.push(line);
   return lines;
+}
+
+function paintTrashCard(ctx, cw, ch, scale, el) {
+  const dark = isDarkTheme();
+  ctx.fillStyle = dark ? '#161616' : '#ffffff';
+  ctx.fillRect(0, 0, cw, ch);
+  ctx.strokeStyle = dark ? '#2d2d2d' : '#dedede';
+  ctx.lineWidth = Math.max(1, scale);
+  roundRectPath(ctx, 0.5, 0.5, cw - 1, ch - 1, 14 * scale);
+  ctx.stroke();
+
+  const img = el.querySelector('img');
+  const thumbW = Math.min(ch - 16 * scale, 72 * scale);
+  const tx = 10 * scale;
+  const ty = (ch - thumbW) / 2;
+  ctx.save();
+  roundRectPath(ctx, tx, ty, thumbW, thumbW, (el.classList.contains('rd-circle') ? thumbW / 2 : 10 * scale));
+  ctx.clip();
+  if (img && img.complete && img.naturalWidth > 0) {
+    try {
+      drawCoverImage(ctx, img, thumbW, thumbW, img.naturalWidth, img.naturalHeight, 'cover');
+    } catch {
+      ctx.fillStyle = dark ? '#2a2a2a' : '#e5e5e5';
+      ctx.fillRect(tx, ty, thumbW, thumbW);
+    }
+  } else {
+    ctx.fillStyle = dark ? '#2a2a2a' : '#e5e5e5';
+    ctx.fillRect(tx, ty, thumbW, thumbW);
+  }
+  ctx.restore();
+
+  const title = el.querySelector('strong')?.textContent?.trim() || 'Deleted item';
+  const sub = el.querySelector('small')?.textContent?.trim() || '';
+  const x = tx + thumbW + 12 * scale;
+  const maxW = Math.max(40, cw - x - 16 * scale);
+  ctx.fillStyle = dark ? '#f0f0f0' : '#141414';
+  ctx.font = `700 ${Math.round(14 * scale)}px system-ui, -apple-system, sans-serif`;
+  ctx.textBaseline = 'top';
+  wrapLines(ctx, title, maxW, 1).forEach((ln) => ctx.fillText(ln, x, ty + 6 * scale));
+  if (sub) {
+    ctx.fillStyle = dark ? '#a0a0a0' : '#666666';
+    ctx.font = `500 ${Math.round(12 * scale)}px system-ui, -apple-system, sans-serif`;
+    wrapLines(ctx, sub, maxW, 1).forEach((ln) => ctx.fillText(ln, x, ty + 28 * scale));
+  }
 }
 
 function paintNoteCard(ctx, cw, ch, scale, el, opts) {

@@ -31,16 +31,27 @@ function PreviewArt({ isVideo = false, large = false }) {
    When APP_ROLE=web turns Telegram fallback streaming OFF, un-synced Telegram items (!b2) render a clean preview card + sync notice without hitting Telegram. */
 export default function PhotoImg({ photo, full = false, still = false, eager = false, className = '', alt, style, badge = 'md', showSize = false, isVaulted = false }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const isVideo = photo.kind === 'video';
   const isTgOnly = Boolean(photo.tgOnly);
   const hasB2Thumb = Boolean(photo.b2Th && photo.thumb);
   const src = full && !(isVideo && still) ? photo.src : photo.thumb || photo.src;
-  useEffect(() => setFailed(false), [src, photo.id, photo.tgOnly]);
+  useEffect(() => {
+    setFailed(false);
+    setLoaded(false);
+    const el = imgEl.current;
+    if (el && el.complete && el.naturalWidth > 0 && el.getAttribute('src') === src) setLoaded(true);
+  }, [src, photo.id, photo.tgOnly]);
 
   // When a tile goes away (scrolled far off, or you left the page) an image that has not finished downloading is cancelled,
   // so it stops taking a slot in the browser's queue and the next page is not stuck behind it.
   const imgEl = useRef(null);
-  const holdImg = (el) => { if (el) imgEl.current = el; };
+  const holdImg = (el) => {
+    if (el) {
+      imgEl.current = el;
+      if (el.complete && el.naturalWidth > 0) setLoaded(true);
+    }
+  };
   useEffect(() => () => { const el = imgEl.current; if (el && !el.complete) el.removeAttribute('src'); }, []);
 
   const tag = isVideo && !full && badge !== 'none'
@@ -55,8 +66,11 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
     if (hasB2Thumb && !failed) {
       return (
         <div className={`ph-stage-wrap ${className}`} style={style}>
+          {!loaded && <span className="sk ph-sk is-full" aria-hidden="true" />}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img ref={holdImg} data-photo-id={photo.id} src={photo.thumb} alt={alt ?? (photo.caption || 'Preview')} draggable="false" onError={() => setFailed(true)} />
+          <img ref={holdImg} data-photo-id={photo.id} src={photo.thumb} alt={alt ?? (photo.caption || 'Preview')}
+            className={`ph-img ${loaded ? 'is-loaded' : 'is-loading'}`} draggable="false"
+            onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
           <div className="ph-sync-banner" role="status">
             <Icon name="alert" size={16} strokeWidth={2.2} />
             <div>
@@ -88,8 +102,13 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
       return (
         <div className={`vid-pending-stage ${className}`} style={style} role="status" aria-label={photo.pendingLabel || 'Saving rotated video'}>
           {photo.thumb && !failed ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={photo.thumb} alt={alt ?? (photo.caption || 'Video')} draggable="false" onError={() => setFailed(true)} />
+            <>
+              {!loaded && <span className="sk ph-sk is-full" aria-hidden="true" />}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img ref={holdImg} src={photo.thumb} alt={alt ?? (photo.caption || 'Video')}
+                className={`ph-img ${loaded ? 'is-loaded' : 'is-loading'}`} draggable="false"
+                onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
+            </>
           ) : (
             <div className="ph-fallback vid-ph" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>
               <PreviewArt isVideo large />
@@ -147,9 +166,12 @@ export default function PhotoImg({ photo, full = false, still = false, eager = f
 
   return (
     <>
+      {!loaded && <span className={`sk ph-sk ${full ? 'is-full' : ''}`} aria-hidden="true" />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={holdImg} data-photo-id={photo.id} src={src} alt={alt ?? (photo.caption || 'Photo')} className={className} style={style}
-        loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false" onError={() => setFailed(true)} />
+      <img ref={holdImg} data-photo-id={photo.id} src={src} alt={alt ?? (photo.caption || (isVideo ? 'Video' : 'Photo'))}
+        className={`ph-img ${loaded ? 'is-loaded' : 'is-loading'} ${className}`.trim()} style={style}
+        loading={eager ? 'eager' : 'lazy'} decoding="async" draggable="false"
+        onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
       {tag}
       {sizeTag}
       {photo.pending && <span className="ph-pending" role="status" aria-label={photo.pendingLabel || 'Saving your edit'}><i /></span>}

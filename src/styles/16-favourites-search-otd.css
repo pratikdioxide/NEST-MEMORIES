@@ -26,6 +26,8 @@
 .tile:focus-visible .fav-heart.on-tile, .ap-cell:focus-visible .fav-heart.on-tile, .fav-heart.on-tile.on { opacity: 1; transform: scale(1); }
 .fav-heart.on-tile:hover { transform: scale(1.1); }
 .fav-heart.on-lobby { top: 6px; left: 6px; }
+.lobby-tile:has(.lobby-owner) .fav-heart.on-lobby { left: 31px; }
+.lobby-tile:has(.tile-check) .lobby-owner { left: 35px; }
 .lobby-tile:hover .fav-heart.on-lobby, .fav-heart.on-lobby:focus-visible, .fav-heart.on-lobby.on { opacity: 1; transform: scale(1); }
 @media (hover: none) { .fav-heart.on-tile, .fav-heart.on-lobby { opacity: 1; transform: scale(1); width: 28px; height: 28px; } .fav-heart.on-tile:not(.on), .fav-heart.on-lobby:not(.on) { opacity: 0; pointer-events: none; } } /* phone: the empty heart stays hidden; only a favourite shows its heart (hold a photo for the menu) */
 .ap-month-grid .fav-heart.on-tile { width: 26px; height: 26px; top: 5px; right: 5px; }
@@ -202,9 +204,9 @@
   .ap-searchcard .searchbox { min-height: 46px; }
 }
 
-/* the other person's circle: bottom-right of the photo (the heart keeps the top-right) */
-.ap-owner { left: auto; top: auto; right: 6px; bottom: 6px; }
-.ap-cell-time { padding-right: 32px; }
+/* the other person's circle: top-left of the photo (heart stays top-right) */
+.ap-owner { left: 6px; top: 6px; right: auto; bottom: auto; }
+.ap-cell-time { padding-right: 9px; }
 
 /* ---------- Timeline: star shows on hover (PC) / tap (phone); a starred card keeps it ---------- */
 .fav-star.on-tl { opacity: 0; transform: scale(0.8); pointer-events: none; }
@@ -328,8 +330,9 @@ html.qm-open, html.qm-open body { overflow: hidden; touch-action: none; overscro
 .ap-month-grid .fav-heart.on-tile, .ap-month-grid .fav-heart.on-tile.on { width: 24px; height: 24px; top: 4px; right: 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
 .ap-month-grid .fav-heart.on-tile .icon { width: 13px; height: 13px; }
 @media (hover: none) { .ap-month-grid .fav-heart.on-tile, .ap-month-grid .fav-heart.on-tile.on { width: 24px; height: 24px; } }
-.ap-cell .ap-owner, .ap-cell .ucircle.xs.ap-owner { width: 18px; height: 18px; font-size: 10px; right: 4px; bottom: 4px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9); }
-.ap-cell-time { padding-right: 28px; }
+.ap-cell .ap-owner, .ap-cell .ucircle.xs.ap-owner { width: 18px; height: 18px; font-size: 10px; left: 4px; top: 4px; right: auto; bottom: auto; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9); }
+.ap-cell:has(.tile-check) .ap-owner, .ap-cell:has(.tile-check) .ucircle.xs.ap-owner { left: 26px; }
+.ap-cell-time { padding-right: 6px; }
 .ap-cell .vid-badge, .ap-cell .vid-badge.sm { left: 4px; bottom: 4px; gap: 2px; padding: 2px 5px; font-size: 8.5px; }
 .ap-cell .vid-badge svg { width: 7px; height: 7px; }
 .ap-cell .tile-check { top: 4px; left: 4px; width: 18px; height: 18px; }

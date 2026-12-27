@@ -44,8 +44,8 @@
 [data-theme='dark'] .owner-mark-tab { background: linear-gradient(180deg, #ffffff, #e9e9e9); color: #000000; }
 [data-theme='dark'] .owner-mark-dot { background: rgba(0, 0, 0, 0.25); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8); }
 [data-theme='dark'] .owner-mark { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.6)); }
-.lobby-owner { position: absolute; right: 6px; bottom: 6px; z-index: 1; pointer-events: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); }
-.ap-owner { position: absolute; left: 6px; top: 6px; z-index: 1; pointer-events: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); }
+.lobby-owner { position: absolute; left: 6px; top: 6px; z-index: 2; pointer-events: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); }
+.ap-owner { position: absolute; left: 6px; top: 6px; z-index: 2; pointer-events: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); }
 
 /* ---------- login ---------- */
 main.page.page-auth { margin: 0 auto; max-width: none; padding: 0; }
