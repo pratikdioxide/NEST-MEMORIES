@@ -57,6 +57,7 @@ export async function GET(req) {
       {
         workers: probed.workers,
         activeId: probed.activeId,
+        nextRenderEnv: probed.nextRenderEnv,
         hasRenderApiKey: probed.hasRenderApiKey,
         hasWorkerSecret: Boolean(String(process.env.WORKER_SECRET || '').trim()),
         appTransfer: probed.appTransfer,
@@ -90,12 +91,13 @@ export async function POST(req) {
       label: body?.label,
       url: body?.url,
       serviceId: body?.serviceId || '',
+      apiKeyEnv: body?.apiKeyEnv || '',
       priority: body?.priority,
     });
     clearRenderProbeCache(worker.url);
     const probed = await probeAllRenderWorkers({ force: true, includeBandwidth: true });
     return NextResponse.json(
-      { ok: true, worker, workers: probed.workers, activeId: probed.activeId },
+      { ok: true, worker, workers: probed.workers, activeId: probed.activeId, nextRenderEnv: probed.nextRenderEnv },
       { status: 201, headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (e) {
@@ -128,6 +130,7 @@ export async function PATCH(req) {
   if (body.label !== undefined) patch.label = body.label;
   if (body.url !== undefined) patch.url = body.url;
   if (body.serviceId !== undefined) patch.serviceId = body.serviceId;
+  if (body.apiKeyEnv !== undefined) patch.apiKeyEnv = body.apiKeyEnv;
   if (body.enabled !== undefined) patch.enabled = body.enabled;
   if (body.priority !== undefined) patch.priority = body.priority;
   try {
@@ -135,7 +138,7 @@ export async function PATCH(req) {
     clearRenderProbeCache();
     const probed = await probeAllRenderWorkers({ force: false, includeBandwidth: true });
     return NextResponse.json(
-      { ok: true, worker, workers: probed.workers, activeId: probed.activeId },
+      { ok: true, worker, workers: probed.workers, activeId: probed.activeId, nextRenderEnv: probed.nextRenderEnv },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (e) {
@@ -172,7 +175,7 @@ export async function DELETE(req) {
     clearRenderProbeCache();
     const probed = await probeAllRenderWorkers({ force: false, includeBandwidth: true });
     return NextResponse.json(
-      { ok: true, workers: probed.workers, activeId: probed.activeId },
+      { ok: true, workers: probed.workers, activeId: probed.activeId, nextRenderEnv: probed.nextRenderEnv },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (e) {

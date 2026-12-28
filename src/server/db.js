@@ -256,12 +256,14 @@ create table if not exists render_workers (
   label text not null default '',
   url text not null unique,
   service_id text not null default '',
+  api_key_env text not null default '',
   priority int not null default 100,
   enabled boolean not null default true,
   bytes_in bigint not null default 0,
   bytes_out bigint not null default 0,
   created_at timestamptz not null default now()
 );
+alter table render_workers add column if not exists api_key_env text not null default '';
 `;
 
 export function ensureBackupSchema() {

@@ -149,18 +149,23 @@ export async function probeAllRenderWorkers({ force = false, includeBandwidth = 
 
   const hasRenderApiKey = Boolean(reg?.hasRenderApiKeyEnv?.() || String(process.env.RENDER_API_KEY || '').trim());
   const list = reg ? await reg.listRenderWorkers() : [];
+  const nextRenderEnv = reg?.getNextRenderEnvSlot
+    ? reg.getNextRenderEnvSlot(list)
+    : { slot: list.length + 1, urlKey: `RENDER_WORKER_${list.length + 1}_URL`, labelKey: `RENDER_WORKER_${list.length + 1}_LABEL`, serviceIdKey: `RENDER_WORKER_${list.length + 1}_SERVICE_ID`, apiKeyKey: `RENDER_WORKER_${list.length + 1}_API_KEY` };
   const appTransfer = reg ? await reg.loadAppTransferStats() : { totalIn: 0, totalOut: 0, byUrl: {} };
 
   if (role === 'worker' || role === 'all') {
     const selfUrl = String(process.env.RENDER_EXTERNAL_URL || '').trim();
     const selfSrv = String(process.env.RENDER_SERVICE_ID || '').trim();
     const localBw = appTransfer?.byUrl?.local || { bytesIn: 0, bytesOut: 0 };
-    const selfBwApi = includeBandwidth && selfSrv && reg ? await reg.fetchRenderBandwidth(selfSrv, { force }) : null;
+    const selfBwApi = includeBandwidth && selfSrv && reg ? await reg.fetchRenderBandwidth(selfSrv, { force, apiKeyEnv: 'RENDER_API_KEY', envSlot: 1 }) : null;
     const selfWorker = {
       id: 'self',
       label: 'This server (local worker)',
       url: selfUrl || '',
       serviceId: selfSrv || '',
+      apiKeyEnv: 'RENDER_API_KEY',
+      hasApiKey: Boolean(String(process.env.RENDER_API_KEY || '').trim()),
       priority: 0,
       enabled: true,
       source: 'self',
@@ -181,7 +186,9 @@ export async function probeAllRenderWorkers({ force = false, includeBandwidth = 
     };
     const extraWorkers = await Promise.all(
       list.map(async (w) => {
-        const bw = includeBandwidth && w.serviceId && reg ? await reg.fetchRenderBandwidth(w.serviceId, { force }) : null;
+        const bw = includeBandwidth && w.serviceId && reg
+          ? await reg.fetchRenderBandwidth(w.serviceId, { force, apiKeyEnv: w.apiKeyEnv, envSlot: w.envSlot })
+          : null;
         return {
           ...w,
           configured: true,
@@ -204,6 +211,7 @@ export async function probeAllRenderWorkers({ force = false, includeBandwidth = 
       activeId: 'self',
       activeWorker: selfWorker,
       workers: [selfWorker, ...extraWorkers],
+      nextRenderEnv,
       hasRenderApiKey,
       appTransfer,
     };
@@ -218,6 +226,7 @@ export async function probeAllRenderWorkers({ force = false, includeBandwidth = 
       activeId: null,
       activeWorker: null,
       workers: [],
+      nextRenderEnv,
       hasRenderApiKey,
       appTransfer,
     };
@@ -237,7 +246,9 @@ export async function probeAllRenderWorkers({ force = false, includeBandwidth = 
             checkedAt: Date.now(),
             error: null,
           }),
-        includeBandwidth && w.serviceId && reg ? reg.fetchRenderBandwidth(w.serviceId, { force }) : Promise.resolve(null),
+        includeBandwidth && w.serviceId && reg
+          ? reg.fetchRenderBandwidth(w.serviceId, { force, apiKeyEnv: w.apiKeyEnv, envSlot: w.envSlot })
+          : Promise.resolve(null),
       ]);
       return {
         ...w,
@@ -273,6 +284,7 @@ export async function probeAllRenderWorkers({ force = false, includeBandwidth = 
     activeId: activeWorker?.id || null,
     activeWorker,
     workers,
+    nextRenderEnv,
     hasRenderApiKey,
     appTransfer,
   };

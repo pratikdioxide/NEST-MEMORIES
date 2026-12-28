@@ -19,12 +19,70 @@ const BW_CACHE = (g.__nestRenderBwCache = g.__nestRenderBwCache || new Map()); /
 const APP_BW_CACHE = (g.__nestAppBw = g.__nestAppBw || { inBytes: 0, outBytes: 0, dirty: false });
 
 const SERVICE_ID_RE = /^srv-[a-z0-9]{6,40}$/i;
+const API_KEY_ENV_RE = /^RENDER_(?:WORKER_[1-9]\d?_)?API_KEY(?:_[1-9]\d?)?$/i;
 const PRIVATE_HOST_RE = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|::1|\[::1\]|169\.254\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|192\.168\.\d+\.\d+)$/i;
 const IPV4_LITERAL_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
 
 export function isValidServiceId(raw) {
   const s = String(raw || '').trim();
   return !s || SERVICE_ID_RE.test(s);
+}
+
+export function isValidApiKeyEnv(raw) {
+  const s = String(raw || '').trim();
+  return !s || API_KEY_ENV_RE.test(s);
+}
+
+export function resolveRenderApiKey({ apiKeyEnv = '', envSlot = 0 } = {}) {
+  const customEnv = String(apiKeyEnv || '').trim();
+  if (customEnv && API_KEY_ENV_RE.test(customEnv)) {
+    const val = String(process.env[customEnv] || '').trim();
+    if (val) return { key: val, envName: customEnv };
+  }
+  const slotNum = Number(envSlot) || 0;
+  if (slotNum >= 2 && slotNum <= MAX_ENV_SLOTS) {
+    const slotKeyName = `RENDER_WORKER_${slotNum}_API_KEY`;
+    const slotVal = String(process.env[slotKeyName] || '').trim();
+    if (slotVal) return { key: slotVal, envName: slotKeyName };
+    const altName = `RENDER_API_KEY_${slotNum}`;
+    const altVal = String(process.env[altName] || '').trim();
+    if (altVal) return { key: altVal, envName: altName };
+  }
+  const defVal = String(process.env.RENDER_API_KEY || '').trim();
+  if (defVal) return { key: defVal, envName: 'RENDER_API_KEY' };
+  return { key: '', envName: customEnv || (slotNum >= 2 ? `RENDER_WORKER_${slotNum}_API_KEY` : 'RENDER_API_KEY') };
+}
+
+export function getNextRenderEnvSlot(workers = []) {
+  const usedSlots = new Set();
+  for (const w of workers) {
+    if (w?.envSlot) usedSlots.add(Number(w.envSlot));
+    const m = /^env_(\d+)$/.exec(String(w?.id || ''));
+    if (m) usedSlots.add(Number(m[1]));
+    const ak = /^RENDER_WORKER_(\d+)_API_KEY$/i.exec(String(w?.apiKeyEnv || ''));
+    if (ak) usedSlots.add(Number(ak[1]));
+  }
+  let nextSlot = 1;
+  while (usedSlots.has(nextSlot) || nextSlot <= workers.length) {
+    nextSlot += 1;
+    if (nextSlot > 20) break;
+  }
+  if (nextSlot === 1 && workers.length === 0) {
+    return {
+      slot: 1,
+      urlKey: 'RENDER_WORKER_URL',
+      labelKey: 'RENDER_WORKER_LABEL',
+      serviceIdKey: 'RENDER_SERVICE_ID',
+      apiKeyKey: 'RENDER_API_KEY',
+    };
+  }
+  return {
+    slot: nextSlot,
+    urlKey: `RENDER_WORKER_${nextSlot}_URL`,
+    labelKey: `RENDER_WORKER_${nextSlot}_LABEL`,
+    serviceIdKey: `RENDER_WORKER_${nextSlot}_SERVICE_ID`,
+    apiKeyKey: `RENDER_WORKER_${nextSlot}_API_KEY`,
+  };
 }
 
 /**
@@ -76,11 +134,16 @@ export function getEnvRenderWorkers() {
     if (seen.has(norm)) continue;
     seen.add(norm);
     const serviceId = String(process.env[srvKey] || '').trim();
+    const explicitApiKeyEnv = slot === 1 ? 'RENDER_API_KEY' : `RENDER_WORKER_${slot}_API_KEY`;
+    const resolvedKey = resolveRenderApiKey({ apiKeyEnv: explicitApiKeyEnv, envSlot: slot });
     list.push({
       id: `env_${slot}`,
+      envSlot: slot,
       label: String(process.env[labelKey] || '').trim() || `Render #${slot}`,
       url,
       serviceId: SERVICE_ID_RE.test(serviceId) ? serviceId : '',
+      apiKeyEnv: resolvedKey.envName,
+      hasApiKey: Boolean(resolvedKey.key),
       priority: slot * 10,
       enabled: true,
       source: 'env',
@@ -99,23 +162,54 @@ export async function listRenderWorkers() {
   if (canQueryWorkerDb()) {
     try {
       const { rows } = await query(
-        `select id, label, url, service_id, priority, enabled, bytes_in, bytes_out, created_at
+        `select id, label, url, service_id, api_key_env, priority, enabled, bytes_in, bytes_out, created_at
          from render_workers
          order by priority asc, created_at asc`
       );
-      dbRows = rows.map((r) => ({
-        id: r.id,
-        label: r.label || r.url,
-        url: r.url,
-        serviceId: r.service_id || '',
-        priority: Number(r.priority) || 100,
-        enabled: r.enabled !== false,
-        source: 'db',
-        bytesIn: Number(r.bytes_in) || 0,
-        bytesOut: Number(r.bytes_out) || 0,
-      }));
+      dbRows = rows.map((r) => {
+        const apiKeyEnv = String(r.api_key_env || '').trim();
+        const resolved = resolveRenderApiKey({ apiKeyEnv });
+        return {
+          id: r.id,
+          label: r.label || r.url,
+          url: r.url,
+          serviceId: r.service_id || '',
+          apiKeyEnv: apiKeyEnv || resolved.envName,
+          hasApiKey: Boolean(resolved.key),
+          priority: Number(r.priority) || 100,
+          enabled: r.enabled !== false,
+          source: 'db',
+          bytesIn: Number(r.bytes_in) || 0,
+          bytesOut: Number(r.bytes_out) || 0,
+        };
+      });
     } catch (e) {
-      console.error('[renderWorkers] DB read failed:', e?.message || e);
+      // Fallback if older schema hasn't run ALTER TABLE yet
+      try {
+        const { rows } = await query(
+          `select id, label, url, service_id, priority, enabled, bytes_in, bytes_out, created_at
+           from render_workers
+           order by priority asc, created_at asc`
+        );
+        dbRows = rows.map((r) => {
+          const resolved = resolveRenderApiKey({});
+          return {
+            id: r.id,
+            label: r.label || r.url,
+            url: r.url,
+            serviceId: r.service_id || '',
+            apiKeyEnv: resolved.envName,
+            hasApiKey: Boolean(resolved.key),
+            priority: Number(r.priority) || 100,
+            enabled: r.enabled !== false,
+            source: 'db',
+            bytesIn: Number(r.bytes_in) || 0,
+            bytesOut: Number(r.bytes_out) || 0,
+          };
+        });
+      } catch (e2) {
+        console.error('[renderWorkers] DB read failed:', e2?.message || e2);
+      }
     }
   }
   const merged = [...envList];
@@ -128,11 +222,15 @@ export async function listRenderWorkers() {
   return merged;
 }
 
-export async function addRenderWorker({ label, url, serviceId = '', priority = null }) {
+export async function addRenderWorker({ label, url, serviceId = '', apiKeyEnv = '', priority = null }) {
   const cleanUrl = validateWorkerUrl(url);
   const cleanSrv = String(serviceId || '').trim();
   if (!isValidServiceId(cleanSrv)) {
     throw new Error('Service ID must look like srv-xxxxxxxxx (from your Render dashboard URL).');
+  }
+  const cleanKeyEnv = String(apiKeyEnv || '').trim().toUpperCase();
+  if (!isValidApiKeyEnv(cleanKeyEnv)) {
+    throw new Error('API key env name must look like RENDER_API_KEY or RENDER_WORKER_2_API_KEY (enter only the env variable name, never the secret key).');
   }
   const existing = await listRenderWorkers();
   if (existing.some((w) => w.url.toLowerCase() === cleanUrl.toLowerCase())) {
@@ -143,17 +241,20 @@ export async function addRenderWorker({ label, url, serviceId = '', priority = n
   const id = `rw_${crypto.randomBytes(6).toString('hex')}`;
   const cleanLabel = String(label || '').trim().slice(0, 60) || `Render #${existing.length + 1}`;
   const { rows } = await query(
-    `insert into render_workers (id, label, url, service_id, priority, enabled)
-     values ($1, $2, $3, $4, $5, true)
-     returning id, label, url, service_id, priority, enabled, bytes_in, bytes_out`,
-    [id, cleanLabel, cleanUrl, cleanSrv, pri]
+    `insert into render_workers (id, label, url, service_id, api_key_env, priority, enabled)
+     values ($1, $2, $3, $4, $5, $6, true)
+     returning id, label, url, service_id, api_key_env, priority, enabled, bytes_in, bytes_out`,
+    [id, cleanLabel, cleanUrl, cleanSrv, cleanKeyEnv, pri]
   );
   const r = rows[0];
+  const resolved = resolveRenderApiKey({ apiKeyEnv: r.api_key_env || '' });
   return {
     id: r.id,
     label: r.label,
     url: r.url,
     serviceId: r.service_id || '',
+    apiKeyEnv: r.api_key_env || resolved.envName,
+    hasApiKey: Boolean(resolved.key),
     priority: Number(r.priority) || pri,
     enabled: Boolean(r.enabled),
     source: 'db',
@@ -183,6 +284,14 @@ export async function updateRenderWorker(id, patch = {}) {
     vals.push(s);
     sets.push(`service_id = $${vals.length}`);
   }
+  if (patch.apiKeyEnv !== undefined) {
+    const k = String(patch.apiKeyEnv || '').trim().toUpperCase();
+    if (!isValidApiKeyEnv(k)) {
+      throw new Error('API key env name must look like RENDER_API_KEY or RENDER_WORKER_2_API_KEY.');
+    }
+    vals.push(k);
+    sets.push(`api_key_env = $${vals.length}`);
+  }
   if (patch.enabled !== undefined) {
     vals.push(Boolean(patch.enabled));
     sets.push(`enabled = $${vals.length}`);
@@ -194,16 +303,19 @@ export async function updateRenderWorker(id, patch = {}) {
   if (!sets.length) throw new Error('Nothing to update.');
   const { rows } = await query(
     `update render_workers set ${sets.join(', ')} where id = $1
-     returning id, label, url, service_id, priority, enabled, bytes_in, bytes_out`,
+     returning id, label, url, service_id, api_key_env, priority, enabled, bytes_in, bytes_out`,
     vals
   );
   if (!rows.length) throw new Error('Server not found.');
   const r = rows[0];
+  const resolved = resolveRenderApiKey({ apiKeyEnv: r.api_key_env || '' });
   return {
     id: r.id,
     label: r.label,
     url: r.url,
     serviceId: r.service_id || '',
+    apiKeyEnv: r.api_key_env || resolved.envName,
+    hasApiKey: Boolean(resolved.key),
     priority: Number(r.priority) || 100,
     enabled: Boolean(r.enabled),
     source: 'db',
@@ -283,21 +395,27 @@ export async function loadAppTransferStats() {
 }
 
 export function hasRenderApiKeyEnv() {
-  return Boolean(String(process.env.RENDER_API_KEY || '').trim());
+  if (String(process.env.RENDER_API_KEY || '').trim()) return true;
+  for (let slot = 2; slot <= MAX_ENV_SLOTS; slot += 1) {
+    if (String(process.env[`RENDER_WORKER_${slot}_API_KEY`] || '').trim()) return true;
+    if (String(process.env[`RENDER_API_KEY_${slot}`] || '').trim()) return true;
+  }
+  return false;
 }
 
 /**
- * Fetches month-to-date real outbound bandwidth from Render's REST API (`GET /v1/metrics/bandwidth`)
- * when RENDER_API_KEY is configured in server env and the server has a valid serviceId (`srv-...`).
- * Render reports values in MiB; converts to bytes for display.
+ * Fetches month-to-date real outbound bandwidth from Render's REST API (`GET /v1/metrics/bandwidth`).
+ * Supports per-server API keys (e.g., RENDER_WORKER_2_API_KEY or custom RENDER_*_API_KEY env var name)
+ * falling back to RENDER_API_KEY. Keys stay strictly server-side.
  */
-export async function fetchRenderBandwidth(serviceId, { force = false } = {}) {
-  const apiKey = String(process.env.RENDER_API_KEY || '').trim();
+export async function fetchRenderBandwidth(serviceId, { force = false, apiKeyEnv = '', envSlot = 0 } = {}) {
+  const { key: apiKey, envName: usedEnvName } = resolveRenderApiKey({ apiKeyEnv, envSlot });
   const cleanSrv = String(serviceId || '').trim();
   if (!apiKey || !SERVICE_ID_RE.test(cleanSrv)) {
-    return { available: false, reason: !apiKey ? 'no-api-key' : 'no-service-id', bytes: null, source: null };
+    return { available: false, reason: !apiKey ? 'no-api-key' : 'no-service-id', apiKeyEnv: usedEnvName, bytes: null, source: null };
   }
-  const hit = BW_CACHE.get(cleanSrv);
+  const cacheKey = `${cleanSrv}:${usedEnvName}`;
+  const hit = BW_CACHE.get(cacheKey);
   if (!force && hit && Date.now() - hit.ts < BW_CACHE_TTL_MS) return hit.data;
 
   const now = new Date();
@@ -320,8 +438,8 @@ export async function fetchRenderBandwidth(serviceId, { force = false } = {}) {
       signal: ac.signal,
     });
     if (!res.ok) {
-      const data = { available: false, reason: `http-${res.status}`, bytes: null, error: `Render API HTTP ${res.status}`, source: 'render-api' };
-      BW_CACHE.set(cleanSrv, { ts: Date.now(), data });
+      const data = { available: false, reason: `http-${res.status}`, apiKeyEnv: usedEnvName, bytes: null, error: `Render API HTTP ${res.status}`, source: 'render-api' };
+      BW_CACHE.set(cacheKey, { ts: Date.now(), data });
       return data;
     }
     const json = await res.json().catch(() => []);
@@ -338,23 +456,25 @@ export async function fetchRenderBandwidth(serviceId, { force = false } = {}) {
     }
     const data = {
       available: true,
+      apiKeyEnv: usedEnvName,
       bytes: Math.round(mibTotal * 1024 * 1024),
       mib: Math.round(mibTotal * 100) / 100,
       periodStart: monthStart.toISOString(),
       checkedAt: Date.now(),
       source: 'render-api',
     };
-    BW_CACHE.set(cleanSrv, { ts: Date.now(), data });
+    BW_CACHE.set(cacheKey, { ts: Date.now(), data });
     return data;
   } catch (e) {
     const data = {
       available: false,
       reason: e?.name === 'AbortError' ? 'timeout' : 'fetch-error',
+      apiKeyEnv: usedEnvName,
       bytes: null,
       error: e?.name === 'AbortError' ? 'Timed out fetching bandwidth' : 'Could not reach Render API',
       source: 'render-api',
     };
-    BW_CACHE.set(cleanSrv, { ts: Date.now(), data });
+    BW_CACHE.set(cacheKey, { ts: Date.now(), data });
     return data;
   } finally {
     clearTimeout(timer);

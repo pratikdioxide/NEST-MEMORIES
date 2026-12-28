@@ -166,6 +166,7 @@ export async function GET(req) {
       renderWorkerConfigured: Boolean(renderWorker?.configured),
       renderWorker,
       renderWorkers: renderAll.workers || [],
+      nextRenderEnv: renderAll.nextRenderEnv || null,
       activeRenderId: renderAll.activeId || null,
       hasRenderApiKey: Boolean(renderAll.hasRenderApiKey),
       appTransfer: renderAll.appTransfer || { totalIn: 0, totalOut: 0, byUrl: {} },
@@ -221,7 +222,7 @@ export async function POST(req) {
       }
       : { configured: false, self: false, online: false, status: 'not-configured', latencyMs: null, checkedAt: Date.now(), error: null };
     return NextResponse.json(
-      { ok: true, renderWorker, renderWorkers: renderAll.workers || [], activeRenderId: renderAll.activeId || null, hasRenderApiKey: Boolean(renderAll.hasRenderApiKey) },
+      { ok: true, renderWorker, renderWorkers: renderAll.workers || [], nextRenderEnv: renderAll.nextRenderEnv || null, activeRenderId: renderAll.activeId || null, hasRenderApiKey: Boolean(renderAll.hasRenderApiKey) },
       { headers: { 'Cache-Control': 'no-store' } }
     );
   }

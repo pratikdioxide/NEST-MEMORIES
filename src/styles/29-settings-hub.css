@@ -181,6 +181,7 @@
   background: transparent;
   color: var(--text);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
   overflow: hidden;
   transition:
@@ -193,12 +194,15 @@
   padding: 7px 10px;
   border-radius: 16px;
 }
-.sh-nav-btn:hover {
+.sh-nav-btn:hover,
+.sh-nav-btn:focus-visible {
   background: var(--surface-2);
+  text-decoration: none;
 }
 .sh-nav-btn.on {
   background: var(--surface-2);
   border-color: var(--line-strong);
+  text-decoration: none;
 }
 
 .sh-nav-ico {

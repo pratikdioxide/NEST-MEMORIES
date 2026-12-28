@@ -17,30 +17,9 @@ import { isAdmin, USER_LIST } from '../../core/users';
 import { initialOf, resizeImage, useProfiles } from '../../core/profiles';
 import { useUI } from '../../core/ui';
 import { useLibrary } from '../../core/store';
+import SettingsRail from '../../components/SettingsRail';
+import { ALL_SETTINGS_TABS, VALID_SETTINGS_TABS } from '../../core/settingsNav';
 import { useBinCount } from '../../core/binCount';
-
-const SETTINGS_GROUPS = [
-  {
-    group: 'Account',
-    items: [
-      { id: 'profile', label: 'Profile', shortLabel: 'Profile', icon: 'user', desc: 'Name, photo and account role' },
-      { id: 'login', label: 'Login & History', shortLabel: 'Login & History', icon: 'shield', desc: 'Devices & 1h auto-logout' },
-      { id: 'vault', label: 'Private Vault', shortLabel: 'Private Vault', icon: 'lock', desc: 'PIN-locked hidden photos' },
-    ],
-  },
-  {
-    group: 'Your nest',
-    items: [
-      { id: 'storage', label: 'Storage', shortLabel: 'Storage', icon: 'layers', desc: 'Space by person and year' },
-      { id: 'cloud', label: 'Cloud & Servers', shortLabel: 'Servers', icon: 'server', desc: 'Render, Telegram, B2 & Neon', href: '/settings/cloud', adminOnly: true },
-      { id: 'appearance', label: 'Appearance', shortLabel: 'Theme', icon: 'sun', desc: 'Light or dark monochrome look' },
-      { id: 'deleted', label: 'Recently deleted', shortLabel: 'Deleted', icon: 'trash', desc: 'Items kept for 30 days' },
-    ],
-  },
-];
-
-const ALL_TABS = SETTINGS_GROUPS.flatMap((g) => g.items);
-const VALID_TABS = new Set(ALL_TABS.filter((t) => !t.href).map((t) => t.id));
 
 /* Name and photo. Everyone edits their own; the admin can also edit Ashish. Saved in the database. */
 function AccountCard() {
@@ -198,7 +177,7 @@ function SettingsContent() {
     const syncFromUrl = () => {
       try {
         const q = new URLSearchParams(window.location.search).get('tab');
-        if (q && VALID_TABS.has(q)) {
+        if (q && VALID_SETTINGS_TABS.has(q)) {
           setTab(q);
           setMobileOpen(true);
         } else {
@@ -295,7 +274,7 @@ function SettingsContent() {
     }
   };
 
-  const currentTabMeta = ALL_TABS.find((t) => t.id === tab) || ALL_TABS[0];
+  const currentTabMeta = ALL_SETTINGS_TABS.find((t) => t.id === tab) || ALL_SETTINGS_TABS[0];
 
   return (
     <div className={`manage sh-page ${mobileOpen ? 'is-mobile-detail' : 'is-mobile-menu'} ${railOpen ? 'is-rail-open' : ''}`}>
@@ -353,77 +332,17 @@ function SettingsContent() {
           {tab === 'deleted' && <DeletedTab />}
         </div>
 
-        <div className="sh-rail-slot">
-          <nav
-            className={`sh-rail ${railOpen ? 'is-open' : ''}`}
-            aria-label="Settings menu"
-            onMouseEnter={handleRailEnter}
-            onMouseLeave={handleRailLeave}
-            onFocus={handleRailFocus}
-            onBlur={handleRailBlur}
-          >
-            <div role="tablist" aria-orientation="vertical" aria-label="Settings categories" className="sh-rail-groups">
-              {SETTINGS_GROUPS.map((grp) => (
-                <div key={grp.group} className="sh-group">
-                  <p className="sh-group-title">
-                    <span className="sh-group-title-txt">{grp.group}</span>
-                  </p>
-                  {grp.items.filter((t) => !t.adminOnly || admin).map((t) => {
-                    const on = tab === t.id;
-                    const cnt = countFor(t.id);
-                    if (t.href) {
-                      return (
-                        <Link
-                          key={t.id}
-                          href={t.href}
-                          aria-label={t.label}
-                          className="sh-nav-btn"
-                        >
-                          <span className="sh-nav-ico" aria-hidden="true">
-                            <Icon name={t.icon} size={18} strokeWidth={2} />
-                          </span>
-                          <span className="sh-nav-text">
-                            <strong>{t.label}</strong>
-                            <small>{t.desc}</small>
-                          </span>
-                          <span className="sh-nav-chev" aria-hidden="true">
-                            <Icon name="right" size={16} strokeWidth={2.2} />
-                          </span>
-                        </Link>
-                      );
-                    }
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        role="tab"
-                        id={`sh-tab-${t.id}`}
-                        aria-selected={on}
-                        aria-controls={`sh-panel-${t.id}`}
-                        aria-label={t.label}
-                        className={`sh-nav-btn ${on ? 'on' : ''}`}
-                        onClick={(e) => pickTab(t.id, e)}
-                      >
-                        <span className="sh-nav-ico" aria-hidden="true">
-                          <Icon name={t.icon} size={18} strokeWidth={2} />
-                          {cnt !== null && cnt > 0 && <span className="sh-nav-dot" />}
-                        </span>
-                        <span className="sh-nav-text">
-                          <strong>{t.label}</strong>
-                          <small>{t.desc}</small>
-                        </span>
-                        {cnt !== null && <span className="sh-nav-count">{cnt}</span>}
-                        <span className="sh-nav-chev" aria-hidden="true">
-                          <Icon name="right" size={16} strokeWidth={2.2} />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </nav>
-        </div>
+        <SettingsRail
+          activeTab={tab}
+          admin={admin}
+          railOpen={railOpen}
+          onEnter={handleRailEnter}
+          onLeave={handleRailLeave}
+          onFocus={handleRailFocus}
+          onBlur={handleRailBlur}
+          onPickTab={pickTab}
+          countFor={countFor}
+        />
       </div>
     </div>
   );

@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import {
   fetchRenderBandwidth,
   getEnvRenderWorkers,
+  getNextRenderEnvSlot,
+  isValidApiKeyEnv,
   isValidServiceId,
+  resolveRenderApiKey,
   validateWorkerUrl,
 } from '../src/server/renderWorkers.js';
 import { clearRenderProbeCache, probeAllRenderWorkers, wakeRemoteWorker } from '../src/server/renderProbe.js';
@@ -145,3 +148,92 @@ test('fetchRenderBandwidth sums Render API MiB samples into bytes accurately', a
     globalThis.fetch = prevFetch;
   }
 });
+
+test('isValidApiKeyEnv allows only RENDER_*_API_KEY env var names, never raw secret keys', () => {
+  assert.equal(isValidApiKeyEnv(''), true);
+  assert.equal(isValidApiKeyEnv('RENDER_API_KEY'), true);
+  assert.equal(isValidApiKeyEnv('RENDER_WORKER_2_API_KEY'), true);
+  assert.equal(isValidApiKeyEnv('RENDER_API_KEY_3'), true);
+  assert.equal(isValidApiKeyEnv('rnd_secretvalue12345'), false);
+  assert.equal(isValidApiKeyEnv('B2_APPLICATION_KEY'), false);
+  assert.equal(isValidApiKeyEnv('RENDER_API_KEY;rm -rf'), false);
+});
+
+test('resolveRenderApiKey prefers per-server env key over default RENDER_API_KEY', () => {
+  withEnv({
+    RENDER_API_KEY: 'rnd_default_key',
+    RENDER_WORKER_2_API_KEY: 'rnd_worker2_key',
+    RENDER_WORKER_3_API_KEY: undefined,
+  }, () => {
+    assert.deepEqual(resolveRenderApiKey({ apiKeyEnv: 'RENDER_WORKER_2_API_KEY' }), {
+      key: 'rnd_worker2_key',
+      envName: 'RENDER_WORKER_2_API_KEY',
+    });
+    assert.deepEqual(resolveRenderApiKey({ envSlot: 2 }), {
+      key: 'rnd_worker2_key',
+      envName: 'RENDER_WORKER_2_API_KEY',
+    });
+    assert.deepEqual(resolveRenderApiKey({ envSlot: 3 }), {
+      key: 'rnd_default_key',
+      envName: 'RENDER_API_KEY',
+    });
+  });
+});
+
+test('getNextRenderEnvSlot auto-increments fresh template keys as servers are added', () => {
+  assert.deepEqual(getNextRenderEnvSlot([]), {
+    slot: 1,
+    urlKey: 'RENDER_WORKER_URL',
+    labelKey: 'RENDER_WORKER_LABEL',
+    serviceIdKey: 'RENDER_SERVICE_ID',
+    apiKeyKey: 'RENDER_API_KEY',
+  });
+  assert.deepEqual(getNextRenderEnvSlot([{ id: 'env_1', envSlot: 1 }]), {
+    slot: 2,
+    urlKey: 'RENDER_WORKER_2_URL',
+    labelKey: 'RENDER_WORKER_2_LABEL',
+    serviceIdKey: 'RENDER_WORKER_2_SERVICE_ID',
+    apiKeyKey: 'RENDER_WORKER_2_API_KEY',
+  });
+  assert.deepEqual(
+    getNextRenderEnvSlot([
+      { id: 'env_1', envSlot: 1 },
+      { id: 'rw_abc', apiKeyEnv: 'RENDER_WORKER_2_API_KEY' },
+    ]),
+    {
+      slot: 3,
+      urlKey: 'RENDER_WORKER_3_URL',
+      labelKey: 'RENDER_WORKER_3_LABEL',
+      serviceIdKey: 'RENDER_WORKER_3_SERVICE_ID',
+      apiKeyKey: 'RENDER_WORKER_3_API_KEY',
+    }
+  );
+});
+
+test('fetchRenderBandwidth uses per-server apiKeyEnv token when configured', async () => {
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.match(String(url), /resource=srv-worker2bw99/);
+    assert.equal(init?.headers?.Authorization, 'Bearer rnd_account2_key');
+    return new Response(JSON.stringify([
+      { values: [{ timestamp: 1700000000, value: 5 }] },
+    ]), { status: 200 });
+  };
+  try {
+    await withEnv({
+      RENDER_API_KEY: 'rnd_account1_key',
+      RENDER_WORKER_2_API_KEY: 'rnd_account2_key',
+    }, async () => {
+      const bw = await fetchRenderBandwidth('srv-worker2bw99', {
+        force: true,
+        apiKeyEnv: 'RENDER_WORKER_2_API_KEY',
+      });
+      assert.equal(bw.available, true);
+      assert.equal(bw.apiKeyEnv, 'RENDER_WORKER_2_API_KEY');
+      assert.equal(bw.mib, 5);
+    });
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
