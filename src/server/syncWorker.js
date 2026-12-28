@@ -268,22 +268,28 @@ async function syncOneTelegramToB2(row) {
       fs.promises.unlink(filePath).catch(() => {});
     }
 
-    // 2. Existing Telegram thumbnail -> Backblaze B2
+    // 2. Existing Telegram thumbnail -> Backblaze B2 (non-fatal so original b2_key is always saved)
     if (!b2ThumbKey && Number(row.thumb_msg_id) > 0) {
       ST.current.stage = 'b2-thumb';
       const thumbPath = path.join(dir, 'thumb.jpg');
-      await downloadTelegramToFile(row.thumb_msg_id, thumbPath);
-      b2ThumbKey = buildSafeB2Key({
-        scope: isVaulted ? 'vault' : 'thumbs',
-        owner: row.owner || 'u',
-        id: `${row.id}_thumb`,
-        name: 'thumb.jpg',
-      });
-      await putObjectFromFile({ key: b2ThumbKey, accountId: b2Account, filePath: thumbPath, contentType: 'image/jpeg', cacheControl });
-      fs.promises.unlink(thumbPath).catch(() => {});
+      try {
+        await downloadTelegramToFile(row.thumb_msg_id, thumbPath);
+        const tKey = buildSafeB2Key({
+          scope: isVaulted ? 'vault' : 'thumbs',
+          owner: row.owner || 'u',
+          id: `${row.id}_thumb`,
+          name: 'thumb.jpg',
+        });
+        await putObjectFromFile({ key: tKey, accountId: b2Account, filePath: thumbPath, contentType: 'image/jpeg', cacheControl });
+        b2ThumbKey = tKey;
+      } catch (e) {
+        console.warn('[syncWorker] thumb mirror skipped for', row.id, e?.message || e);
+      } finally {
+        fs.promises.unlink(thumbPath).catch(() => {});
+      }
     }
 
-    // 3. Existing Telegram sprite sheets -> Backblaze B2 (non-vaulted videos only)
+    // 3. Existing Telegram sprite sheets -> Backblaze B2 (non-vaulted videos only, non-fatal)
     let nextSpriteMeta = row.sprite_meta || null;
     let spriteKeys = Array.isArray(row.b2_sprite_keys) ? [...row.b2_sprite_keys] : [];
     if (!isVaulted && nextSpriteMeta && Array.isArray(nextSpriteMeta.sheets) && nextSpriteMeta.sheets.length) {
@@ -294,18 +300,24 @@ async function syncOneTelegramToB2(row) {
         if (!s.b2Key && Number(s.msgId) > 0) {
           ST.current.stage = 'b2-sprite';
           const spPath = path.join(dir, `sprite_${i}.jpg`);
-          await downloadTelegramToFile(s.msgId, spPath);
-          const sKey = buildSafeB2Key({
-            scope: 'sprites',
-            owner: row.owner || 'u',
-            id: `${row.id}_s${i}`,
-            name: `sheet_${i}.jpg`,
-          });
-          await putObjectFromFile({ key: sKey, accountId: b2Account, filePath: spPath, contentType: 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' });
-          fs.promises.unlink(spPath).catch(() => {});
-          sheets.push({ ...s, b2Key: sKey, b2Account });
-          if (!spriteKeys.includes(sKey)) spriteKeys.push(sKey);
-          updated = true;
+          try {
+            await downloadTelegramToFile(s.msgId, spPath);
+            const sKey = buildSafeB2Key({
+              scope: 'sprites',
+              owner: row.owner || 'u',
+              id: `${row.id}_s${i}`,
+              name: `sheet_${i}.jpg`,
+            });
+            await putObjectFromFile({ key: sKey, accountId: b2Account, filePath: spPath, contentType: 'image/jpeg', cacheControl: 'public, max-age=31536000, immutable' });
+            sheets.push({ ...s, b2Key: sKey, b2Account });
+            if (!spriteKeys.includes(sKey)) spriteKeys.push(sKey);
+            updated = true;
+          } catch (e) {
+            console.warn('[syncWorker] sprite mirror skipped for', row.id, i, e?.message || e);
+            sheets.push(s);
+          } finally {
+            fs.promises.unlink(spPath).catch(() => {});
+          }
         } else {
           if (s.b2Key && !spriteKeys.includes(s.b2Key)) spriteKeys.push(s.b2Key);
           sheets.push(s);

@@ -8,15 +8,16 @@ import { CustomFile } from 'telegram/client/uploads';
 import bigInt from 'big-integer'; // GramJS wants this type for offsets, not native BigInt
 import { getOrFetchChunk } from './mediaCache';
 import { pipelineChunks } from '../core/chunkPipeline.mjs';
+import { mimeFromMediaName } from '../core/zipExtract.mjs';
 
 const g = globalThis;
 const S = (g.__nestTg = g.__nestTg || { client: null, channel: null, connecting: null, booted: false, docs: new Map() });
 S.own = S.own || new Map(); // message ids this server uploaded itself (msgId -> time), so the channel scan does not mistake them for outside uploads
 
-const API_ID = () => parseInt(process.env.TELEGRAM_API_ID || '', 10);
-const API_HASH = () => process.env.TELEGRAM_API_HASH || '';
-const SESSION = () => process.env.TELEGRAM_SESSION || '';
-const CHAT = () => (process.env.TELEGRAM_CHAT_ID || '').replace(/^-100/, '');
+const API_ID = () => parseInt(String(process.env.TELEGRAM_API_ID || '').trim(), 10);
+const API_HASH = () => String(process.env.TELEGRAM_API_HASH || '').trim();
+const SESSION = () => String(process.env.TELEGRAM_SESSION || '').trim();
+const CHAT = () => String(process.env.TELEGRAM_CHAT_ID || '').trim().replace(/^-100/, '');
 
 export const telegramConfigured = () => Boolean(API_ID() && API_HASH() && SESSION() && CHAT());
 
@@ -34,7 +35,7 @@ function makeClient() {
 
 async function resolveChannel() {
   if (S.channel) return S.channel;
-  await S.client.getDialogs({ limit: 50 });
+  await S.client.getDialogs({ limit: 100 });
   S.channel = await S.client.getEntity(BigInt(CHAT()));
   console.log('[telegram] channel ready:', S.channel.title ?? CHAT());
   return S.channel;
@@ -296,11 +297,12 @@ function pickThumb(sizes, target = 640) {
   return best;
 }
 
-export const isOwnRecent = (id) => {
+export const isOwnRecent = (id, maxAgeMs = 90 * 60 * 1000) => {
   const t = S.own.get(Number(id));
   if (!t) return false;
-  if (Date.now() - t > 90 * 60 * 1000) { S.own.delete(Number(id)); return false; } // upload clearly never got recorded: treat it as an outside one
-  return true;
+  const age = Date.now() - t;
+  if (age > 90 * 60 * 1000) { S.own.delete(Number(id)); return false; } // upload clearly never got recorded: treat it as an outside one
+  return age <= maxAgeMs;
 };
 
 /* Post a short text message into the channel (used for #in / #out / #check replies). */
@@ -345,10 +347,12 @@ export function describeMessage(m) {
 
   if (media.className === 'MessageMediaDocument' && media.document?.className === 'Document') {
     const d = media.document;
-    const mime = String(d.mimeType || '');
+    const rawMime = String(d.mimeType || '').trim().toLowerCase().split(';')[0];
     const attrs = d.attributes || [];
     const has = (n) => attrs.find((a) => a.className === n);
     const fileName = has('DocumentAttributeFilename')?.fileName || '';
+    const byName = mimeFromMediaName(fileName);
+    const mime = rawMime.startsWith('video/') || rawMime.startsWith('image/') ? rawMime : (byName || rawMime);
     const isVideo = mime.startsWith('video/');
     const isImage = mime.startsWith('image/');
     if (!isVideo && !isImage) return null;

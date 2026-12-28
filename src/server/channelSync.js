@@ -16,8 +16,9 @@ import { dbConfigured, query } from './db';
 import { bumpVersion } from './library';
 import { SPRITE_MAX_BYTES, wakeSpriteWorkerForNew } from './spriteWorker';
 import { THUMB_MAX_BYTES, wakeThumbWorkerForNew } from './thumbWorker';
-import { wakeSyncWorker } from './syncWorker';
+import { notifyRemoteWorker, wakeSyncWorker } from './syncWorker';
 import { USERS } from '../core/users';
+import { shouldRunWorkers } from '../core/mediaPolicy.mjs';
 import { dateFromFilename, detectTakenAt, localParts, setDateZone } from '../core/photoDate';
 import { describeMessage, fetchAfter, getTelegram, isIgnored, isOwnRecent, latestMessageId, previewBuffer, sendText, streamRange, telegramConfigured, uploadFromDisk } from './telegram';
 
@@ -159,17 +160,42 @@ async function ingest(m, info) {
       await takenFor(m, info), toOther ? cleanCaption(info.caption) : info.caption, toOther ? OTHER() : OWNER(), toOther ? OWNER() : null, autoSprite]
   );
   if ((r.rowCount || 0) > 0) {
-    if (autoSprite) wakeSpriteWorkerForNew();
-    if (info.kind === 'video' && Number(info.size) <= THUMB_MAX_BYTES) wakeThumbWorkerForNew();
-    wakeSyncWorker();
+    bumpVersion().catch(() => {});
+    if (shouldRunWorkers(process.env.APP_ROLE)) {
+      if (autoSprite) wakeSpriteWorkerForNew();
+      if (info.kind === 'video' && Number(info.size) <= THUMB_MAX_BYTES) wakeThumbWorkerForNew();
+      wakeSyncWorker();
+    } else {
+      notifyRemoteWorker('tg-channel');
+    }
   }
   return r.rowCount || 0;
 }
 
+function attachLiveHandler() {
+  if (ST.handlerAttached || ST.handlerAttaching) return;
+  ST.handlerAttaching = true;
+  const chatId = String(process.env.TELEGRAM_CHAT_ID || '').trim().replace(/^-100/, '');
+  getTelegram().then(({ client }) => {
+    if (ST.handlerAttached) return;
+    ST.handlerAttached = true;
+    client.addEventHandler((ev) => {
+      const peer = ev?.message?.peerId;
+      const incoming = peer?.channelId != null ? String(peer.channelId).replace(/^-100/, '') : '';
+      if (incoming && chatId && incoming === chatId) setTimeout(syncNow, 1500);
+    }, new NewMessage({}));
+  }).catch((e) => console.error('[sync] live updates not available:', e.message)).finally(() => {
+    ST.handlerAttaching = false;
+  });
+}
+
 async function run() {
-  if (!enabled() || !telegramConfigured() || !dbConfigured()) return { added: 0 };
+  if (!enabled()) return { added: 0, skipped: true, warning: 'Telegram channel sync is turned off (TELEGRAM_SYNC=off).' };
+  if (!telegramConfigured()) return { added: 0, skipped: true, warning: 'Telegram is not configured on this server yet.' };
+  if (!dbConfigured()) return { added: 0, skipped: true, warning: 'Database is not configured yet.' };
   if (ST.cursor === null) ST.cursor = await loadCursor();
   if (!ST.mode) ST.mode = await loadMode();
+  if (!ST.handlerAttached) attachLiveHandler();
   if (!ST.logged) { ST.logged = true; console.log(`[sync] watching the channel: cursor=${ST.cursor}, mode=${ST.mode}`); }
   let added = 0;
   ST.warning = null;
@@ -200,7 +226,7 @@ async function run() {
         }
       }
       if (info && !known.has(id) && !isIgnored(id)) {
-        if (isOwnRecent(id)) { stop = true; break; } // our own upload; its database row is still on the way, look again next time
+        if (isOwnRecent(id, 2 * 60 * 1000)) { stop = true; break; } // our own just-uploaded item; give its DB write 2 min before checking again
         try { added += await ingest(m, info); ST.fails.delete(id); } catch (e) {
           const n = (ST.fails.get(id) || 0) + 1;
           ST.fails.set(id, n);
@@ -211,6 +237,7 @@ async function run() {
         }
       }
       done = id;
+      if (info && done > ST.cursor) { ST.cursor = done; await saveCursor(done).catch(() => {}); }
     }
     if (done > ST.cursor) { ST.cursor = done; await saveCursor(done); }
     if (stop || msgs.length < BATCH) break;
@@ -231,6 +258,7 @@ export function syncNow() {
 
 export function startChannelSync() {
   if (ST.started) return;
+  if (!shouldRunWorkers(process.env.APP_ROLE)) return;
   if (!enabled() || !telegramConfigured() || !dbConfigured()) {
     console.log(`[sync] NOT running: sync=${enabled() ? 'on' : 'OFF (TELEGRAM_SYNC=off)'}, telegram=${telegramConfigured() ? 'ok' : 'not configured'}, database=${dbConfigured() ? 'ok' : 'not configured'}`);
     return;
@@ -242,10 +270,5 @@ export function startChannelSync() {
   ST.timer.unref?.();
 
   // Instant path: Telegram pushes new channel messages to this connection. The poll above is the safety net.
-  getTelegram().then(({ client }) => {
-    client.addEventHandler((ev) => {
-      const peer = ev?.message?.peerId;
-      if (peer && String(peer.channelId) === (process.env.TELEGRAM_CHAT_ID || '').replace(/^-100/, '')) setTimeout(syncNow, 1500);
-    }, new NewMessage({}));
-  }).catch((e) => console.error('[sync] live updates not available:', e.message));
+  attachLiveHandler();
 }

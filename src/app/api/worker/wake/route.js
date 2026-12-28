@@ -3,7 +3,8 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { shouldRunWorkers } from '../../../../core/mediaPolicy.mjs';
-import { wakeSyncWorker } from '../../../../server/syncWorker';
+import { startChannelSync, syncNow } from '../../../../server/channelSync';
+import { startSyncWorker, wakeSyncWorker } from '../../../../server/syncWorker';
 import { wakeSpriteWorkerForNew } from '../../../../server/spriteWorker';
 import { wakeThumbWorkerForNew } from '../../../../server/thumbWorker';
 import { scheduleBackupMirror } from '../../../../server/dbBackup';
@@ -28,9 +29,29 @@ export async function POST(req) {
   if (!shouldRunWorkers(process.env.APP_ROLE)) {
     return NextResponse.json({ ok: true, woken: false, role: 'web' }, { headers: { 'Cache-Control': 'no-store' } });
   }
+  let body = {};
+  try { body = await req.json(); } catch {}
+
+  startChannelSync();
+  startSyncWorker();
+  let sync = null;
+  if (body?.syncChannel) {
+    const job = syncNow().finally(() => wakeSyncWorker());
+    let timer;
+    sync = await Promise.race([
+      job,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ added: 0, running: true }), 18000);
+        timer.unref?.();
+      }),
+    ]).finally(() => clearTimeout(timer));
+  } else {
+    syncNow().finally(() => wakeSyncWorker());
+  }
+
   wakeSyncWorker();
   wakeThumbWorkerForNew();
   wakeSpriteWorkerForNew();
   scheduleBackupMirror();
-  return NextResponse.json({ ok: true, woken: true }, { headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json({ ok: true, woken: true, ...(sync ? { sync } : {}) }, { headers: { 'Cache-Control': 'no-store' } });
 }

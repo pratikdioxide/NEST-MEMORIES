@@ -83,7 +83,8 @@ function LobbyContent() {
       await refresh();
       if (d.warning) notify({ key: 'telegram-warn', type: 'error', title: 'Telegram import problem', text: d.warning, duration: 9000 });
       if (d.added) notify({ key: 'telegram', type: 'success', title: 'Telegram synced', text: `${plural(d.added, 'new item')} from Telegram.` });
-      else notify({ key: 'telegram', type: 'info', title: 'Telegram', text: 'Nothing new in Telegram.' });
+      else if (d.running) notify({ key: 'telegram', type: 'info', title: 'Telegram', text: 'Checking Telegram in the background. New items will appear shortly.' });
+      else if (!d.warning) notify({ key: 'telegram', type: 'info', title: 'Telegram', text: 'Nothing new in Telegram.' });
     } catch (e) { notify({ key: 'telegram', type: 'error', title: 'Telegram', text: e.message || 'Could not check Telegram.' }); }
     setSyncing(false);
   };

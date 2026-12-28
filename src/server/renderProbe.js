@@ -134,23 +134,43 @@ export async function probeRenderWorker({ force = false } = {}) {
 
 /* Safe non-blocking wake call from Vercel -> Render worker (uses env-configured server URL + shared secret only). */
 export function notifyRemoteWorker(reason = 'change') {
+  wakeRemoteWorker({ reason, syncChannel: false, timeoutMs: 3000 }).catch(() => {});
+}
+
+export async function wakeRemoteWorker({ reason = 'change', syncChannel = false, timeoutMs = 25000 } = {}) {
   const rawUrl = String(process.env.RENDER_WORKER_URL || '').trim();
   const secret = String(process.env.WORKER_SECRET || '').trim();
-  if (!rawUrl || !secret) return;
+  if (!rawUrl || !secret) {
+    return {
+      ok: false,
+      error: !rawUrl ? 'RENDER_WORKER_URL is not configured.' : 'WORKER_SECRET is not configured.',
+    };
+  }
   let target;
   try {
     const origin = normalizeRenderBaseUrl(rawUrl);
     target = `${origin}/api/worker/wake`;
   } catch {
-    return;
+    return { ok: false, error: 'Invalid RENDER_WORKER_URL.' };
   }
   const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), 3000);
+  const t = setTimeout(() => ac.abort(), timeoutMs);
   t.unref?.();
-  fetch(target, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-worker-secret': secret },
-    body: JSON.stringify({ reason: String(reason).slice(0, 40) }),
-    signal: ac.signal,
-  }).catch(() => {}).finally(() => clearTimeout(t));
+  try {
+    const res = await fetch(target, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-worker-secret': secret },
+      body: JSON.stringify({ reason: String(reason).slice(0, 40), syncChannel: Boolean(syncChannel) }),
+      signal: ac.signal,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, status: res.status, error: data?.error || `Render worker returned HTTP ${res.status}.` };
+    }
+    return { ok: true, status: res.status, data };
+  } catch (e) {
+    return { ok: false, error: e?.name === 'AbortError' ? 'Render worker timed out (may be waking up).' : 'Could not reach Render worker.' };
+  } finally {
+    clearTimeout(t);
+  }
 }
