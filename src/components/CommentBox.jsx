@@ -9,7 +9,7 @@ import { burnDelete, slideSiblingsUp, snapshotSiblings } from '../core/burnShred
 import { notify } from '../core/toast';
 
 /* Shared rich Notes box for Timeline popovers, Album pages, and the Lightbox. */
-export default function CommentBox({ targetType, targetId, placeholder = 'Write a note', compact = false, focusKey, showInfo = false }) {
+export default function CommentBox({ targetType, targetId, placeholder = 'Write a note', compact = false, collapsibleComposer = false, focusKey, showInfo = false }) {
   const { comments, actions } = useLibrary();
   const { get } = useProfiles();
   const me = useSession();
@@ -75,6 +75,7 @@ export default function CommentBox({ targetType, targetId, placeholder = 'Write 
       )}
       <NoteComposer
         compact={compact}
+        collapsible={collapsibleComposer}
         placeholder={placeholder}
         submitLabel="Save"
         focusKey={focusKey}

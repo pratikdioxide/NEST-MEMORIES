@@ -39,6 +39,13 @@ export async function getCloudOverview() {
     pendingToB2: 0,
     failed: 0,
   };
+  let previews = {
+    b2Total: 0,
+    b2Done: 0,
+    b2Waiting: 0,
+    needsThumb: 0,
+    needsSprites: 0,
+  };
   let dbError = null;
 
   try {
@@ -50,7 +57,11 @@ export async function getCloudOverview() {
            count(*) filter (where tg_msg_id > 0)::int as in_tg,
            count(*) filter (where b2_key is not null and (tg_msg_id <= 0 or tg_sync_status = 'pending'))::int as pending_to_tg,
            count(*) filter (where tg_msg_id > 0 and (b2_key is null or b2_sync_status = 'pending'))::int as pending_to_b2,
-           count(*) filter (where coalesce(sync_tries, 0) >= $1)::int as failed
+           count(*) filter (where coalesce(sync_tries, 0) >= $1)::int as failed,
+           count(*) filter (where vault_owner is null and b2_key is not null)::int as b2_pub_total,
+           count(*) filter (where vault_owner is null and b2_key is not null and b2_thumb_key is not null and (kind != 'video' or sprite_meta is not null))::int as b2_pub_done,
+           count(*) filter (where vault_owner is null and b2_key is not null and b2_thumb_key is null)::int as b2_needs_thumb,
+           count(*) filter (where vault_owner is null and b2_key is not null and kind = 'video' and sprite_meta is null)::int as b2_needs_sprites
          from photos
          where deleted_at is null`,
         [MAX_TRIES]
@@ -66,13 +77,29 @@ export async function getCloudOverview() {
       pendingToB2: s.pending_to_b2 || 0,
       failed: s.failed || 0,
     };
+    const b2Total = s.b2_pub_total || 0;
+    const b2Done = s.b2_pub_done || 0;
+    previews = {
+      b2Total,
+      b2Done,
+      b2Waiting: Math.max(0, b2Total - b2Done),
+      needsThumb: s.b2_needs_thumb || 0,
+      needsSprites: s.b2_needs_sprites || 0,
+    };
     usageByAccount = usageRes;
   } catch (e) {
     dbError = String(e?.message || e || 'Database query failed').slice(0, 180);
     console.error('[cloudStatus] DB stats failed:', dbError);
   }
 
-  const workerState = globalThis.__nestB2Sync || null;
+  const syncSt = globalThis.__nestB2Sync || null;
+  const thumbSt = globalThis.__nestThumbs || null;
+  const spriteSt = globalThis.__nestSprites || null;
+  const workerJobs = {
+    sync: syncSt?.busy && syncSt.current ? { ...syncSt.current } : null,
+    thumb: thumbSt?.busy && thumbSt.current ? { ...thumbSt.current } : null,
+    sprite: spriteSt?.busy && spriteSt.current ? { ...spriteSt.current } : null,
+  };
   const backupDb = await backupDbStatus();
   return {
     b2: b2PublicStatus(usageByAccount),
@@ -81,9 +108,11 @@ export async function getCloudOverview() {
     hasRenderUrl: hasRenderUrlEnv(),
     hasWorkerSecret: hasWorkerSecretEnv(),
     hasPrimaryDb: hasRemoteDb(),
-    busy: Boolean(workerState?.busy),
-    current: workerState?.current || null,
-    lastError: workerState?.lastError || null,
+    busy: Boolean(workerJobs.sync || workerJobs.thumb || workerJobs.sprite),
+    current: workerJobs.sync || workerJobs.thumb || workerJobs.sprite || null,
+    workerJobs,
+    previews,
+    lastError: syncSt?.lastError || null,
     dbError,
     maxServerMb: Math.round(SERVER_MEDIA_MAX_BYTES / 1048576),
     counts,

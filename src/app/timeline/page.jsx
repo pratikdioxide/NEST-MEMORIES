@@ -174,7 +174,7 @@ function Post({ album, side, index, authorFor, only, narrow, onSeparate }) {
             <NoteFormatInfo compact />
             <button type="button" className="tl-pop-x" onClick={() => setCOpen(false)} aria-label="Close notes"><Icon name="close" size={14} /></button>
           </div>
-          <CommentBox compact targetType="album" targetId={album.id} placeholder="Write a note" focusKey={cOpen ? cKey : undefined} />
+          <CommentBox compact collapsibleComposer targetType="album" targetId={album.id} placeholder="Write a note" focusKey={cOpen ? cKey : undefined} />
         </div>,
         document.body
       )}

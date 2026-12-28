@@ -418,3 +418,42 @@ export async function wakeRemoteWorker({ reason = 'change', syncChannel = false,
     : `All ${attempts.length} Render servers failed (${attempts.map((a) => `${a.label}: ${a.error}`).join('; ')}).`;
   return { ok: false, error: summary, attempts };
 }
+
+/* Fetches live worker job progress (sync / thumb / sprite) from the active online Render worker.
+   Uses ?local=1 so the worker replies from its own process without recursive probing. */
+export async function fetchRemoteWorkerLiveState(worker, { timeoutMs = 2500 } = {}) {
+  const secret = String(process.env.WORKER_SECRET || '').trim();
+  if (!secret || !worker?.url) return null;
+  let target;
+  try {
+    const origin = normalizeRenderBaseUrl(worker.url);
+    target = `${origin}/api/worker/status?local=1`;
+  } catch {
+    return null;
+  }
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), timeoutMs);
+  t.unref?.();
+  try {
+    const res = await fetch(target, {
+      method: 'GET',
+      headers: { 'x-worker-secret': secret },
+      cache: 'no-store',
+      signal: ac.signal,
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    if (!data) return null;
+    return {
+      busy: Boolean(data.busy),
+      current: data.current || null,
+      workerJobs: data.workerJobs || null,
+      previews: data.previews || null,
+      lastError: data.lastError || null,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}

@@ -503,3 +503,93 @@
     font-size: 11.5px;
   }
 }
+
+/* Collapsible single-line text bar -> animated full composer (Timeline notes opener) */
+.note-compose.is-collapsible {
+  transition:
+    padding 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    gap 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease,
+    border-radius 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s ease,
+    box-shadow 0.24s ease;
+}
+.note-compose.is-collapsible.is-collapsed {
+  gap: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: text;
+}
+.note-compose.is-collapsible.is-collapsed:hover {
+  border-color: var(--text);
+}
+.note-compose.is-collapsible.is-expanded {
+  gap: 6px;
+  padding: 9px 10px 8px;
+  border-radius: 14px;
+  box-shadow: 0 8px 22px -14px rgba(0, 0, 0, 0.35);
+}
+.note-ta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.note-mini-hint {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+.note-compose.is-collapsible .note-ta {
+  transition: min-height 0.26s cubic-bezier(0.22, 1, 0.36, 1), height 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.note-compose.is-collapsible.is-collapsed .note-ta {
+  min-height: 22px;
+  height: 22px;
+  padding: 0;
+  line-height: 22px;
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: text;
+}
+.note-compose-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease,
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.note-compose.is-collapsible.is-collapsed .note-compose-fold {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+}
+.note-compose-fold-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.note-compose.is-collapsible.is-expanded .note-compose-bar {
+  animation: note-bar-reveal 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes note-bar-reveal {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-compose.is-collapsible,
+  .note-compose.is-collapsible .note-ta,
+  .note-compose-fold {
+    transition: none !important;
+  }
+  .note-compose.is-collapsible.is-expanded .note-compose-bar {
+    animation: none !important;
+  }
+}
+

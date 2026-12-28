@@ -356,6 +356,7 @@ export function NoteComposer({
   placeholder = 'Write a note',
   submitLabel = 'Save',
   compact = false,
+  collapsible = false,
   autoFocus = false,
   focusKey,
   emptyCount,
@@ -366,27 +367,40 @@ export function NoteComposer({
 }) {
   const [text, setText] = useState(initialValue);
   const [hlColor, setHlColor] = useState('yellow');
+  const [expanded, setExpanded] = useState(!collapsible || Boolean(onCancel) || Boolean(initialValue));
   const taRef = useRef(null);
+  const formRef = useRef(null);
+  const isCollapsible = Boolean(collapsible && !onCancel);
+  const isExpanded = !isCollapsible || expanded;
 
   useLayoutEffect(() => {
     const el = taRef.current;
     if (!el) return;
+    if (isCollapsible && !expanded) {
+      el.style.height = '22px';
+      return;
+    }
     el.style.height = 'auto';
     const minH = compact ? 48 : 66;
     const maxH = compact ? 150 : 210;
     el.style.height = `${Math.max(minH, Math.min(el.scrollHeight, maxH))}px`;
-  }, [text, compact]);
+  }, [text, compact, isCollapsible, expanded]);
 
   useEffect(() => {
     if (!autoFocus || !taRef.current) return;
     const el = taRef.current;
+    if (isCollapsible) setExpanded(true);
     el.focus({ preventScroll: true });
     const len = el.value.length;
     try { el.setSelectionRange(len, len); } catch { /* ignore */ }
-  }, [autoFocus]);
+  }, [autoFocus, isCollapsible]);
 
   useEffect(() => {
     if (focusKey == null) return;
+    if (isCollapsible) {
+      if (!text.trim()) setExpanded(false);
+      return;
+    }
     if (emptyCount === 0) taRef.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey]);
@@ -395,15 +409,30 @@ export function NoteComposer({
     const clean = text.trim();
     if (!clean || busy) return;
     const ok = await onSubmit(clean);
-    if (ok !== false && !onCancel) setText('');
+    if (ok !== false && !onCancel) {
+      setText('');
+      if (isCollapsible) {
+        setExpanded(false);
+        taRef.current?.blur();
+      }
+    }
   };
 
   const onKeyDown = (e) => {
-    if (e.key === 'Escape' && onCancel) {
-      e.preventDefault();
-      e.stopPropagation();
-      onCancel();
-      return;
+    if (e.key === 'Escape') {
+      if (onCancel) {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+        return;
+      }
+      if (isCollapsible && expanded && !text.trim()) {
+        e.preventDefault();
+        e.stopPropagation();
+        setExpanded(false);
+        taRef.current?.blur();
+        return;
+      }
     }
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -426,50 +455,79 @@ export function NoteComposer({
     }
   };
 
+  const handleFormBlur = (e) => {
+    if (!isCollapsible || text.trim()) return;
+    const next = e.relatedTarget;
+    if (next && formRef.current?.contains(next)) return;
+    setExpanded(false);
+  };
+
   return (
     <form
-      className={`note-compose ${compact ? 'compact' : ''} ${onCancel ? 'editing' : ''}`}
+      ref={formRef}
+      className={`note-compose ${compact ? 'compact' : ''} ${onCancel ? 'editing' : ''} ${isCollapsible ? 'is-collapsible' : ''} ${isExpanded ? 'is-expanded' : 'is-collapsed'}`}
+      onBlur={handleFormBlur}
       onSubmit={(e) => {
         e.preventDefault();
         submitForm();
       }}
     >
-      <textarea
-        ref={taRef}
-        className="note-ta"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={onKeyDown}
-        placeholder={placeholder}
-        aria-label={placeholder}
-        rows={compact ? 2 : 3}
-        maxLength={2000}
-        disabled={busy}
-      />
-      <div className="note-compose-bar">
-        <NoteFormatBar
-          textareaRef={taRef}
+      <div className="note-ta-row">
+        <textarea
+          ref={taRef}
+          className="note-ta"
           value={text}
-          onChange={setText}
-          activeColor={hlColor}
-          onColorChange={setHlColor}
-          compact={compact}
-          showInfo={showInfoInBar}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (isCollapsible && !expanded) setExpanded(true);
+          }}
+          onFocus={() => {
+            if (isCollapsible) setExpanded(true);
+          }}
+          onClick={() => {
+            if (isCollapsible && !expanded) setExpanded(true);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          rows={isCollapsible && !expanded ? 1 : (compact ? 2 : 3)}
+          maxLength={2000}
           disabled={busy}
         />
-        <div className="note-compose-acts">
-          {onCancel && (
-            <button type="button" className="btn btn-ghost btn-xs" onClick={onCancel} disabled={busy}>
-              Cancel
-            </button>
-          )}
-          <button
-            className={`btn btn-orange ${compact || onCancel ? 'btn-xs' : 'btn-sm'} note-save-btn`}
-            type="submit"
-            disabled={busy || !text.trim()}
-          >
-            {busy ? 'Saving…' : submitLabel}
-          </button>
+        {isCollapsible && !isExpanded && (
+          <span className="note-mini-hint" aria-hidden="true">
+            <Icon name="edit" size={13} strokeWidth={2.1} />
+          </span>
+        )}
+      </div>
+      <div className="note-compose-fold" aria-hidden={isCollapsible && !isExpanded}>
+        <div className="note-compose-fold-inner">
+          <div className="note-compose-bar">
+            <NoteFormatBar
+              textareaRef={taRef}
+              value={text}
+              onChange={setText}
+              activeColor={hlColor}
+              onColorChange={setHlColor}
+              compact={compact}
+              showInfo={showInfoInBar}
+              disabled={busy || (isCollapsible && !isExpanded)}
+            />
+            <div className="note-compose-acts">
+              {onCancel && (
+                <button type="button" className="btn btn-ghost btn-xs" onClick={onCancel} disabled={busy}>
+                  Cancel
+                </button>
+              )}
+              <button
+                className={`btn btn-orange ${compact || onCancel ? 'btn-xs' : 'btn-sm'} note-save-btn`}
+                type="submit"
+                disabled={busy || !text.trim()}
+              >
+                {busy ? 'Saving…' : submitLabel}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </form>

@@ -10,7 +10,7 @@ import { isAdmin } from '../../../../core/users';
 import { getAppRole, shouldRunWorkers } from '../../../../core/mediaPolicy.mjs';
 import { applyBucketCors, checkB2Connection, isValidB2AccountId, probeAllB2Connections } from '../../../../server/b2';
 import { getCloudOverview } from '../../../../server/cloudStatus';
-import { hasRenderUrlEnv, probeAllRenderWorkers, wakeRemoteWorker } from '../../../../server/renderProbe';
+import { fetchRemoteWorkerLiveState, hasRenderUrlEnv, probeAllRenderWorkers, wakeRemoteWorker } from '../../../../server/renderProbe';
 import { syncBackupDb } from '../../../../server/dbBackup';
 
 export const runtime = 'nodejs';
@@ -53,6 +53,24 @@ export async function GET(req) {
     return NextResponse.json({ error: 'Unauthorized (sign in as admin)' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
   }
 
+  const reqUrl = new URL(req.url);
+  const localOnly = reqUrl.searchParams.get('local') === '1';
+
+  if (localOnly) {
+    const sync = await getCloudOverview().catch(() => ({ busy: false, current: null, workerJobs: null, previews: null, lastError: null }));
+    return NextResponse.json(
+      {
+        role: getAppRole(process.env.APP_ROLE),
+        busy: Boolean(sync.busy),
+        current: sync.current || null,
+        workerJobs: sync.workerJobs || null,
+        previews: sync.previews || null,
+        lastError: sync.lastError || null,
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const origin = requestOrigin(req);
   const [syncRes, renderRes, b2Res] = await Promise.allSettled([
     getCloudOverview(),
@@ -71,6 +89,8 @@ export async function GET(req) {
       hasPrimaryDb: Boolean(String(process.env.DATABASE_URL || '').trim()),
       busy: false,
       current: null,
+      workerJobs: { sync: null, thumb: null, sprite: null },
+      previews: { b2Total: 0, b2Done: 0, b2Waiting: 0, needsThumb: 0, needsSprites: 0 },
       lastError: null,
       dbError: String(syncRes.reason?.message || syncRes.reason || 'Status read failed').slice(0, 180),
       counts: { total: 0, inB2: 0, inTelegram: 0, pendingToTelegram: 0, pendingToB2: 0, failed: 0 },
@@ -93,6 +113,21 @@ export async function GET(req) {
   const enabledWorkers = Array.isArray(renderAll.workers) ? renderAll.workers.filter((w) => w.enabled) : [];
   const onlineCount = enabledWorkers.filter((w) => w.online).length;
   const primaryRw = renderAll.activeWorker || enabledWorkers[0] || renderAll.workers?.[0] || null;
+
+  // On web tier, pull live in-memory job progress (thumb/sprite/sync) from the active Render worker
+  let liveSync = sync;
+  if (!shouldRunWorkers(process.env.APP_ROLE) && renderAll.online && renderAll.activeWorker?.url) {
+    const remote = await fetchRemoteWorkerLiveState(renderAll.activeWorker);
+    if (remote) {
+      liveSync = {
+        ...sync,
+        busy: remote.busy || sync.busy,
+        current: remote.current || sync.current,
+        workerJobs: remote.workerJobs || sync.workerJobs,
+        lastError: remote.lastError || sync.lastError,
+      };
+    }
+  }
 
   const renderWorker = renderAll.configured
     ? {
@@ -135,7 +170,7 @@ export async function GET(req) {
       hasRenderApiKey: Boolean(renderAll.hasRenderApiKey),
       appTransfer: renderAll.appTransfer || { totalIn: 0, totalOut: 0, byUrl: {} },
       b2Checks,
-      ...sync,
+      ...liveSync,
     },
     { headers: { 'Cache-Control': 'no-store' } }
   );

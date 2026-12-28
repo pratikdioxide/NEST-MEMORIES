@@ -7,9 +7,13 @@ import { isAdmin } from '../core/users';
 import { processOfflineQueueItem } from '../core/offlineMediaBuilder';
 import { fmtBytes } from '../core/utils';
 
-function Bar({ value, total }) {
+function Bar({ value, total, live = false, indeterminate = false }) {
   const pct = total > 0 ? Math.min(100, Math.max(value > 0 ? 2 : 0, Math.round((value / total) * 100))) : 0;
-  return <span className="ss-bar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>;
+  return (
+    <span className={`ss-bar ${live ? 'is-live' : ''} ${indeterminate ? 'is-indeterminate' : ''}`} aria-hidden="true">
+      <i style={indeterminate ? undefined : { width: `${pct}%` }} />
+    </span>
+  );
 }
 
 function GlowDot({ state, size = '' }) {
@@ -616,7 +620,13 @@ export default function CloudStorageCard({ standalone = false }) {
     }
   };
 
-  activeRef.current = Boolean(st?.busy) || qRunning || (st?.counts?.pendingToTelegram || 0) > 0 || (st?.counts?.pendingToB2 || 0) > 0;
+  const previewsMeta = st?.previews || null;
+  activeRef.current = Boolean(st?.busy)
+    || qRunning
+    || (st?.counts?.pendingToTelegram || 0) > 0
+    || (st?.counts?.pendingToB2 || 0) > 0
+    || (previewsMeta?.b2Waiting || 0) > 0
+    || queueCount > 0;
 
   useEffect(() => {
     if (!admin) return undefined;
@@ -630,7 +640,7 @@ export default function CloudStorageCard({ standalone = false }) {
           if (!qRunningRef.current) await loadQueue();
         }
         loop();
-      }, activeRef.current ? 5000 : 20000);
+      }, activeRef.current ? 3000 : 15000);
     };
     loop();
     return () => {
@@ -1283,83 +1293,157 @@ export default function CloudStorageCard({ standalone = false }) {
           </div>
         )}
 
-        {/* SECTION 3: OFFLINE BROWSER QUEUE (strictly when Render is OFF) */}
-        {showOfflineBox && (
-          <div className="cs-section">
-            <div className="cs-sec-head">
-              <h3 className="cs-sec-title">Offline Browser Previews &amp; Sprites</h3>
-              <span className="cs-sec-note">Runs 1 by 1 while Render is OFF</span>
-            </div>
-            <div className="cs-offline-box" style={{ marginTop: 0 }}>
-              <div className="cs-offline-top">
-                <div className="cs-offline-title">
-                  <GlowDot state={qRunning ? 'warn' : renderIsOffline ? 'bad' : 'ok'} size="sm" />
-                  <strong>{qRunning ? 'Building 1 by 1 in browser' : renderIsOffline ? 'Render OFF — browser queue ready' : 'Render ON — standby'}</strong>
-                </div>
-                <div className="cs-offline-acts">
-                  <label className="hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={autoOffline}
-                      onChange={(e) => {
-                        setAutoOffline(e.target.checked);
-                        if (!e.target.checked && qRunning) stopQueue(true);
-                      }}
-                    />
-                    Auto when Render OFF
-                  </label>
-                  {qRunning ? (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => stopQueue(true)}>
-                      <Icon name="pause" size={13} strokeWidth={2.3} />Pause
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      disabled={!renderIsOffline || queueCount === 0}
-                      title={!renderIsOffline ? 'Render is online and handles previews automatically' : undefined}
-                      onClick={() => {
-                        qTriedRef.current.clear();
-                        setQFailed([]);
-                        setQDone(0);
-                        setQTotal(queueCount);
-                        runQueueLoop();
-                      }}
-                    >
-                      <Icon name="play" size={13} strokeWidth={2.3} />{qDone > 0 ? 'Resume' : 'Start now'}
-                    </button>
-                  )}
-                </div>
-              </div>
+        {/* SECTION 3: LIVE PREVIEWS & SPRITES (shows live Render progress when ON, or 1-by-1 browser builder when OFF) */}
+        {(() => {
+          const pv = st?.previews || { b2Total: 0, b2Done: 0, b2Waiting: queueCount, needsThumb: 0, needsSprites: 0 };
+          const wJobs = st?.workerJobs || {};
+          const renderActiveJob = wJobs.sprite
+            ? { ...wJobs.sprite, label: '5×5 sprites' }
+            : wJobs.thumb
+              ? { ...wJobs.thumb, label: 'preview' }
+              : wJobs.sync
+                ? { ...wJobs.sync, label: `sync ${wJobs.sync.dir || ''}`.trim() }
+                : (st?.busy && st?.current ? { ...st.current, label: 'processing' } : null);
+          const waitingTotal = Math.max(pv.b2Waiting || 0, queueCount || 0);
+          const totalItems = Math.max(pv.b2Total || 0, pv.b2Done + waitingTotal, qTotal, qDone + queueCount);
+          const doneItems = renderIsOffline ? qDone : Math.max(0, totalItems - waitingTotal);
+          const renderIsLive = !renderIsOffline && (Boolean(renderActiveJob) || waitingTotal > 0);
+          const showLiveBox = showOfflineBox || Boolean(renderActiveJob) || (b2.configured && pv.b2Total > 0);
 
-              <div className="ss-job-count">
-                <b>{qDone.toLocaleString()} / {Math.max(qTotal, qDone + queueCount).toLocaleString()}</b> built
-                {` · ${queueCount} B2 item${queueCount === 1 ? '' : 's'} waiting for preview or 5×5 sprites`}
-                {qFailed.length > 0 ? ` · ${qFailed.length} failed` : ''}
-              </div>
-              <Bar value={qCurrent ? qCurrent.pct : qDone} total={qCurrent ? 100 : Math.max(1, qTotal, qDone + queueCount)} />
+          if (!showLiveBox) return null;
 
-              {qCurrent ? (
-                <div className="cs-offline-cur">
-                  <strong title={qCurrent.name}>{qCurrent.name}</strong>
-                  <span>{qCurrent.stage} · {qCurrent.pct}%</span>
+          const activeBarLive = qRunning || Boolean(renderActiveJob);
+          const activeBarIndeterminate = !qRunning && !renderIsOffline && waitingTotal > 0 && (!renderActiveJob || !(Number(renderActiveJob.pct) > 0));
+          const barValue = qRunning
+            ? (qCurrent ? qCurrent.pct : qDone)
+            : (renderActiveJob && Number(renderActiveJob.pct) > 0
+              ? Number(renderActiveJob.pct)
+              : doneItems);
+          const barTotal = qRunning
+            ? (qCurrent ? 100 : Math.max(1, totalItems))
+            : (renderActiveJob && Number(renderActiveJob.pct) > 0 ? 100 : Math.max(1, totalItems));
+
+          const breakdownParts = [];
+          if (pv.needsThumb > 0) breakdownParts.push(`${pv.needsThumb} preview${pv.needsThumb === 1 ? '' : 's'}`);
+          if (pv.needsSprites > 0) breakdownParts.push(`${pv.needsSprites} sprite${pv.needsSprites === 1 ? '' : 's'}`);
+
+          const dotState = qRunning || renderActiveJob
+            ? 'warn'
+            : renderIsOffline
+              ? 'bad'
+              : 'ok';
+
+          const statusHeading = qRunning
+            ? 'Building 1 by 1 in browser'
+            : renderIsOffline
+              ? 'Render OFF — browser queue ready'
+              : renderActiveJob
+                ? `Building on Render — ${renderActiveJob.label}`
+                : waitingTotal > 0
+                  ? 'Render ON — processing queue'
+                  : 'Render ON — all previews & sprites ready';
+
+          return (
+            <div className="cs-section">
+              <div className="cs-sec-head">
+                <h3 className="cs-sec-title">
+                  {renderIsOffline ? 'Offline Browser Previews & Sprites' : 'Previews & Sprites'}
+                </h3>
+                <span className="cs-sec-note">
+                  {renderIsOffline ? 'Runs 1 by 1 while Render is OFF' : 'Live on Render · auto-switches to browser if OFF'}
+                </span>
+              </div>
+              <div className="cs-offline-box" style={{ marginTop: 0 }}>
+                <div className="cs-offline-top">
+                  <div className="cs-offline-title">
+                    <GlowDot state={dotState} size="sm" />
+                    <strong>{statusHeading}</strong>
+                  </div>
+                  <div className="cs-offline-acts">
+                    <label className="hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={autoOffline}
+                        onChange={(e) => {
+                          setAutoOffline(e.target.checked);
+                          if (!e.target.checked && qRunning) stopQueue(true);
+                        }}
+                      />
+                      Auto when Render OFF
+                    </label>
+                    {qRunning ? (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => stopQueue(true)}>
+                        <Icon name="pause" size={13} strokeWidth={2.3} />Pause
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={!renderIsOffline || queueCount === 0}
+                        title={!renderIsOffline ? 'Render is online and handles previews automatically' : undefined}
+                        onClick={() => {
+                          qTriedRef.current.clear();
+                          setQFailed([]);
+                          setQDone(0);
+                          setQTotal(queueCount);
+                          runQueueLoop();
+                        }}
+                      >
+                        <Icon name="play" size={13} strokeWidth={2.3} />{qDone > 0 ? 'Resume' : 'Start now'}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              ) : (
-                <p className="hint">
-                  {renderIsOffline
-                    ? (queueCount > 0
-                      ? 'Keep this tab open to generate exact 960px previews and 5×5 sprite sheets 1 by 1 directly into Backblaze B2.'
-                      : 'Every Backblaze B2 item already has its preview and sprites.')
-                    : 'Render is online — previews and 5×5 sprites run on Render automatically.'}
-                </p>
-              )}
-              {qNote && <p className="hint">{qNote}</p>}
-              {qFailed.length > 0 && (
-                <p className="hint">Last browser build issue ({qFailed[0].name}): {qFailed[0].error}</p>
-              )}
+
+                <div className="ss-job-count">
+                  <b>{doneItems.toLocaleString()} / {Math.max(1, totalItems).toLocaleString()}</b> {renderIsOffline ? 'built' : 'ready'}
+                  {waitingTotal > 0
+                    ? ` · ${waitingTotal} B2 item${waitingTotal === 1 ? '' : 's'} waiting${breakdownParts.length ? ` (${breakdownParts.join(', ')})` : ''}`
+                    : ' · All Backblaze B2 items ready'}
+                  {qFailed.length > 0 ? ` · ${qFailed.length} failed` : ''}
+                  {!renderIsOffline && renderActiveJob && Number(renderActiveJob.pct) > 0 ? ` · ${renderActiveJob.pct}%` : ''}
+                </div>
+                <Bar
+                  value={barValue}
+                  total={barTotal}
+                  live={activeBarLive || renderIsLive}
+                  indeterminate={activeBarIndeterminate}
+                />
+
+                {qCurrent ? (
+                  <div className="cs-offline-cur">
+                    <strong title={qCurrent.name}>{qCurrent.name}</strong>
+                    <span>{qCurrent.stage} · {qCurrent.pct}%</span>
+                  </div>
+                ) : !renderIsOffline && renderActiveJob ? (
+                  <div className="cs-offline-cur">
+                    <strong title={renderActiveJob.name || renderActiveJob.id}>
+                      {renderActiveJob.name || renderActiveJob.id}
+                    </strong>
+                    <span>
+                      {renderActiveJob.stage || 'working'}
+                      {Number(renderActiveJob.pct) > 0 ? ` · ${renderActiveJob.pct}%` : '…'}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="hint">
+                    {renderIsOffline
+                      ? (queueCount > 0
+                        ? 'Keep this tab open to generate exact 960px previews and 5×5 sprite sheets 1 by 1 directly into Backblaze B2.'
+                        : 'Every Backblaze B2 item already has its preview and sprites.')
+                      : (waitingTotal > 0
+                        ? 'Render is online and picking up waiting items automatically — progress updates live every few seconds.'
+                        : 'Every Backblaze B2 item already has its preview and 5×5 hover sprites.')}
+                  </p>
+                )}
+                {qNote && <p className="hint">{qNote}</p>}
+                {qFailed.length > 0 && (
+                  <p className="hint">Last browser build issue ({qFailed[0].name}): {qFailed[0].error}</p>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {st?.lastError && (
           <div className="cs-section">
