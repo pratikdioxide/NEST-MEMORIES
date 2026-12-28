@@ -31,10 +31,11 @@ export function FacesProvider({ children }) {
   const libRef = useRef(lib);
   libRef.current = lib;
 
-  const [enabled, setEnabled] = useState(false);
-  const enabledRef = useRef(false);
+  const [enabled, setEnabled] = useState(true);
+  const enabledRef = useRef(true);
   const onPageRef = useRef(false);        // the Circles page is open: scan without waiting for quiet
-  const [progress, setProgress] = useState({ running: false, loadingModels: false, error: '', last: 0 });
+  const [progress, setProgress] = useState({ running: false, loadingModels: false, error: '', last: 0, source: 'idle', workerLabel: '' });
+  const serverDownUntilRef = useRef(0);   // when all servers fail, temporarily use browser fallback then re-probe
   const failed = useRef(new Set());       // pictures that could not be read this visit
   const running = useRef(false);
   const engineReady = useRef(false);
@@ -74,12 +75,45 @@ export function FacesProvider({ children }) {
     return () => document.removeEventListener('visibilitychange', onHide);
   }, [flush]);
 
+  const refreshFaces = useCallback(async () => {
+    const r = await fetch('/api/faces', { cache: 'no-store' });
+    if (!r.ok) throw new Error('load');
+    const d = await r.json();
+    commit(() => ({
+      people: d.people || [],
+      faces: (d.faces || []).map((f) => ({ ...f, v: decodeEmb(f.e) })),
+      scanned: new Set(d.scanned || []),
+      loaded: true,
+    }));
+  }, [commit]);
+
   /* ---------- loading ---------- */
   useEffect(() => {
     if (!userId) return undefined;
     let dead = false;
-    try { const on = localStorage.getItem(`nest-faces-${userId}`) === '1'; enabledRef.current = on; setEnabled(on); } catch (e) { /* storage blocked */ }
     (async () => {
+      // Load persisted Auto face detection toggle from server (default ON)
+      let on = true;
+      try {
+        const sr = await fetch('/api/faces/setting', { cache: 'no-store' });
+        if (sr.ok) {
+          const sj = await sr.json();
+          if (typeof sj?.enabled === 'boolean') on = sj.enabled;
+        } else {
+          const saved = localStorage.getItem(`nest-faces-${userId}`);
+          if (saved === '0') on = false;
+        }
+      } catch {
+        try {
+          const saved = localStorage.getItem(`nest-faces-${userId}`);
+          if (saved === '0') on = false;
+        } catch { /* ignore */ }
+      }
+      if (!dead) {
+        enabledRef.current = on;
+        setEnabled(on);
+        try { localStorage.setItem(`nest-faces-${userId}`, on ? '1' : '0'); } catch { /* ignore */ }
+      }
       try {
         const r = await fetch('/api/faces', { cache: 'no-store' });
         if (!r.ok) throw new Error('load');
@@ -131,6 +165,7 @@ export function FacesProvider({ children }) {
     running.current = true;
     setProgress((p) => ({ ...p, running: true, error: '' }));
     let scannedNow = 0;
+    let browserScanned = 0;
     try {
       while (enabledRef.current) {
         const todo = eligible();
@@ -140,17 +175,73 @@ export function FacesProvider({ children }) {
           if (quiet < IDLE_MS) { await sleep(IDLE_MS - quiet + 200); continue; }
         }
         const p = todo[0];
-        let dets;
         setProgress((x) => ({ ...x, now: { photoId: p.id, boxes: [] } }));
+
+        // 1) Try SERVER-SIDE face detection first (automatically fails over across Render servers)
+        let handledByServer = false;
+        let useBrowserFallback = Date.now() < serverDownUntilRef.current;
+        if (!useBrowserFallback) {
+          try {
+            const sr = await fetch('/api/faces/scan', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ photoId: p.id }),
+            });
+            const sj = await sr.json().catch(() => ({}));
+            if (sr.ok && sj?.ok && !sj?.fallbackToBrowser) {
+              if (sj.done && !sj.photoId) {
+                // Server did not see this photo yet (e.g. local-only or unsynced); fall back for this single item
+                useBrowserFallback = true;
+              } else {
+                handledByServer = true;
+                serverDownUntilRef.current = 0;
+                setProgress((x) => ({
+                  ...x,
+                  loadingModels: false,
+                  source: 'server',
+                  workerLabel: sj.workerLabel || 'Server',
+                  error: '',
+                }));
+                await refreshFaces().catch(() => {});
+                // Always ensure this photo id is marked scanned locally so we never spin on it
+                if (!S.current.scanned.has(p.id)) {
+                  const scanned = new Set(S.current.scanned);
+                  scanned.add(p.id);
+                  S.current = { ...S.current, scanned };
+                  bump();
+                }
+                scannedNow += 1;
+                setProgress((x) => ({ ...x, last: Date.now() }));
+                await sleep(onPageRef.current ? 120 : 600);
+              }
+            } else if (sj?.skipped) {
+              // Photo not readable on server right now, fall back only for this photo
+              useBrowserFallback = true;
+            } else {
+              // No server available / all Render servers down -> fall back to browser temporarily
+              serverDownUntilRef.current = Date.now() + 60000;
+              useBrowserFallback = true;
+            }
+          } catch {
+            serverDownUntilRef.current = Date.now() + 60000;
+            useBrowserFallback = true;
+          }
+        }
+
+        if (handledByServer) continue;
+
+        // 2) BROWSER FALLBACK (only used when no server is working)
+        setProgress((x) => ({ ...x, source: 'browser', workerLabel: '' }));
+        let dets;
         try {
           if (!engineReady.current) setProgress((x) => ({ ...x, loadingModels: true }));
           dets = await detectFaces(p.thumb || p.src);
           if (!engineReady.current) { engineReady.current = true; setProgress((x) => ({ ...x, loadingModels: false })); }
         } catch (e) {
-          if (!engineReady.current) { // the models themselves could not start: stop and say so
+          if (!engineReady.current) { // browser fallback models could not start: stop and report
             enabledRef.current = false; setEnabled(false);
             try { localStorage.setItem(`nest-faces-${userId}`, '0'); } catch (_) { /* ignore */ }
-            setProgress((x) => ({ ...x, loadingModels: false, error: 'Face scanning could not start in this browser.' }));
+            setProgress((x) => ({ ...x, loadingModels: false, error: 'Server face detection is offline and browser fallback could not start.' }));
             break;
           }
           failed.current.add(p.id); // this picture can't be read; skip it for now
@@ -166,7 +257,6 @@ export function FacesProvider({ children }) {
           if (pid) taken.push(pid);
           const f = { id: uid('fc-'), p: p.id, b: d.b.map((n) => Math.round(n * 10000) / 10000), e: d.e, v, pid, s: status };
           made.push(f);
-          // later faces in this same picture see this one
           S.current = { ...S.current, faces: [...S.current.faces, f], people: fresh ? [...S.current.people, fresh] : S.current.people };
           if (fresh) send({ type: 'addPerson', person: fresh });
         }
@@ -174,11 +264,12 @@ export function FacesProvider({ children }) {
         S.current = { ...S.current, scanned };
         send({ type: 'saveScans', scans: [{ photoId: p.id, faces: made.map((f) => ({ id: f.id, b: f.b, e: f.e, pid: f.pid, s: f.s })) }] });
         scannedNow += 1;
+        browserScanned += 1;
         bump();
         setProgress((x) => ({ ...x, last: Date.now() }));
         await sleep(onPageRef.current ? 40 : 400);
       }
-      if (scannedNow > 0) { // when a scan finishes, groups that are clearly the same person are joined
+      if (browserScanned > 0) { // when a browser fallback scan finishes, tidy clearly matching unnamed groups
         const s = S.current;
         const by = membersOf(s.faces.filter((f) => f.s !== 'suggest'));
         const named = (id) => Boolean(circleOf(s.people.find((x) => x.id === id)));
@@ -190,7 +281,7 @@ export function FacesProvider({ children }) {
       running.current = false;
       setProgress((x) => ({ ...x, running: false, loadingModels: false, now: null }));
     }
-  }, [eligible, placeFace, send, flush, circleOf, userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [eligible, placeFace, send, flush, circleOf, userId, refreshFaces]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* join groups: [[fromId, intoId], ...] (only unnamed ones are ever joined automatically) */
   const mergeLocal = (pairs) => {
@@ -221,9 +312,20 @@ export function FacesProvider({ children }) {
   }, []);
 
   const setOn = useCallback((on) => {
-    enabledRef.current = on; setEnabled(on);
-    try { localStorage.setItem(`nest-faces-${userId}`, on ? '1' : '0'); } catch (e) { /* ignore */ }
-    if (on) { failed.current = new Set(); setTick((t) => t + 1); }
+    const next = Boolean(on);
+    enabledRef.current = next;
+    setEnabled(next);
+    try { localStorage.setItem(`nest-faces-${userId}`, next ? '1' : '0'); } catch (e) { /* ignore */ }
+    fetch('/api/faces/setting', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: next }),
+    }).catch(() => {});
+    if (next) {
+      serverDownUntilRef.current = 0; // re-probe server immediately when turned ON
+      failed.current = new Set();
+      setTick((t) => t + 1);
+    }
   }, [userId]);
 
   /* ---------- helpers for actions ---------- */
@@ -263,7 +365,7 @@ export function FacesProvider({ children }) {
     start: () => setOn(true),
     pause: () => setOn(false),
     setActive: (on) => { onPageRef.current = on; if (on) setTick((t) => t + 1); },
-    rescan: () => { failed.current = new Set(); setTick((t) => t + 1); },
+    rescan: () => { serverDownUntilRef.current = 0; failed.current = new Set(); setTick((t) => t + 1); },
 
     /* "Who is this?" → a new circle with their face as its picture */
     async namePerson(pid, name, cover) {

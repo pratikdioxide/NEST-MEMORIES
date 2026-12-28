@@ -16,6 +16,7 @@ import { getDocInfo, streamRange, telegramConfigured, uploadFromDisk } from './t
 import { buildSafeB2Key } from '../core/mediaPolicy.mjs';
 import { probe } from './spriteBuild.mjs';
 import { makeImageThumb, makeThumb, THUMB_VERSION } from './thumbBuild.mjs';
+import { wakeFaceWorkerForNew } from './faceWorker';
 
 const g = globalThis;
 const ST = (g.__nestThumbs = g.__nestThumbs || { started: false, timer: null, busy: false, current: null, lastError: null });
@@ -176,6 +177,7 @@ async function processImage(img) {
       [img.id, msgId, b2ThumbKey, Date.now()]
     );
     clearAccessCache();
+    wakeFaceWorkerForNew();
     return { ok: true };
   } finally {
     fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -241,6 +243,7 @@ async function processVideo(v) {
                           edited_v = $4, thumb_ver = ${THUMB_VERSION}, thumb_error = null where id = $1 and ${ELIGIBLE}`,
       [v.id, msgId, b2ThumbKey, Date.now()]);
     clearAccessCache();
+    wakeFaceWorkerForNew();
     return { ok: true };
   } finally {
     fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});

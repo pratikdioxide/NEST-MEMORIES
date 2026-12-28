@@ -469,3 +469,73 @@ export async function fetchRemoteWorkerLiveState(worker, { timeoutMs = 2500 } = 
     clearTimeout(t);
   }
 }
+
+/* Forward a face detection scan to enabled Render workers in priority order with failover. */
+export async function callRemoteWorkerFaces({ userId, photoId = '', timeoutMs = 18000 } = {}) {
+  let servers = [];
+  try {
+    const reg = await loadRegistryModule();
+    servers = (await reg.listRenderWorkers()).filter((w) => w.enabled);
+  } catch {
+    const fallbackUrl = String(process.env.RENDER_WORKER_URL || '').trim();
+    if (fallbackUrl) {
+      servers = [{ id: 'env_1', label: 'Render #1', url: fallbackUrl, enabled: true }];
+    }
+  }
+  if (!servers.length) {
+    return { ok: false, error: 'No enabled Render worker server is configured.' };
+  }
+  const secret = String(process.env.WORKER_SECRET || '').trim();
+  if (!secret) {
+    return { ok: false, error: 'WORKER_SECRET is not configured.' };
+  }
+  const attempts = [];
+  const perServerTimeout = servers.length > 1 ? Math.max(8000, Math.min(timeoutMs, 15000)) : timeoutMs;
+
+  for (let i = 0; i < servers.length; i += 1) {
+    const w = servers[i];
+    let target;
+    try {
+      const origin = normalizeRenderBaseUrl(w.url);
+      target = `${origin}/api/worker/faces`;
+    } catch {
+      attempts.push({ id: w.id, label: w.label, ok: false, error: 'Invalid URL' });
+      continue;
+    }
+
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), perServerTimeout);
+    t.unref?.();
+    try {
+      const res = await fetch(target, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-worker-secret': secret },
+        body: JSON.stringify({ userId: String(userId || ''), photoId: String(photoId || '').slice(0, 80) }),
+        signal: ac.signal,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        attempts.push({ id: w.id, label: w.label, ok: false, status: res.status, error: data?.error || `HTTP ${res.status}` });
+        continue;
+      }
+      return {
+        ok: true,
+        usedWorkerId: w.id,
+        usedWorkerLabel: w.label,
+        failover: i > 0,
+        attempts,
+        data,
+      };
+    } catch (e) {
+      attempts.push({
+        id: w.id,
+        label: w.label,
+        ok: false,
+        error: e?.name === 'AbortError' ? 'Timed out' : String(e?.message || e).slice(0, 80),
+      });
+    } finally {
+      clearTimeout(t);
+    }
+  }
+  return { ok: false, error: 'All Render servers are unreachable or failed.', attempts };
+}

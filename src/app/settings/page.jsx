@@ -8,6 +8,7 @@ import StorageStats from '../../components/StorageStats';
 import DuplicateMediaCard from '../../components/DuplicateMediaCard';
 import VideoPreviewsCard from '../../components/VideoPreviewsCard';
 import VideoThumbsCard from '../../components/VideoThumbsCard';
+import FaceDetectionCard from '../../components/FaceDetectionCard';
 import LoginHistoryTab from '../../components/LoginHistoryTab';
 import AppearanceTab from '../../components/AppearanceTab';
 import DeletedTab from '../../components/DeletedTab';
@@ -327,7 +328,7 @@ function SettingsContent() {
               mobileHeaderSlotEl={mobileHeaderSlotEl}
             />
           )}
-          {tab === 'storage' && (<><StorageStats /><DuplicateMediaCard /><VideoThumbsCard /><VideoPreviewsCard /></>)}
+          {tab === 'storage' && (<><StorageStats /><FaceDetectionCard /><DuplicateMediaCard /><VideoThumbsCard /><VideoPreviewsCard /></>)}
           {tab === 'appearance' && <AppearanceTab />}
           {tab === 'deleted' && <DeletedTab />}
         </div>

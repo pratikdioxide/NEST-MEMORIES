@@ -1,5 +1,6 @@
 const P = {
   more: (<><circle cx="5.5" cy="12" r="1.7" fill="currentColor" /><circle cx="12" cy="12" r="1.7" fill="currentColor" /><circle cx="18.5" cy="12" r="1.7" fill="currentColor" /></>),
+  moreVert: (<><circle cx="12" cy="5.5" r="1.8" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" /><circle cx="12" cy="18.5" r="1.8" fill="currentColor" stroke="none" /></>),
   home: <path d="M4 11.5 12 4l8 7.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-5.5H9v5.5H5.5A1.5 1.5 0 0 1 4 19z" />,
   timeline: (<><path d="M17 4c-5 0-9 2-9 5.5s9 2.5 9 6S11 20 7 20" /><circle cx="17" cy="4" r="1.6" /><circle cx="7" cy="20" r="1.6" /></>),
   plus: <path d="M12 5v14M5 12h14" />,

@@ -7,6 +7,7 @@ import { startChannelSync, syncNow } from '../../../../server/channelSync';
 import { startSyncWorker, wakeSyncWorker } from '../../../../server/syncWorker';
 import { wakeSpriteWorkerForNew } from '../../../../server/spriteWorker';
 import { wakeThumbWorkerForNew } from '../../../../server/thumbWorker';
+import { wakeFaceWorkerForNew } from '../../../../server/faceWorker';
 import { scheduleBackupMirror } from '../../../../server/dbBackup';
 
 export const runtime = 'nodejs';
@@ -52,6 +53,7 @@ export async function POST(req) {
   wakeSyncWorker();
   wakeThumbWorkerForNew();
   wakeSpriteWorkerForNew();
+  wakeFaceWorkerForNew();
   scheduleBackupMirror();
   return NextResponse.json({ ok: true, woken: true, ...(sync ? { sync } : {}) }, { headers: { 'Cache-Control': 'no-store' } });
 }

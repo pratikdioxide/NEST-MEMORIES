@@ -4,8 +4,10 @@ import { uid } from '../../../core/utils';
 import { dbConfigured } from '../../../server/db';
 import { applyOps } from '../../../server/library';
 import { isOwnRecent } from '../../../server/telegram';
-import { isSafeB2Key } from '../../../core/mediaPolicy.mjs';
+import { isSafeB2Key, shouldRunWorkers } from '../../../core/mediaPolicy.mjs';
 import { isValidB2AccountId } from '../../../server/b2';
+import { getAutoFaceEnabled } from '../../../server/faceSetting';
+import { notifyRemoteWorker } from '../../../server/renderProbe';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -45,6 +47,15 @@ export async function POST(req) {
   if (!photos.length) return fail('Those files were not recognised. Try uploading again.', 400);
   try {
     await applyOps(as, [{ type: 'addPhotos', photos }]);
+    getAutoFaceEnabled(as).then(async (on) => {
+      if (!on) return;
+      if (shouldRunWorkers(process.env.APP_ROLE)) {
+        const { wakeFaceWorkerForNew } = await import('../../../server/faceWorker.js');
+        wakeFaceWorkerForNew();
+      } else {
+        notifyRemoteWorker('new-media');
+      }
+    }).catch(() => {});
   } catch (e) {
     console.error('guest upload failed:', e.message);
     return fail('Could not save them. Try again.', 502);

@@ -21,5 +21,7 @@ export async function register() {
     startThumbWorker();
     const { startSyncWorker } = await import('./server/syncWorker'); // two-way Telegram <-> Backblaze B2 sync + Dual Neon mirror
     startSyncWorker();
+    const { startFaceWorker } = await import('./server/faceWorker'); // server-side auto face detection (falls back to browser only if servers are down)
+    startFaceWorker();
   }
 }

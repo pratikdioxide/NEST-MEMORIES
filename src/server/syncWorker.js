@@ -25,6 +25,7 @@ import { makeImageThumb, makeThumb, THUMB_VERSION } from './thumbBuild.mjs';
 import { probe } from './spriteBuild.mjs';
 import { wakeSpriteWorkerForNew } from './spriteWorker';
 import { wakeThumbWorkerForNew } from './thumbWorker';
+import { wakeFaceWorkerForNew } from './faceWorker';
 import { recordWorkerTransfer } from './renderWorkers';
 
 const g = globalThis;
@@ -193,6 +194,7 @@ async function syncOneB2ToTelegram(row) {
     );
     if (autoSprite) wakeSpriteWorkerForNew();
     if (!isVaulted && isVid && realSize <= SERVER_MEDIA_MAX_BYTES && !b2ThumbKey) wakeThumbWorkerForNew();
+    if (!isVaulted) wakeFaceWorkerForNew();
     recordWorkerTransfer({ bytesIn: realSize, bytesOut: realSize }).catch(() => {});
     return { ok: true, dir: 'b2->tg', tgMsgId };
   } finally {
@@ -344,6 +346,7 @@ async function syncOneTelegramToB2(row) {
        where id = $1`,
       [row.id, b2Key, b2Account, b2ThumbKey, JSON.stringify(spriteKeys), nextSpriteMeta ? JSON.stringify(nextSpriteMeta) : null, realSize]
     );
+    if (!isVaulted) wakeFaceWorkerForNew();
     return { ok: true, dir: 'tg->b2', b2Key, b2Account };
   } finally {
     fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});

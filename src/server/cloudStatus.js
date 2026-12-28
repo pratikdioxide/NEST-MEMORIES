@@ -95,10 +95,12 @@ export async function getCloudOverview() {
   const syncSt = globalThis.__nestB2Sync || null;
   const thumbSt = globalThis.__nestThumbs || null;
   const spriteSt = globalThis.__nestSprites || null;
+  const facesSt = globalThis.__nestFaces || null;
   const workerJobs = {
     sync: syncSt?.busy && syncSt.current ? { ...syncSt.current } : null,
     thumb: thumbSt?.busy && thumbSt.current ? { ...thumbSt.current } : null,
     sprite: spriteSt?.busy && spriteSt.current ? { ...spriteSt.current } : null,
+    faces: facesSt?.busy && facesSt.current ? { ...facesSt.current } : null,
   };
   const backupDb = await backupDbStatus();
   return {
@@ -108,8 +110,8 @@ export async function getCloudOverview() {
     hasRenderUrl: hasRenderUrlEnv(),
     hasWorkerSecret: hasWorkerSecretEnv(),
     hasPrimaryDb: hasRemoteDb(),
-    busy: Boolean(workerJobs.sync || workerJobs.thumb || workerJobs.sprite),
-    current: workerJobs.sync || workerJobs.thumb || workerJobs.sprite || null,
+    busy: Boolean(workerJobs.sync || workerJobs.thumb || workerJobs.sprite || workerJobs.faces),
+    current: workerJobs.sync || workerJobs.thumb || workerJobs.sprite || workerJobs.faces || null,
     workerJobs,
     previews,
     lastError: syncSt?.lastError || null,

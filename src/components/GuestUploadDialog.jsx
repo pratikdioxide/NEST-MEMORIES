@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import ImageEditor from './ImageEditor';
+import UploadMediaGrid from './UploadMediaGrid';
 import { USERS } from '../core/users';
 import { plural } from '../core/utils';
 import { MAX_BYTES, isImage, isVideo, isZip, uploadMany } from '../core/media';
 import { expandMediaFiles, formatZipStatsNote } from '../core/zipExtract.mjs';
-import { SOURCE_LABEL, detectTakenAt, makeTaken, quickGuess } from '../core/photoDate';
+import { detectTakenAt, makeTaken, quickGuess } from '../core/photoDate';
 
 /* The secret uploader on the login page (E x3 = Pratik, S x3 = Ashish). No account, no password:
    pick / drag & drop / paste (Ctrl+V) photos and videos, the date taken is read from each file automatically, and everything is
@@ -125,6 +126,7 @@ export default function GuestUploadDialog({ who, onClose }) {
   };
   const remove = (id) => setFiles((cur) => cur.filter((f) => { if (f.id === id) URL.revokeObjectURL(f.url); return f.id !== id; }));
   const setWhen = (id, patch) => setFiles((cur) => cur.map((f) => (f.id === id ? { ...f, ...patch, edited: true, source: 'manual' } : f)));
+  const setCaption = (id, caption) => setFiles((cur) => cur.map((f) => (f.id === id ? { ...f, caption } : f)));
   const resetWhen = (id) => setFiles((cur) => cur.map((f) => (f.id === id ? { ...f, date: f.auto.date, time: f.auto.time, source: f.auto.source, edited: false } : f)));
 
   const detecting = files.some((f) => f.detecting);
@@ -166,7 +168,6 @@ export default function GuestUploadDialog({ who, onClose }) {
 
   const mb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const totalSize = files.reduce((a, f) => a + f.file.size, 0);
-  const stateOf = (i) => (busy ? fst[i] || 'wait' : '');
   const finished = fst.filter((x) => x === 'done' || x === 'fail').length;
   const overall = busy && files.length ? Math.min(100, Math.round(files.reduce((a, _, i) => a + (fst[i] === 'done' || fst[i] === 'fail' ? 100 : fpct[i] || 0), 0) / files.length)) : 0;
 
@@ -225,32 +226,18 @@ export default function GuestUploadDialog({ who, onClose }) {
 
               {files.length > 0 && (
                 <>
-                  <p className="hint up-hint">{detecting ? 'Reading the dates from your photos…' : 'The date taken was found from each photo or video. Change any of them if it is wrong.'}</p>
-                  <ul className="up-files" aria-label="Selected photos and videos">
-                    {files.map((f, i) => (
-                      <li key={f.id} className={`up-file ${stateOf(i) ? `is-${stateOf(i)}` : ''}`}>
-                        <span className="up-thumb">
-                          {isVideo(f.file)
-                            ? <video src={`${f.url}#t=0.1`} muted playsInline preload="metadata" />
-                            : /* eslint-disable-next-line @next/next/no-img-element */ <img src={f.url} alt="" />}
-                        {!isVideo(f.file) && <button type="button" className="up-edit" disabled={Boolean(busy)} onClick={() => setEditId(f.id)} aria-label={`Edit ${f.file.name}`}><Icon name="crop" size={14} strokeWidth={2.4} /></button>}
-                        </span>
-                        <span className="up-info">
-                          <span className="up-name" title={f.file.name}>{f.file.name}</span>
-                          <span className={`up-src ${f.source === 'exif' || f.source === 'video' || f.source === 'name' ? 'is-found' : ''}`}>
-                            {stateOf(i) === 'done' ? 'Done' : stateOf(i) === 'fail' ? 'Failed' : stateOf(i) === 'live' ? `Uploading ${fpct[i] || 0}%` : stateOf(i) === 'wait' ? 'Waiting' : f.detecting ? 'Looking for the date…' : `${f.pictureEdited ? 'Edited · ' : ''}${SOURCE_LABEL[f.source]}`}
-                            {!busy && f.edited && <button type="button" onClick={() => resetWhen(f.id)}>Undo</button>}
-                          </span>
-                        </span>
-                        <span className="up-when">
-                          <input className="field" type="date" value={f.date} disabled={Boolean(busy)} onChange={(e) => setWhen(f.id, { date: e.target.value })} aria-label={`Date for ${f.file.name}`} />
-                          <input className="field" type="time" value={f.time} disabled={Boolean(busy)} onChange={(e) => setWhen(f.id, { time: e.target.value || '12:00' })} aria-label={`Time for ${f.file.name}`} />
-                        </span>
-                        <button type="button" className="up-rm" disabled={Boolean(busy)} onClick={() => remove(f.id)} aria-label={`Remove ${f.file.name}`}><Icon name="close" size={13} strokeWidth={3} /></button>
-                        {stateOf(i) === 'live' && <span className="up-fbar" style={{ width: `${fpct[i] || 0}%` }} aria-hidden="true" />}
-                      </li>
-                    ))}
-                  </ul>
+                  <p className="hint up-hint">{detecting ? 'Reading the dates from your photos…' : 'Tap ⋮ on any photo or video for caption, date & time. Tap the crop icon to edit images.'}</p>
+                  <UploadMediaGrid
+                    files={files}
+                    busy={Boolean(busy)}
+                    fst={fst}
+                    fpct={fpct}
+                    onEdit={setEditId}
+                    onSetWhen={setWhen}
+                    onResetWhen={resetWhen}
+                    onSetCaption={setCaption}
+                    onRemove={remove}
+                  />
                 </>
               )}
             </section>
