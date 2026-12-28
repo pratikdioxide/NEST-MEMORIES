@@ -21,9 +21,11 @@ export default function FaceDetectionCard() {
   const barTot = hasBatch ? Math.max(1, batchTotal) : 1;
   const modeLabel = progress.source === 'server'
     ? (progress.workerLabel ? `Server (${progress.workerLabel})` : 'Server')
-    : progress.source === 'offline'
-      ? 'Server offline'
-      : 'Server only';
+    : progress.source === 'connecting'
+      ? 'Connecting…'
+      : progress.source === 'offline'
+        ? 'Server offline'
+        : 'Server only';
 
   const toggle = () => {
     if (enabled) actions.pause();
@@ -94,9 +96,11 @@ export default function FaceDetectionCard() {
                 ? `${plural(pendingCount, 'new item')} waiting. Turn on to scan on server.`
                 : 'No new items waiting.')
               : progress.running
-                ? `Scanning on ${progress.workerLabel || 'server'}… ${batchDone} / ${batchTotal} new done.`
+                ? progress.source === 'connecting'
+                  ? `Connecting to server… ${batchDone} / ${batchTotal} new done.`
+                  : `Scanning on ${progress.workerLabel || 'server'}… ${batchDone} / ${batchTotal} new done.`
                 : progress.source === 'offline'
-                  ? 'Waiting for a face detection server to come back online.'
+                  ? 'Retrying automatically every 30s while waiting for server.'
                   : pendingCount > 0
                     ? `Queued · ${batchDone} / ${batchTotal} new done.`
                     : 'All caught up. Newly uploaded items start automatically.'}

@@ -474,8 +474,18 @@ export async function fetchRemoteWorkerLiveState(worker, { timeoutMs = 2500 } = 
   }
 }
 
+function formatFaceAttemptHint(attempt) {
+  const status = Number(attempt?.status) || 0;
+  const label = attempt?.label || 'Render';
+  if (status === 404) return `${label}: HTTP 404 (/api/worker/faces not found — redeploy Render worker)`;
+  if (status === 401) return `${label}: HTTP 401 (WORKER_SECRET mismatch between Vercel and Render)`;
+  if (status === 503) return `${label}: HTTP 503 (${attempt?.error || 'Check APP_ROLE=worker and DB on Render'})`;
+  if (status) return `${label}: HTTP ${status}${attempt?.error && !/^HTTP \d+$/i.test(attempt.error) ? ` (${attempt.error})` : ''}`;
+  return `${label}: ${attempt?.error || 'Unreachable'}`;
+}
+
 /* Forward a face detection scan to enabled Render workers in priority order with failover. */
-export async function callRemoteWorkerFaces({ userId, photoId = '', timeoutMs = 18000 } = {}) {
+export async function callRemoteWorkerFaces({ userId, photoId = '', timeoutMs = 45000 } = {}) {
   let servers = [];
   try {
     const reg = await loadRegistryModule();
@@ -491,10 +501,10 @@ export async function callRemoteWorkerFaces({ userId, photoId = '', timeoutMs = 
   }
   const secret = String(process.env.WORKER_SECRET || '').trim();
   if (!secret) {
-    return { ok: false, error: 'WORKER_SECRET is not configured.' };
+    return { ok: false, error: 'WORKER_SECRET is not configured on Vercel.' };
   }
   const attempts = [];
-  const perServerTimeout = servers.length > 1 ? Math.max(8000, Math.min(timeoutMs, 15000)) : timeoutMs;
+  const perServerTimeout = servers.length > 1 ? Math.max(25000, Math.min(timeoutMs, 45000)) : timeoutMs;
 
   for (let i = 0; i < servers.length; i += 1) {
     const w = servers[i];
@@ -519,7 +529,8 @@ export async function callRemoteWorkerFaces({ userId, photoId = '', timeoutMs = 
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.ok) {
-        attempts.push({ id: w.id, label: w.label, ok: false, status: res.status, error: data?.error || `HTTP ${res.status}` });
+        const errMsg = String(data?.error || `HTTP ${res.status}`).slice(0, 140);
+        attempts.push({ id: w.id, label: w.label, ok: false, status: res.status, error: errMsg });
         continue;
       }
       return {
@@ -531,15 +542,21 @@ export async function callRemoteWorkerFaces({ userId, photoId = '', timeoutMs = 
         data,
       };
     } catch (e) {
+      const secs = Math.round(perServerTimeout / 1000);
       attempts.push({
         id: w.id,
         label: w.label,
         ok: false,
-        error: e?.name === 'AbortError' ? 'Timed out' : String(e?.message || e).slice(0, 80),
+        error: e?.name === 'AbortError' ? `Timed out (${secs}s)` : String(e?.message || e).slice(0, 80),
       });
     } finally {
       clearTimeout(t);
     }
   }
-  return { ok: false, error: 'All Render servers are unreachable or failed.', attempts };
+  const detail = attempts.map(formatFaceAttemptHint).join('; ');
+  return {
+    ok: false,
+    error: detail || 'All Render servers are unreachable or failed.',
+    attempts: attempts.map((a) => ({ label: a.label, status: a.status || null, error: a.error || '' })),
+  };
 }

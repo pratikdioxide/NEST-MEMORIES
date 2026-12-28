@@ -38,6 +38,7 @@ export function FacesProvider({ children }) {
   const batchRef = useRef({ total: 0, done: 0 });
   const [batch, setBatch] = useState({ total: 0, done: 0 });
   const serverDownUntilRef = useRef(0);   // backoff before retrying when all servers are offline
+  const retryTimerRef = useRef(null);
   const failed = useRef(new Set());       // pictures skipped by the server this visit
   const running = useRef(false);
   const [tick, setTick] = useState(0);
@@ -161,11 +162,27 @@ export function FacesProvider({ children }) {
     return { pid: id, status: 'auto', fresh: np };
   }, [circleOf]);
 
+  const scheduleRetry = useCallback(() => {
+    clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+      if (enabledRef.current && Date.now() >= serverDownUntilRef.current) {
+        setTick((t) => t + 1);
+      }
+    }, 30500);
+  }, []);
+
+  useEffect(() => () => { clearTimeout(retryTimerRef.current); }, []);
+
   const run = useCallback(async () => {
     if (running.current) return;
     if (Date.now() < serverDownUntilRef.current) return;
     running.current = true;
-    setProgress((p) => ({ ...p, running: true, error: '' }));
+    setProgress((p) => ({
+      ...p,
+      running: true,
+      source: p.source === 'server' ? 'server' : 'connecting',
+    }));
     try {
       while (enabledRef.current) {
         const todo = eligible();
@@ -198,6 +215,8 @@ export function FacesProvider({ children }) {
           const sj = await sr.json().catch(() => ({}));
           if (sr.ok && sj?.ok) {
             serverDownUntilRef.current = 0;
+            clearTimeout(retryTimerRef.current);
+            retryTimerRef.current = null;
             if (sj.done && !sj.photoId) {
               // Photo not synced to server storage yet — skip for this pass
               failed.current.add(p.id);
@@ -230,8 +249,9 @@ export function FacesProvider({ children }) {
               ...x,
               source: 'offline',
               workerLabel: '',
-              error: sj?.error || 'Face detection server is offline. Waiting to retry automatically.',
+              error: sj?.error || 'Face detection server is offline. Retrying automatically.',
             }));
+            scheduleRetry();
             break;
           }
         } catch {
@@ -240,8 +260,9 @@ export function FacesProvider({ children }) {
             ...x,
             source: 'offline',
             workerLabel: '',
-            error: 'Face detection server is unreachable. Waiting to retry automatically.',
+            error: 'Face detection server is unreachable. Retrying automatically.',
           }));
+          scheduleRetry();
           break;
         }
       }
@@ -250,7 +271,7 @@ export function FacesProvider({ children }) {
       running.current = false;
       setProgress((x) => ({ ...x, running: false, now: null }));
     }
-  }, [eligible, flush, refreshFaces]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [eligible, flush, refreshFaces, scheduleRetry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // start / continue whenever there is something to scan
   useEffect(() => {
@@ -277,8 +298,13 @@ export function FacesProvider({ children }) {
     }).catch(() => {});
     if (next) {
       serverDownUntilRef.current = 0; // re-probe server immediately when turned ON
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
       failed.current = new Set();
       setTick((t) => t + 1);
+    } else {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
     }
   }, [userId]);
 
@@ -319,7 +345,13 @@ export function FacesProvider({ children }) {
     start: () => setOn(true),
     pause: () => setOn(false),
     setActive: (on) => { onPageRef.current = on; if (on) setTick((t) => t + 1); },
-    rescan: () => { serverDownUntilRef.current = 0; failed.current = new Set(); setTick((t) => t + 1); },
+    rescan: () => {
+      serverDownUntilRef.current = 0;
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+      failed.current = new Set();
+      setTick((t) => t + 1);
+    },
 
     /* "Who is this?" → a new circle with their face as its picture */
     async namePerson(pid, name, cover) {

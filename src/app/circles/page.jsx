@@ -166,7 +166,9 @@ export default function CirclesPage() {
                 <div className="pc-scan-copy">
                   <strong>
                     {progress.running
-                      ? `${progress.workerLabel || 'Server'}… ${faces.batchDone} / ${faces.batchTotal} new`
+                      ? progress.source === 'connecting'
+                        ? `Connecting… ${faces.batchDone} / ${faces.batchTotal} new`
+                        : `${progress.workerLabel || 'Server'}… ${faces.batchDone} / ${faces.batchTotal} new`
                       : progress.source === 'offline'
                         ? `Server offline · ${faces.batchDone} / ${faces.batchTotal} new`
                         : hasBatch

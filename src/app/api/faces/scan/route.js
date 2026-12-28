@@ -10,6 +10,7 @@ import { callRemoteWorkerFaces } from '../../../../server/renderProbe';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 export async function POST(req) {
   const me = await requireApiUser(req);
@@ -53,7 +54,7 @@ export async function POST(req) {
   }
 
   // Web-only role: forward to enabled Render worker servers with automatic failover
-  const remote = await callRemoteWorkerFaces({ userId: me, photoId, timeoutMs: 20000 });
+  const remote = await callRemoteWorkerFaces({ userId: me, photoId, timeoutMs: 45000 });
   if (remote?.ok) {
     return NextResponse.json(
       { ...remote.data, ok: true, source: 'server', workerLabel: remote.usedWorkerLabel || 'Render worker', failover: Boolean(remote.failover) },
@@ -65,6 +66,7 @@ export async function POST(req) {
       ok: false,
       serverAvailable: false,
       error: remote?.error || 'All face detection servers are offline.',
+      attempts: Array.isArray(remote?.attempts) ? remote.attempts : [],
     },
     { status: 503, headers: { 'Cache-Control': 'no-store' } }
   );

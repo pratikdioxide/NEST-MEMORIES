@@ -14,6 +14,7 @@ function canQueryWorkerDb() {
 
 const MAX_ENV_SLOTS = 10;
 const BW_CACHE_TTL_MS = 5 * 60 * 1000;
+const BW_ERR_CACHE_TTL_MS = 30 * 1000;
 const SRV_CACHE_TTL_MS = 10 * 60 * 1000;
 export const RENDER_FREE_BANDWIDTH_BYTES = 100 * 1024 * 1024 * 1024; // 100 GB monthly reference
 const g = globalThis;
@@ -443,6 +444,84 @@ export async function discoverRenderServiceId(workerUrl, { force = false, apiKey
  * Automatically discovers the service ID from `workerUrl` when RENDER_SERVICE_ID is not manually set.
  * Supports per-server API keys (e.g., RENDER_WORKER_2_API_KEY) falling back to RENDER_API_KEY.
  */
+function extractRenderApiError(rawText, status) {
+  if (rawText) {
+    try {
+      const parsed = JSON.parse(rawText);
+      const msg = String(parsed?.message || parsed?.error || parsed?.code || '').trim();
+      if (msg) return `Render API HTTP ${status}: ${msg.slice(0, 120)}`;
+    } catch {
+      const plain = String(rawText).trim().replace(/\s+/g, ' ');
+      if (plain && !plain.startsWith('<')) return `Render API HTTP ${status}: ${plain.slice(0, 120)}`;
+    }
+  }
+  return `Render API HTTP ${status}`;
+}
+
+function buildBandwidthQueryVariants(cleanSrv, now) {
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0));
+  const dayStart = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const startIso = monthStart.toISOString();
+  const endIso = now.toISOString();
+  const dayStartIso = dayStart.toISOString();
+  const startSec = Math.floor(monthStart.getTime() / 1000);
+  const endSec = Math.floor(now.getTime() / 1000);
+  const dayStartSec = Math.floor(dayStart.getTime() / 1000);
+  const res = encodeURIComponent(cleanSrv);
+  const base = 'https://api.render.com/v1/metrics/bandwidth';
+  return [
+    {
+      url: `${base}?resource=${res}&startTime=${encodeURIComponent(startIso)}&endTime=${encodeURIComponent(endIso)}&resolutionSeconds=3600`,
+      periodStart: startIso,
+      periodLabel: 'month',
+    },
+    {
+      url: `${base}?resource=${res}&startTime=${encodeURIComponent(startIso)}&endTime=${encodeURIComponent(endIso)}`,
+      periodStart: startIso,
+      periodLabel: 'month',
+    },
+    {
+      url: `${base}?resource=${res}&startTime=${startSec}&endTime=${endSec}&resolutionSeconds=3600`,
+      periodStart: startIso,
+      periodLabel: 'month',
+    },
+    {
+      url: `${base}?resource=${res}&startTime=${startSec}&endTime=${endSec}`,
+      periodStart: startIso,
+      periodLabel: 'month',
+    },
+    {
+      url: `${base}?resource=${res}&startTime=${encodeURIComponent(dayStartIso)}&endTime=${encodeURIComponent(endIso)}`,
+      periodStart: dayStartIso,
+      periodLabel: '24h',
+    },
+    {
+      url: `${base}?resource=${res}&startTime=${dayStartSec}&endTime=${endSec}`,
+      periodStart: dayStartIso,
+      periodLabel: '24h',
+    },
+    {
+      url: `${base}?resource=${res}`,
+      periodStart: new Date(now.getTime() - 60 * 60 * 1000).toISOString(),
+      periodLabel: '1h',
+    },
+  ];
+}
+
+function sumBandwidthSeriesMib(json) {
+  let mibTotal = 0;
+  if (!Array.isArray(json)) return 0;
+  for (const series of json) {
+    if (!Array.isArray(series?.values)) continue;
+    for (const pt of series.values) {
+      const rawVal = Array.isArray(pt) ? pt[1] : pt?.value;
+      const v = Number(rawVal);
+      if (Number.isFinite(v) && v > 0) mibTotal += v;
+    }
+  }
+  return mibTotal;
+}
+
 export async function fetchRenderBandwidth(serviceId, { force = false, apiKeyEnv = '', envSlot = 0, workerUrl = '' } = {}) {
   const { key: apiKey, envName: usedEnvName } = resolveRenderApiKey({ apiKeyEnv, envSlot });
   if (!apiKey) {
@@ -474,66 +553,66 @@ export async function fetchRenderBandwidth(serviceId, { force = false, apiKeyEnv
 
   const cacheKey = `${cleanSrv}:${usedEnvName}`;
   const hit = BW_CACHE.get(cacheKey);
-  if (!force && hit && Date.now() - hit.ts < BW_CACHE_TTL_MS) return hit.data;
+  if (hit && !force) {
+    const ttl = hit.data?.available ? BW_CACHE_TTL_MS : BW_ERR_CACHE_TTL_MS;
+    if (Date.now() - hit.ts < ttl) return hit.data;
+  }
 
   const now = new Date();
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0));
-  const startSec = Math.floor(monthStart.getTime() / 1000);
-  const endSec = Math.floor(now.getTime() / 1000);
-  const url = `https://api.render.com/v1/metrics/bandwidth?resource=${encodeURIComponent(cleanSrv)}&startTime=${startSec}&endTime=${endSec}`;
+  const variants = buildBandwidthQueryVariants(cleanSrv, now);
 
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 5000);
+  const timer = setTimeout(() => ac.abort(), 7000);
   timer.unref?.();
   try {
-    const res = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      cache: 'no-store',
-      signal: ac.signal,
-    });
-    if (!res.ok) {
-      const data = {
-        available: false,
-        connected: false,
-        reason: `http-${res.status}`,
-        apiKeyEnv: usedEnvName,
-        serviceId: cleanSrv,
-        autoDiscovered,
-        bytes: null,
-        limitBytes: RENDER_FREE_BANDWIDTH_BYTES,
-        error: `Render API HTTP ${res.status}`,
-        source: 'render-api',
-      };
-      BW_CACHE.set(cacheKey, { ts: Date.now(), data });
-      return data;
-    }
-    const json = await res.json().catch(() => []);
-    let mibTotal = 0;
-    if (Array.isArray(json)) {
-      for (const series of json) {
-        if (Array.isArray(series?.values)) {
-          for (const pt of series.values) {
-            const v = Number(pt?.value);
-            if (Number.isFinite(v) && v > 0) mibTotal += v;
-          }
-        }
+    let lastStatus = 0;
+    let lastError = 'Render API error';
+    for (const variant of variants) {
+      const res = await fetch(variant.url, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        cache: 'no-store',
+        signal: ac.signal,
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => []);
+        const mibTotal = sumBandwidthSeriesMib(json);
+        const data = {
+          available: true,
+          connected: true,
+          apiKeyEnv: usedEnvName,
+          serviceId: cleanSrv,
+          autoDiscovered,
+          bytes: Math.round(mibTotal * 1024 * 1024),
+          limitBytes: RENDER_FREE_BANDWIDTH_BYTES,
+          mib: Math.round(mibTotal * 100) / 100,
+          periodStart: variant.periodStart,
+          periodLabel: variant.periodLabel,
+          checkedAt: Date.now(),
+          source: 'render-api',
+        };
+        BW_CACHE.set(cacheKey, { ts: Date.now(), data });
+        return data;
       }
+      const errText = await res.text().catch(() => '');
+      lastStatus = res.status;
+      lastError = extractRenderApiError(errText, res.status);
+      // Only fall back to alternate time/resolution query formats on HTTP 400
+      if (res.status !== 400) break;
     }
     const data = {
-      available: true,
-      connected: true,
+      available: false,
+      connected: false,
+      reason: `http-${lastStatus}`,
       apiKeyEnv: usedEnvName,
       serviceId: cleanSrv,
       autoDiscovered,
-      bytes: Math.round(mibTotal * 1024 * 1024),
+      bytes: null,
       limitBytes: RENDER_FREE_BANDWIDTH_BYTES,
-      mib: Math.round(mibTotal * 100) / 100,
-      periodStart: monthStart.toISOString(),
-      checkedAt: Date.now(),
+      error: lastError,
       source: 'render-api',
     };
     BW_CACHE.set(cacheKey, { ts: Date.now(), data });

@@ -825,13 +825,18 @@ export default function CloudStorageCard() {
               const bwUsed = apiBw?.available ? Number(apiBw.bytes) || 0 : Number(appBw.total) || 0;
               const hasRealBw = Boolean(apiBw?.available);
               const isApiConnected = Boolean(w.hasApiKey && !apiBw?.error);
+              const periodText = apiBw?.periodLabel === '24h'
+                ? 'last 24h'
+                : apiBw?.periodLabel === '1h'
+                  ? 'last 1h'
+                  : 'this month';
               const bwTitle = hasRealBw
-                ? 'Bandwidth (this month)'
+                ? `Bandwidth (${periodText})`
                 : isApiConnected
                   ? 'Render API active'
                   : 'App sync transfer';
               const bwSub = hasRealBw
-                ? `of ${fmtBytes(bwLimit)} · ${keyEnvName}${apiBw?.autoDiscovered ? ' · auto-linked' : ''}`
+                ? `of ${fmtBytes(bwLimit)} · ${keyEnvName}${apiBw?.autoDiscovered ? ' · auto-linked' : ''}${apiBw?.periodLabel && apiBw.periodLabel !== 'month' ? ` · ${periodText}` : ''}`
                 : apiBw?.error
                   ? `${apiBw.error}`
                   : isApiConnected
@@ -859,7 +864,7 @@ export default function CloudStorageCard() {
                   <div className="cs-bw-block">
                     <div className="cs-usage-row">
                       <b>{fmtBytes(bwUsed)}</b>
-                      <span>{hasRealBw ? `${Math.round((bwUsed / bwLimit) * 100)}% of 100 GB` : bwTitle}</span>
+                      <span>{hasRealBw ? `${Math.round((bwUsed / bwLimit) * 100)}% of 100 GB (${periodText})` : bwTitle}</span>
                     </div>
                     <Bar
                       value={hasRealBw ? bwUsed : (isApiConnected ? Math.max(bwUsed, 1) : bwUsed)}

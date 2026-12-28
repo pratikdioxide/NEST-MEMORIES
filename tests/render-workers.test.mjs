@@ -290,3 +290,53 @@ test('listRenderWorkers returns strictly env-configured workers', async () => {
   });
 });
 
+test('fetchRenderBandwidth falls back on HTTP 400 and surfaces Render API error message when all fail', async () => {
+  const prevFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async (url) => {
+    calls += 1;
+    const s = String(url);
+    if (s.includes('resolutionSeconds=3600') && s.includes('T00%3A00%3A00')) {
+      return new Response(JSON.stringify({ message: 'resolution invalid for range' }), { status: 400 });
+    }
+    return new Response(JSON.stringify([{ values: [[1700000000, 9.25]] }]), { status: 200 });
+  };
+  try {
+    await withEnv({ RENDER_API_KEY: 'rnd_fb_key' }, async () => {
+      const ok = await fetchRenderBandwidth('srv-fallback1234', { force: true });
+      assert.equal(ok.available, true);
+      assert.equal(ok.mib, 9.25);
+      assert.equal(calls, 2);
+
+      globalThis.fetch = async () => new Response(JSON.stringify({ message: 'bad startTime parameter' }), { status: 400 });
+      const bad = await fetchRenderBandwidth('srv-fallback9999', { force: true });
+      assert.equal(bad.available, false);
+      assert.match(bad.error, /Render API HTTP 400: bad startTime parameter/);
+    });
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('callRemoteWorkerFaces returns actionable status hint on 404 or 401', async () => {
+  const { callRemoteWorkerFaces } = await import('../src/server/renderProbe.js');
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: 'Not Found' }), { status: 404 });
+  try {
+    await withEnv({
+      DATABASE_URL: '',
+      WORKER_SECRET: 'test-secret',
+      RENDER_WORKER_URL: 'https://face-worker.onrender.com',
+      RENDER_WORKER_LABEL: 'Render #1',
+    }, async () => {
+      const res = await callRemoteWorkerFaces({ userId: 'u1', photoId: 'p1', timeoutMs: 3000 });
+      assert.equal(res.ok, false);
+      assert.match(res.error, /HTTP 404/);
+      assert.match(res.error, /redeploy Render worker/i);
+    });
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+
