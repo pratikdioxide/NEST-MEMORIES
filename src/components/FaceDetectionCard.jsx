@@ -15,13 +15,15 @@ export default function FaceDetectionCard() {
   const faces = useFaces();
   if (!faces) return null;
 
-  const { enabled, progress, eligibleCount, scannedCount, loaded, actions } = faces;
-  const remaining = Math.max(0, eligibleCount - scannedCount);
+  const { enabled, progress, pendingCount, batchTotal, batchDone, loaded, actions } = faces;
+  const hasBatch = pendingCount > 0 || batchTotal > 0;
+  const barVal = hasBatch ? batchDone : (loaded ? 1 : 0);
+  const barTot = hasBatch ? Math.max(1, batchTotal) : 1;
   const modeLabel = progress.source === 'server'
-    ? (progress.workerLabel ? `Server-side (${progress.workerLabel})` : 'Server-side')
-    : progress.source === 'browser'
-      ? 'Browser fallback (servers offline)'
-      : 'Server-first (browser fallback if offline)';
+    ? (progress.workerLabel ? `Server (${progress.workerLabel})` : 'Server')
+    : progress.source === 'offline'
+      ? 'Server offline'
+      : 'Server only';
 
   const toggle = () => {
     if (enabled) actions.pause();
@@ -33,10 +35,10 @@ export default function FaceDetectionCard() {
       <div className="ss-head">
         <div>
           <h2 className="vp-title">
-            Face detection
+            Face detection for Circles
             <InfoTip label="About face detection">
-              Finds and groups faces for your Circles automatically whenever new photos or videos are added.
-              Scanning runs on your server first (with Render failover). Your browser is used as a fallback only when all servers are offline.
+              Finds and groups faces for your Circles automatically whenever new photos or videos are uploaded.
+              Runs strictly on your server (with automatic Render failover).
             </InfoTip>
           </h2>
         </div>
@@ -48,8 +50,8 @@ export default function FaceDetectionCard() {
             <strong id="fd-switch-lbl">Auto face detection</strong>
             <small>
               {enabled
-                ? 'On: new uploads start scanning automatically.'
-                : 'Off: automatic scanning is paused for new and waiting photos.'}
+                ? 'On: newly uploaded items scan on server automatically.'
+                : 'Off: automatic server scanning is paused for new uploads.'}
             </small>
           </div>
           <button
@@ -66,36 +68,46 @@ export default function FaceDetectionCard() {
         </div>
 
         <div className="ss-job-count">
-          <b>{scannedCount.toLocaleString()} / {eligibleCount.toLocaleString()}</b> scanned
-          {' · '}
-          <span>{modeLabel}</span>
+          {!loaded ? (
+            <span>Checking new uploads…</span>
+          ) : hasBatch ? (
+            <>
+              <b>{batchDone.toLocaleString()} / {batchTotal.toLocaleString()}</b> new
+              {' · '}
+              <span>{modeLabel}</span>
+            </>
+          ) : (
+            <>
+              <b>0 / 0</b> new
+              {' · '}
+              <span>{modeLabel}</span>
+            </>
+          )}
         </div>
-        <Bar value={scannedCount} total={eligibleCount} />
+        <Bar value={barVal} total={barTot} />
 
         <p className="hint">
           {!loaded
-            ? 'Loading face scan status…'
+            ? 'Checking for newly uploaded items…'
             : !enabled
-              ? (remaining > 0
-                ? `${plural(remaining, 'photo')} waiting. Turn this on to scan automatically.`
-                : 'All current photos are scanned. Turn on to scan future uploads automatically.')
-              : progress.loadingModels
-                ? 'All servers were unreachable — loading browser fallback models…'
-                : progress.running
-                  ? (progress.source === 'browser'
-                    ? `Scanning in browser fallback… ${plural(remaining, 'photo')} left.`
-                    : `Scanning on ${progress.workerLabel || 'server'}… ${plural(remaining, 'photo')} left.`)
-                  : remaining > 0
-                    ? `Ready · ${plural(remaining, 'photo')} queued for automatic scanning.`
-                    : 'Every photo is scanned. New uploads start automatically.'}
+              ? (pendingCount > 0
+                ? `${plural(pendingCount, 'new item')} waiting. Turn on to scan on server.`
+                : 'No new items waiting.')
+              : progress.running
+                ? `Scanning on ${progress.workerLabel || 'server'}… ${batchDone} / ${batchTotal} new done.`
+                : progress.source === 'offline'
+                  ? 'Waiting for a face detection server to come back online.'
+                  : pendingCount > 0
+                    ? `Queued · ${batchDone} / ${batchTotal} new done.`
+                    : 'All caught up. Newly uploaded items start automatically.'}
         </p>
 
         {progress.error && <p className="hint">{progress.error}</p>}
 
-        {enabled && remaining > 0 && !progress.running && (
+        {enabled && pendingCount > 0 && !progress.running && (
           <div className="ss-job-btns">
             <button type="button" className="btn btn-ghost btn-sm" onClick={actions.rescan}>
-              <Icon name="refresh" size={14} />Scan now
+              <Icon name="refresh" size={14} />Retry on server
             </button>
           </div>
         )}

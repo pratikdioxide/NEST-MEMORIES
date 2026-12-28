@@ -14,8 +14,11 @@ function canQueryWorkerDb() {
 
 const MAX_ENV_SLOTS = 10;
 const BW_CACHE_TTL_MS = 5 * 60 * 1000;
+const SRV_CACHE_TTL_MS = 10 * 60 * 1000;
+export const RENDER_FREE_BANDWIDTH_BYTES = 100 * 1024 * 1024 * 1024; // 100 GB monthly reference
 const g = globalThis;
 const BW_CACHE = (g.__nestRenderBwCache = g.__nestRenderBwCache || new Map()); // serviceId -> { ts, data }
+const SRV_CACHE = (g.__nestRenderSrvCache = g.__nestRenderSrvCache || new Map()); // host:envName -> { ts, serviceId, reason }
 const APP_BW_CACHE = (g.__nestAppBw = g.__nestAppBw || { inBytes: 0, outBytes: 0, dirty: false });
 
 const SERVICE_ID_RE = /^srv-[a-z0-9]{6,40}$/i;
@@ -157,69 +160,8 @@ export function getEnvRenderWorkers() {
 
 export async function listRenderWorkers() {
   const envList = getEnvRenderWorkers();
-  const seenUrls = new Set(envList.map((w) => w.url.toLowerCase()));
-  let dbRows = [];
-  if (canQueryWorkerDb()) {
-    try {
-      const { rows } = await query(
-        `select id, label, url, service_id, api_key_env, priority, enabled, bytes_in, bytes_out, created_at
-         from render_workers
-         order by priority asc, created_at asc`
-      );
-      dbRows = rows.map((r) => {
-        const apiKeyEnv = String(r.api_key_env || '').trim();
-        const resolved = resolveRenderApiKey({ apiKeyEnv });
-        return {
-          id: r.id,
-          label: r.label || r.url,
-          url: r.url,
-          serviceId: r.service_id || '',
-          apiKeyEnv: apiKeyEnv || resolved.envName,
-          hasApiKey: Boolean(resolved.key),
-          priority: Number(r.priority) || 100,
-          enabled: r.enabled !== false,
-          source: 'db',
-          bytesIn: Number(r.bytes_in) || 0,
-          bytesOut: Number(r.bytes_out) || 0,
-        };
-      });
-    } catch (e) {
-      // Fallback if older schema hasn't run ALTER TABLE yet
-      try {
-        const { rows } = await query(
-          `select id, label, url, service_id, priority, enabled, bytes_in, bytes_out, created_at
-           from render_workers
-           order by priority asc, created_at asc`
-        );
-        dbRows = rows.map((r) => {
-          const resolved = resolveRenderApiKey({});
-          return {
-            id: r.id,
-            label: r.label || r.url,
-            url: r.url,
-            serviceId: r.service_id || '',
-            apiKeyEnv: resolved.envName,
-            hasApiKey: Boolean(resolved.key),
-            priority: Number(r.priority) || 100,
-            enabled: r.enabled !== false,
-            source: 'db',
-            bytesIn: Number(r.bytes_in) || 0,
-            bytesOut: Number(r.bytes_out) || 0,
-          };
-        });
-      } catch (e2) {
-        console.error('[renderWorkers] DB read failed:', e2?.message || e2);
-      }
-    }
-  }
-  const merged = [...envList];
-  for (const row of dbRows) {
-    if (seenUrls.has(String(row.url || '').toLowerCase())) continue;
-    seenUrls.add(String(row.url || '').toLowerCase());
-    merged.push(row);
-  }
-  merged.sort((a, b) => a.priority - b.priority);
-  return merged;
+  envList.sort((a, b) => a.priority - b.priority);
+  return envList;
 }
 
 export async function addRenderWorker({ label, url, serviceId = '', apiKeyEnv = '', priority = null }) {
@@ -404,16 +346,132 @@ export function hasRenderApiKeyEnv() {
 }
 
 /**
- * Fetches month-to-date real outbound bandwidth from Render's REST API (`GET /v1/metrics/bandwidth`).
- * Supports per-server API keys (e.g., RENDER_WORKER_2_API_KEY or custom RENDER_*_API_KEY env var name)
- * falling back to RENDER_API_KEY. Keys stay strictly server-side.
+ * Extracts matching Render service ID (`srv-...`) for a worker URL by hostname/slug.
  */
-export async function fetchRenderBandwidth(serviceId, { force = false, apiKeyEnv = '', envSlot = 0 } = {}) {
-  const { key: apiKey, envName: usedEnvName } = resolveRenderApiKey({ apiKeyEnv, envSlot });
-  const cleanSrv = String(serviceId || '').trim();
-  if (!apiKey || !SERVICE_ID_RE.test(cleanSrv)) {
-    return { available: false, reason: !apiKey ? 'no-api-key' : 'no-service-id', apiKeyEnv: usedEnvName, bytes: null, source: null };
+export function matchRenderServiceIdFromList(services = [], workerUrl = '') {
+  if (!Array.isArray(services) || !workerUrl) return '';
+  let targetHost = '';
+  try {
+    targetHost = new URL(String(workerUrl).trim()).hostname.toLowerCase();
+  } catch {
+    return '';
   }
+  if (!targetHost) return '';
+  const targetSub = targetHost.split('.')[0] || '';
+  for (const item of services) {
+    const svc = item?.service && typeof item.service === 'object' ? item.service : item;
+    const id = String(svc?.id || '').trim();
+    if (!SERVICE_ID_RE.test(id)) continue;
+    const rawUrl = String(svc?.serviceDetails?.url || svc?.url || '').trim();
+    if (rawUrl) {
+      try {
+        if (new URL(rawUrl).hostname.toLowerCase() === targetHost) return id;
+      } catch { /* ignore invalid service url */ }
+    }
+  }
+  for (const item of services) {
+    const svc = item?.service && typeof item.service === 'object' ? item.service : item;
+    const id = String(svc?.id || '').trim();
+    if (!SERVICE_ID_RE.test(id)) continue;
+    const slug = String(svc?.slug || svc?.name || '').trim().toLowerCase();
+    if (slug && targetSub && slug === targetSub) return id;
+  }
+  return '';
+}
+
+/**
+ * Auto-discovers a Render service ID (`srv-...`) from the Render API when only RENDER_API_KEY
+ * and RENDER_WORKER_URL are configured in Vercel env vars. Cached for 10 minutes.
+ */
+export async function discoverRenderServiceId(workerUrl, { force = false, apiKeyEnv = '', envSlot = 0 } = {}) {
+  const { key: apiKey, envName: usedEnvName } = resolveRenderApiKey({ apiKeyEnv, envSlot });
+  if (!apiKey) return { serviceId: '', apiKeyEnv: usedEnvName, reason: 'no-api-key' };
+  let targetHost = '';
+  try {
+    targetHost = new URL(String(workerUrl || '').trim()).hostname.toLowerCase();
+  } catch {
+    return { serviceId: '', apiKeyEnv: usedEnvName, reason: 'invalid-url' };
+  }
+  if (!targetHost) return { serviceId: '', apiKeyEnv: usedEnvName, reason: 'invalid-url' };
+
+  const cacheKey = `${targetHost}:${usedEnvName}`;
+  const hit = SRV_CACHE.get(cacheKey);
+  if (!force && hit && Date.now() - hit.ts < SRV_CACHE_TTL_MS) {
+    return { serviceId: hit.serviceId, apiKeyEnv: usedEnvName, reason: hit.reason, error: hit.error };
+  }
+
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 5000);
+  timer.unref?.();
+  try {
+    const res = await fetch('https://api.render.com/v1/services?limit=100', {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      cache: 'no-store',
+      signal: ac.signal,
+    });
+    if (!res.ok) {
+      const out = { serviceId: '', reason: `http-${res.status}`, error: `Render API HTTP ${res.status}` };
+      SRV_CACHE.set(cacheKey, { ts: Date.now(), ...out });
+      return { ...out, apiKeyEnv: usedEnvName };
+    }
+    const list = await res.json().catch(() => []);
+    const foundId = matchRenderServiceIdFromList(list, workerUrl);
+    const out = foundId
+      ? { serviceId: foundId, reason: 'matched', error: null }
+      : { serviceId: '', reason: 'service-not-found', error: null };
+    SRV_CACHE.set(cacheKey, { ts: Date.now(), ...out });
+    return { ...out, apiKeyEnv: usedEnvName };
+  } catch (e) {
+    const out = {
+      serviceId: '',
+      reason: e?.name === 'AbortError' ? 'timeout' : 'fetch-error',
+      error: e?.name === 'AbortError' ? 'Timed out reaching Render API' : 'Could not reach Render API',
+    };
+    SRV_CACHE.set(cacheKey, { ts: Date.now(), ...out });
+    return { ...out, apiKeyEnv: usedEnvName };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Fetches month-to-date real outbound bandwidth from Render's REST API (`GET /v1/metrics/bandwidth`).
+ * Automatically discovers the service ID from `workerUrl` when RENDER_SERVICE_ID is not manually set.
+ * Supports per-server API keys (e.g., RENDER_WORKER_2_API_KEY) falling back to RENDER_API_KEY.
+ */
+export async function fetchRenderBandwidth(serviceId, { force = false, apiKeyEnv = '', envSlot = 0, workerUrl = '' } = {}) {
+  const { key: apiKey, envName: usedEnvName } = resolveRenderApiKey({ apiKeyEnv, envSlot });
+  if (!apiKey) {
+    return { available: false, connected: false, reason: 'no-api-key', apiKeyEnv: usedEnvName, bytes: null, limitBytes: RENDER_FREE_BANDWIDTH_BYTES, source: null };
+  }
+
+  let cleanSrv = String(serviceId || '').trim();
+  let autoDiscovered = false;
+  if (!SERVICE_ID_RE.test(cleanSrv)) {
+    if (!workerUrl) {
+      return { available: false, connected: true, reason: 'no-service-id', apiKeyEnv: usedEnvName, bytes: null, limitBytes: RENDER_FREE_BANDWIDTH_BYTES, source: 'render-api' };
+    }
+    const found = await discoverRenderServiceId(workerUrl, { force, apiKeyEnv, envSlot });
+    if (!found.serviceId) {
+      return {
+        available: false,
+        connected: !found.error,
+        reason: found.reason || 'service-not-found',
+        apiKeyEnv: usedEnvName,
+        bytes: null,
+        limitBytes: RENDER_FREE_BANDWIDTH_BYTES,
+        error: found.error || null,
+        source: 'render-api',
+      };
+    }
+    cleanSrv = found.serviceId;
+    autoDiscovered = true;
+  }
+
   const cacheKey = `${cleanSrv}:${usedEnvName}`;
   const hit = BW_CACHE.get(cacheKey);
   if (!force && hit && Date.now() - hit.ts < BW_CACHE_TTL_MS) return hit.data;
@@ -438,7 +496,18 @@ export async function fetchRenderBandwidth(serviceId, { force = false, apiKeyEnv
       signal: ac.signal,
     });
     if (!res.ok) {
-      const data = { available: false, reason: `http-${res.status}`, apiKeyEnv: usedEnvName, bytes: null, error: `Render API HTTP ${res.status}`, source: 'render-api' };
+      const data = {
+        available: false,
+        connected: false,
+        reason: `http-${res.status}`,
+        apiKeyEnv: usedEnvName,
+        serviceId: cleanSrv,
+        autoDiscovered,
+        bytes: null,
+        limitBytes: RENDER_FREE_BANDWIDTH_BYTES,
+        error: `Render API HTTP ${res.status}`,
+        source: 'render-api',
+      };
       BW_CACHE.set(cacheKey, { ts: Date.now(), data });
       return data;
     }
@@ -456,8 +525,12 @@ export async function fetchRenderBandwidth(serviceId, { force = false, apiKeyEnv
     }
     const data = {
       available: true,
+      connected: true,
       apiKeyEnv: usedEnvName,
+      serviceId: cleanSrv,
+      autoDiscovered,
       bytes: Math.round(mibTotal * 1024 * 1024),
+      limitBytes: RENDER_FREE_BANDWIDTH_BYTES,
       mib: Math.round(mibTotal * 100) / 100,
       periodStart: monthStart.toISOString(),
       checkedAt: Date.now(),
@@ -468,9 +541,13 @@ export async function fetchRenderBandwidth(serviceId, { force = false, apiKeyEnv
   } catch (e) {
     const data = {
       available: false,
+      connected: false,
       reason: e?.name === 'AbortError' ? 'timeout' : 'fetch-error',
       apiKeyEnv: usedEnvName,
+      serviceId: cleanSrv,
+      autoDiscovered,
       bytes: null,
+      limitBytes: RENDER_FREE_BANDWIDTH_BYTES,
       error: e?.name === 'AbortError' ? 'Timed out fetching bandwidth' : 'Could not reach Render API',
       source: 'render-api',
     };

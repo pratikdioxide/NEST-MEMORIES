@@ -27,16 +27,20 @@ test('parsePpm rejects invalid magic and truncated data', () => {
   assert.throws(() => parsePpm(Buffer.from('tiny')), /Invalid PPM buffer/);
 });
 
-test('face detection routes enforce worker secret and server-first browser fallback contract', () => {
+test('face detection is strictly server-only with no browser fallback', () => {
   const workerRoute = fs.readFileSync('src/app/api/worker/faces/route.js', 'utf8');
   assert.match(workerRoute, /timingSafeEqual/);
   assert.match(workerRoute, /Object\.hasOwn\(USERS, userId\)/);
-  assert.match(workerRoute, /fallbackToBrowser:\s*true/);
+  assert.doesNotMatch(workerRoute, /fallbackToBrowser/);
 
   const scanRoute = fs.readFileSync('src/app/api/faces/scan/route.js', 'utf8');
   assert.match(scanRoute, /requireApiUser/);
   assert.match(scanRoute, /callRemoteWorkerFaces/);
-  assert.match(scanRoute, /fallbackToBrowser:\s*true/);
+  assert.doesNotMatch(scanRoute, /fallbackToBrowser/);
+
+  const facesClient = fs.readFileSync('src/core/faces.jsx', 'utf8');
+  assert.doesNotMatch(facesClient, /detectFaces/);
+  assert.doesNotMatch(facesClient, /fallbackToBrowser/);
 
   const settingRoute = fs.readFileSync('src/app/api/faces/setting/route.js', 'utf8');
   assert.match(settingRoute, /requireApiUser/);

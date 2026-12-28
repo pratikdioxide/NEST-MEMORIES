@@ -158,12 +158,14 @@ export async function probeAllRenderWorkers({ force = false, includeBandwidth = 
     const selfUrl = String(process.env.RENDER_EXTERNAL_URL || '').trim();
     const selfSrv = String(process.env.RENDER_SERVICE_ID || '').trim();
     const localBw = appTransfer?.byUrl?.local || { bytesIn: 0, bytesOut: 0 };
-    const selfBwApi = includeBandwidth && selfSrv && reg ? await reg.fetchRenderBandwidth(selfSrv, { force, apiKeyEnv: 'RENDER_API_KEY', envSlot: 1 }) : null;
+    const selfBwApi = includeBandwidth && (selfSrv || (selfUrl && hasRenderApiKey)) && reg
+      ? await reg.fetchRenderBandwidth(selfSrv, { force, apiKeyEnv: 'RENDER_API_KEY', envSlot: 1, workerUrl: selfUrl })
+      : null;
     const selfWorker = {
       id: 'self',
       label: 'This server (local worker)',
       url: selfUrl || '',
-      serviceId: selfSrv || '',
+      serviceId: selfBwApi?.serviceId || selfSrv || '',
       apiKeyEnv: 'RENDER_API_KEY',
       hasApiKey: Boolean(String(process.env.RENDER_API_KEY || '').trim()),
       priority: 0,
@@ -186,11 +188,12 @@ export async function probeAllRenderWorkers({ force = false, includeBandwidth = 
     };
     const extraWorkers = await Promise.all(
       list.map(async (w) => {
-        const bw = includeBandwidth && w.serviceId && reg
-          ? await reg.fetchRenderBandwidth(w.serviceId, { force, apiKeyEnv: w.apiKeyEnv, envSlot: w.envSlot })
+        const bw = includeBandwidth && (w.serviceId || w.hasApiKey) && reg
+          ? await reg.fetchRenderBandwidth(w.serviceId, { force, apiKeyEnv: w.apiKeyEnv, envSlot: w.envSlot, workerUrl: w.url })
           : null;
         return {
           ...w,
+          serviceId: bw?.serviceId || w.serviceId,
           configured: true,
           self: false,
           online: false,
@@ -246,12 +249,13 @@ export async function probeAllRenderWorkers({ force = false, includeBandwidth = 
             checkedAt: Date.now(),
             error: null,
           }),
-        includeBandwidth && w.serviceId && reg
-          ? reg.fetchRenderBandwidth(w.serviceId, { force, apiKeyEnv: w.apiKeyEnv, envSlot: w.envSlot })
+        includeBandwidth && (w.serviceId || w.hasApiKey) && reg
+          ? reg.fetchRenderBandwidth(w.serviceId, { force, apiKeyEnv: w.apiKeyEnv, envSlot: w.envSlot, workerUrl: w.url })
           : Promise.resolve(null),
       ]);
       return {
         ...w,
+        serviceId: bw?.serviceId || w.serviceId,
         ...probe,
         appTransfer: attachAppTransfer(w, appTransfer),
         bandwidth: bw,

@@ -134,7 +134,8 @@ export default function CirclesPage() {
     return circles.filter((c) => !linked.has(c.id)).map((c) => ({ c, n: counts.get(c.id) || 0 }));
   }, [lib.photos, photoCircles, circles, linked]);
 
-  const pct = faces.eligibleCount ? Math.round((faces.scannedCount / faces.eligibleCount) * 100) : 0;
+  const hasBatch = faces.pendingCount > 0 || faces.batchTotal > 0;
+  const pct = hasBatch ? Math.round((faces.batchDone / Math.max(1, faces.batchTotal)) * 100) : (faces.loaded ? 100 : 0);
   const { enabled, progress } = faces;
 
   return (
@@ -152,7 +153,7 @@ export default function CirclesPage() {
                 <div>
                   <strong>Auto face detection is off
                     <InfoTip label="How scanning works">
-                      Faces are scanned on your server automatically (with Render failover). Your browser is used as a fallback only when all servers are offline. You can toggle this anytime here or in Settings → Storage.
+                      Faces are scanned on your server automatically (with Render failover). You can toggle this anytime here or in Settings → Storage.
                     </InfoTip>
                   </strong>
                 </div>
@@ -164,13 +165,13 @@ export default function CirclesPage() {
               <div className="pc-scan-t"><Icon name={progress.running ? 'refresh' : 'check'} size={20} className={progress.running ? 'pc-spin' : ''} />
                 <div className="pc-scan-copy">
                   <strong>
-                    {progress.loadingModels
-                      ? 'Servers offline — starting browser fallback…'
-                      : progress.running
-                        ? `${progress.source === 'browser' ? 'Scanning in browser fallback' : `Scanning on ${progress.workerLabel || 'server'}`}… ${faces.scannedCount} of ${faces.eligibleCount}`
-                        : faces.scannedCount >= faces.eligibleCount
-                          ? 'All photos scanned'
-                          : `Scanned ${faces.scannedCount} of ${faces.eligibleCount} photos`}
+                    {progress.running
+                      ? `${progress.workerLabel || 'Server'}… ${faces.batchDone} / ${faces.batchTotal} new`
+                      : progress.source === 'offline'
+                        ? `Server offline · ${faces.batchDone} / ${faces.batchTotal} new`
+                        : hasBatch
+                          ? `${faces.batchDone} / ${faces.batchTotal} new`
+                          : '0 / 0 new'}
                   </strong>
                   {progress.error && <p className="pc-err">{progress.error}</p>}
                 </div>
@@ -179,11 +180,7 @@ export default function CirclesPage() {
               <div className="pc-scan-end">
                 <button type="button" className="btn btn-ghost btn-sm" onClick={actions.pause}>{progress.running ? 'Pause' : 'Turn off'}</button>
                 <InfoTip label="How scanning works">
-                  Scanning runs on your server automatically (with Render failover) whenever new photos or videos are added. Only if every server is offline does this browser step in as a fallback.
-                  <br /><br />
-                  {progress.source === 'browser'
-                    ? 'Currently using browser fallback — will switch back to server automatically when online.'
-                    : 'Auto face detection can also be toggled in Settings → Storage.'}
+                  Face detection runs strictly on your server (with automatic Render failover) for newly uploaded items only. Auto face detection can also be toggled in Settings → Storage.
                 </InfoTip>
               </div>
             </>
@@ -193,7 +190,7 @@ export default function CirclesPage() {
       </header>
 
 
-      {enabled && progress.running && !progress.loadingModels && <LivePreview now={progress.now} photoMap={photoMap} found={faces.named.length + faces.unnamed.length + faces.few.length} />}
+      {enabled && progress.running && <LivePreview now={progress.now} photoMap={photoMap} found={faces.named.length + faces.unnamed.length + faces.few.length} />}
 
       {loading ? (
         <CirclesBody />

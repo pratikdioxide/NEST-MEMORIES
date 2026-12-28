@@ -1357,6 +1357,131 @@
   gap: 2px;
 }
 
+.cs-head-dot-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.cs-stat-dot-val {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 7px;
+}
+.cs-bw-block {
+  display: grid;
+  gap: 7px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.cs-bw-block .cs-conn-meta {
+  margin: 0;
+}
+.cs-node-foot .cs-sec-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Inline template card sized identically to real B2 / Render cards */
+.cs-template-node {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+.cs-code-compact {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+  flex: 1;
+}
+
+/* Cloud & Servers loading skeleton (PC 2-col, mobile 1-col) */
+.cs-sk-card {
+  min-height: 176px;
+}
+.cs-sk-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+.cs-sk-chip {
+  width: 48px;
+  height: 13px;
+}
+.cs-sk-badge {
+  border-color: transparent;
+}
+.cs-sk-head-txt {
+  display: grid;
+  gap: 6px;
+}
+.cs-sk-h2 {
+  width: 148px;
+  height: 18px;
+}
+.cs-sk-sub {
+  width: 220px;
+  max-width: 60vw;
+  height: 12px;
+}
+.cs-sk-title {
+  width: 110px;
+  height: 15px;
+}
+.cs-sk-ping {
+  width: 46px;
+  height: 13px;
+}
+.cs-sk-mid {
+  display: grid;
+  gap: 9px;
+  margin-top: 2px;
+}
+.cs-sk-val {
+  width: 96px;
+  height: 16px;
+}
+.cs-sk-barline {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+}
+.cs-sk-meta {
+  width: 72%;
+  height: 12px;
+}
+.cs-sk-foot-l {
+  width: 96px;
+  height: 12px;
+}
+.cs-sk-btn {
+  width: 92px;
+  height: 30px;
+  border-radius: 999px;
+}
+.cs-sk-btn-sm {
+  width: 74px;
+  height: 30px;
+  border-radius: 999px;
+}
+.cs-sk-stat {
+  display: grid;
+  gap: 7px;
+}
+.cs-sk-stat-l {
+  width: 78px;
+  height: 11px;
+}
+.cs-sk-stat-v {
+  width: 56px;
+  height: 18px;
+}
+
 @media (max-width: 820px) {
   .cs-node-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1377,6 +1502,9 @@
   }
   .cs-node-card {
     padding: 14px 15px;
+  }
+  .cs-sk-card {
+    min-height: 152px;
   }
   .cs-summary-bar {
     padding-bottom: 14px;

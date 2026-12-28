@@ -504,19 +504,26 @@
   }
 }
 
-/* Collapsible single-line text bar -> animated full composer (Timeline notes opener) */
+/* Collapsible single-line text bar -> animated full composer (shared across Timeline & Photo/Video viewer) */
 .note-compose.is-collapsible {
+  border-color: var(--line-strong);
+  background: var(--surface);
   transition:
-    padding 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-    gap 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    gap 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     border-color 0.2s ease,
-    border-radius 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 0.28s cubic-bezier(0.22, 1, 0.36, 1),
     background-color 0.2s ease,
-    box-shadow 0.24s ease;
+    box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tl-pop .note-compose.is-collapsible,
+.lb-panel .note-compose.is-collapsible,
+[data-theme='dark'] .note-compose.is-collapsible {
+  background: var(--surface-2);
 }
 .note-compose.is-collapsible.is-collapsed {
   gap: 0;
-  padding: 6px 12px;
+  padding: 8px 13px;
   border-radius: 999px;
   cursor: text;
 }
@@ -525,9 +532,12 @@
 }
 .note-compose.is-collapsible.is-expanded {
   gap: 6px;
-  padding: 9px 10px 8px;
+  padding: 9px 11px 8px;
   border-radius: 14px;
-  box-shadow: 0 8px 22px -14px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.38);
+}
+.note-compose.is-collapsible.is-expanded:focus-within {
+  border-color: var(--text);
 }
 .note-ta-row {
   display: flex;
@@ -544,7 +554,7 @@
   pointer-events: none;
 }
 .note-compose.is-collapsible .note-ta {
-  transition: min-height 0.26s cubic-bezier(0.22, 1, 0.36, 1), height 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: min-height 0.28s cubic-bezier(0.22, 1, 0.36, 1), height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .note-compose.is-collapsible.is-collapsed .note-ta {
   min-height: 22px;
@@ -561,9 +571,9 @@
   opacity: 1;
   transform: translateY(0);
   transition:
-    grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    grid-template-rows 0.3s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.22s ease,
-    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .note-compose.is-collapsible.is-collapsed .note-compose-fold {
   grid-template-rows: 0fr;

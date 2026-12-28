@@ -26,13 +26,13 @@ export async function POST(req) {
   }
   if (!shouldRunWorkers(process.env.APP_ROLE)) {
     return NextResponse.json(
-      { ok: false, serverAvailable: false, fallbackToBrowser: true, error: 'Worker disabled on web role' },
+      { ok: false, serverAvailable: false, error: 'Worker disabled on web role' },
       { status: 503, headers: { 'Cache-Control': 'no-store' } }
     );
   }
   if (!dbConfigured()) {
     return NextResponse.json(
-      { ok: false, serverAvailable: false, fallbackToBrowser: true, error: 'Database not configured' },
+      { ok: false, serverAvailable: false, error: 'Database not configured' },
       { status: 503, headers: { 'Cache-Control': 'no-store' } }
     );
   }
@@ -50,7 +50,7 @@ export async function POST(req) {
     const msg = String(e?.message || e || 'Server face scan failed').slice(0, 180);
     console.warn('[worker/faces] failed:', msg);
     return NextResponse.json(
-      { ok: false, serverAvailable: false, fallbackToBrowser: true, error: msg },
+      { ok: false, serverAvailable: false, error: msg },
       { status: 502, headers: { 'Cache-Control': 'no-store' } }
     );
   }

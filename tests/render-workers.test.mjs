@@ -6,6 +6,8 @@ import {
   getNextRenderEnvSlot,
   isValidApiKeyEnv,
   isValidServiceId,
+  listRenderWorkers,
+  matchRenderServiceIdFromList,
   resolveRenderApiKey,
   validateWorkerUrl,
 } from '../src/server/renderWorkers.js';
@@ -235,5 +237,56 @@ test('fetchRenderBandwidth uses per-server apiKeyEnv token when configured', asy
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+test('matchRenderServiceIdFromList matches by hostname or slug and auto-links bandwidth without RENDER_SERVICE_ID', async () => {
+  const sampleServices = [
+    { service: { id: 'srv-other123456', name: 'other', serviceDetails: { url: 'https://other-app.onrender.com' } } },
+    { service: { id: 'srv-nestmuq299', name: 'nest-memories-muq2', serviceDetails: { url: 'https://nest-memories-muq2.onrender.com' } } },
+  ];
+  assert.equal(matchRenderServiceIdFromList(sampleServices, 'https://nest-memories-muq2.onrender.com/'), 'srv-nestmuq299');
+  assert.equal(matchRenderServiceIdFromList(sampleServices, 'https://unknown-host.onrender.com'), '');
+
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const s = String(url);
+    if (s.includes('/v1/services')) {
+      return new Response(JSON.stringify(sampleServices), { status: 200 });
+    }
+    if (s.includes('/v1/metrics/bandwidth') && s.includes('resource=srv-nestmuq299')) {
+      return new Response(JSON.stringify([{ values: [{ timestamp: 1700000000, value: 14 }] }]), { status: 200 });
+    }
+    return new Response('not found', { status: 404 });
+  };
+  try {
+    await withEnv({ RENDER_API_KEY: 'rnd_auto_key' }, async () => {
+      const bw = await fetchRenderBandwidth('', {
+        force: true,
+        workerUrl: 'https://nest-memories-muq2.onrender.com',
+      });
+      assert.equal(bw.available, true);
+      assert.equal(bw.connected, true);
+      assert.equal(bw.autoDiscovered, true);
+      assert.equal(bw.serviceId, 'srv-nestmuq299');
+      assert.equal(bw.mib, 14);
+      assert.equal(bw.limitBytes, 100 * 1024 * 1024 * 1024);
+    });
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('listRenderWorkers returns strictly env-configured workers', async () => {
+  await withEnv({
+    DATABASE_URL: 'postgres://user:pass@invalid-host.local/db',
+    RENDER_WORKER_URL: 'https://env-only-worker.onrender.com',
+    RENDER_WORKER_LABEL: 'Env Worker',
+    RENDER_WORKER_2_URL: undefined,
+  }, async () => {
+    const list = await listRenderWorkers();
+    assert.equal(list.length, 1);
+    assert.equal(list[0].source, 'env');
+    assert.equal(list[0].label, 'Env Worker');
+  });
 });
 

@@ -45,6 +45,7 @@ function VaultNoteBox({ photoId, comments, onAdd, onUpdate, onDelete }) {
         </ul>
       )}
       <NoteComposer
+        collapsible
         placeholder="Write a private note"
         submitLabel="Save"
         busy={busy}

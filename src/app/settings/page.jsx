@@ -8,6 +8,7 @@ import StorageStats from '../../components/StorageStats';
 import DuplicateMediaCard from '../../components/DuplicateMediaCard';
 import VideoPreviewsCard from '../../components/VideoPreviewsCard';
 import VideoThumbsCard from '../../components/VideoThumbsCard';
+import PreviewsSpritesLiveCard from '../../components/PreviewsSpritesLiveCard';
 import FaceDetectionCard from '../../components/FaceDetectionCard';
 import LoginHistoryTab from '../../components/LoginHistoryTab';
 import AppearanceTab from '../../components/AppearanceTab';
@@ -318,19 +319,21 @@ function SettingsContent() {
       {/* Desktop single-column content + fixed collapsible right rail that shifts the page left smoothly */}
       <div className="sh-shell">
         <div className="sh-content" role="tabpanel" id={`sh-panel-${tab}`} aria-labelledby={`sh-tab-${tab}`}>
-          {tab === 'profile' && <AccountCard />}
-          {tab === 'login' && <LoginHistoryTab onActiveCountChange={setActiveDevicesCount} />}
-          {tab === 'vault' && (
-            <VaultTab
-              embedded
-              onCountChange={setVaultCount}
-              headerSlotEl={headerSlotEl}
-              mobileHeaderSlotEl={mobileHeaderSlotEl}
-            />
-          )}
-          {tab === 'storage' && (<><StorageStats /><FaceDetectionCard /><DuplicateMediaCard /><VideoThumbsCard /><VideoPreviewsCard /></>)}
-          {tab === 'appearance' && <AppearanceTab />}
-          {tab === 'deleted' && <DeletedTab />}
+          <div key={tab} className="sh-panel-anim">
+            {tab === 'profile' && <AccountCard />}
+            {tab === 'login' && <LoginHistoryTab onActiveCountChange={setActiveDevicesCount} />}
+            {tab === 'vault' && (
+              <VaultTab
+                embedded
+                onCountChange={setVaultCount}
+                headerSlotEl={headerSlotEl}
+                mobileHeaderSlotEl={mobileHeaderSlotEl}
+              />
+            )}
+            {tab === 'storage' && (<><StorageStats /><FaceDetectionCard /><PreviewsSpritesLiveCard /><DuplicateMediaCard /><VideoThumbsCard /><VideoPreviewsCard /></>)}
+            {tab === 'appearance' && <AppearanceTab />}
+            {tab === 'deleted' && <DeletedTab />}
+          </div>
         </div>
 
         <SettingsRail

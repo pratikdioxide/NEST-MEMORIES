@@ -1,7 +1,7 @@
-/* Authenticated endpoint for server-side face scanning with multi-server Render failover.
+/* Authenticated endpoint for server-only face scanning with multi-server Render failover.
    - Worker/all-in-one server: runs face detection directly in Node (WASM/CPU).
    - Web-only role (Vercel): tries enabled Render servers in priority order via /api/worker/faces.
-   - Only returns fallbackToBrowser: true when ALL servers fail, are offline, or none are configured. */
+   - Never falls back to the browser. */
 import { NextResponse } from 'next/server';
 import { dbConfigured } from '../../../../server/db';
 import { requireApiUser, unauthorizedResponse } from '../../../../server/sessions';
@@ -16,7 +16,7 @@ export async function POST(req) {
   if (!me) return unauthorizedResponse(req);
   if (!dbConfigured()) {
     return NextResponse.json(
-      { ok: false, serverAvailable: false, fallbackToBrowser: true, error: 'Database not configured.' },
+      { ok: false, serverAvailable: false, error: 'Database not configured.' },
       { status: 503, headers: { 'Cache-Control': 'no-store' } }
     );
   }
@@ -33,22 +33,21 @@ export async function POST(req) {
         return NextResponse.json({ ...res, source: 'server', workerLabel: 'Local server' }, { headers: { 'Cache-Control': 'no-store' } });
       }
       if (res?.skipped) {
-        // Photo has no readable image on server yet; let browser try or skip cleanly
         return NextResponse.json(
-          { ok: false, skipped: true, serverAvailable: true, fallbackToBrowser: true, reason: res.reason || 'no-readable-image' },
+          { ok: false, skipped: true, serverAvailable: true, reason: res.reason || 'no-readable-image' },
           { headers: { 'Cache-Control': 'no-store' } }
         );
       }
       return NextResponse.json(
-        { ok: false, serverAvailable: false, fallbackToBrowser: true, error: 'Server scan returned incomplete result.' },
+        { ok: false, serverAvailable: false, error: 'Server scan returned incomplete result.' },
         { status: 502, headers: { 'Cache-Control': 'no-store' } }
       );
     } catch (e) {
       const msg = String(e?.message || e || 'Server face engine failed').slice(0, 180);
       console.warn('[api/faces/scan] local engine failed:', msg);
       return NextResponse.json(
-        { ok: false, serverAvailable: false, fallbackToBrowser: true, error: msg },
-        { status: 200, headers: { 'Cache-Control': 'no-store' } }
+        { ok: false, serverAvailable: false, error: msg },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
       );
     }
   }
@@ -65,9 +64,8 @@ export async function POST(req) {
     {
       ok: false,
       serverAvailable: false,
-      fallbackToBrowser: true,
-      error: remote?.error || 'No Render server available.',
+      error: remote?.error || 'All face detection servers are offline.',
     },
-    { status: 200, headers: { 'Cache-Control': 'no-store' } }
+    { status: 503, headers: { 'Cache-Control': 'no-store' } }
   );
 }

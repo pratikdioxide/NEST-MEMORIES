@@ -8,8 +8,8 @@ import { useLibrary } from './store';
 import { useSession } from './session';
 import { uid } from './utils';
 import { notify } from './toast';
-import { bestPerson, decodeEmb, membersOf, nearScore, tidyPairs, MIN_GROUP } from './faceMath.mjs';
-import { cropFaceDataUrl, detectFaces } from './faceEngine';
+import { bestPerson, decodeEmb, membersOf, nearScore, MIN_GROUP } from './faceMath.mjs';
+import { cropFaceDataUrl } from './faceEngine';
 
 const Ctx = createContext(null);
 export const useFaces = () => useContext(Ctx);
@@ -34,11 +34,12 @@ export function FacesProvider({ children }) {
   const [enabled, setEnabled] = useState(true);
   const enabledRef = useRef(true);
   const onPageRef = useRef(false);        // the Circles page is open: scan without waiting for quiet
-  const [progress, setProgress] = useState({ running: false, loadingModels: false, error: '', last: 0, source: 'idle', workerLabel: '' });
-  const serverDownUntilRef = useRef(0);   // when all servers fail, temporarily use browser fallback then re-probe
-  const failed = useRef(new Set());       // pictures that could not be read this visit
+  const [progress, setProgress] = useState({ running: false, error: '', last: 0, source: 'idle', workerLabel: '' });
+  const batchRef = useRef({ total: 0, done: 0 });
+  const [batch, setBatch] = useState({ total: 0, done: 0 });
+  const serverDownUntilRef = useRef(0);   // backoff before retrying when all servers are offline
+  const failed = useRef(new Set());       // pictures skipped by the server this visit
   const running = useRef(false);
-  const engineReady = useRef(false);
   const [tick, setTick] = useState(0);
   const lastMove = useRef(Date.now());
   const iconTried = useRef(new Set());
@@ -162,14 +163,24 @@ export function FacesProvider({ children }) {
 
   const run = useCallback(async () => {
     if (running.current) return;
+    if (Date.now() < serverDownUntilRef.current) return;
     running.current = true;
     setProgress((p) => ({ ...p, running: true, error: '' }));
-    let scannedNow = 0;
-    let browserScanned = 0;
     try {
       while (enabledRef.current) {
         const todo = eligible();
-        if (!todo.length) break;
+        if (!todo.length) {
+          if (batchRef.current.total > 0 || batchRef.current.done > 0) {
+            batchRef.current = { total: 0, done: 0 };
+            setBatch({ total: 0, done: 0 });
+          }
+          break;
+        }
+        const needed = batchRef.current.done + todo.length;
+        if (batchRef.current.total === 0 || needed > batchRef.current.total) {
+          batchRef.current = { total: needed, done: batchRef.current.done };
+          setBatch({ ...batchRef.current });
+        }
         if (!onPageRef.current) { // in the background, only when nobody is using the site
           const quiet = Date.now() - lastMove.current;
           if (quiet < IDLE_MS) { await sleep(IDLE_MS - quiet + 200); continue; }
@@ -177,126 +188,69 @@ export function FacesProvider({ children }) {
         const p = todo[0];
         setProgress((x) => ({ ...x, now: { photoId: p.id, boxes: [] } }));
 
-        // 1) Try SERVER-SIDE face detection first (automatically fails over across Render servers)
-        let handledByServer = false;
-        let useBrowserFallback = Date.now() < serverDownUntilRef.current;
-        if (!useBrowserFallback) {
-          try {
-            const sr = await fetch('/api/faces/scan', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ photoId: p.id }),
-            });
-            const sj = await sr.json().catch(() => ({}));
-            if (sr.ok && sj?.ok && !sj?.fallbackToBrowser) {
-              if (sj.done && !sj.photoId) {
-                // Server did not see this photo yet (e.g. local-only or unsynced); fall back for this single item
-                useBrowserFallback = true;
-              } else {
-                handledByServer = true;
-                serverDownUntilRef.current = 0;
-                setProgress((x) => ({
-                  ...x,
-                  loadingModels: false,
-                  source: 'server',
-                  workerLabel: sj.workerLabel || 'Server',
-                  error: '',
-                }));
-                await refreshFaces().catch(() => {});
-                // Always ensure this photo id is marked scanned locally so we never spin on it
-                if (!S.current.scanned.has(p.id)) {
-                  const scanned = new Set(S.current.scanned);
-                  scanned.add(p.id);
-                  S.current = { ...S.current, scanned };
-                  bump();
-                }
-                scannedNow += 1;
-                setProgress((x) => ({ ...x, last: Date.now() }));
-                await sleep(onPageRef.current ? 120 : 600);
-              }
-            } else if (sj?.skipped) {
-              // Photo not readable on server right now, fall back only for this photo
-              useBrowserFallback = true;
-            } else {
-              // No server available / all Render servers down -> fall back to browser temporarily
-              serverDownUntilRef.current = Date.now() + 60000;
-              useBrowserFallback = true;
-            }
-          } catch {
-            serverDownUntilRef.current = Date.now() + 60000;
-            useBrowserFallback = true;
-          }
-        }
-
-        if (handledByServer) continue;
-
-        // 2) BROWSER FALLBACK (only used when no server is working)
-        setProgress((x) => ({ ...x, source: 'browser', workerLabel: '' }));
-        let dets;
+        // Server-only face detection (automatically fails over across Render servers)
         try {
-          if (!engineReady.current) setProgress((x) => ({ ...x, loadingModels: true }));
-          dets = await detectFaces(p.thumb || p.src);
-          if (!engineReady.current) { engineReady.current = true; setProgress((x) => ({ ...x, loadingModels: false })); }
-        } catch (e) {
-          if (!engineReady.current) { // browser fallback models could not start: stop and report
-            enabledRef.current = false; setEnabled(false);
-            try { localStorage.setItem(`nest-faces-${userId}`, '0'); } catch (_) { /* ignore */ }
-            setProgress((x) => ({ ...x, loadingModels: false, error: 'Server face detection is offline and browser fallback could not start.' }));
+          const sr = await fetch('/api/faces/scan', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ photoId: p.id }),
+          });
+          const sj = await sr.json().catch(() => ({}));
+          if (sr.ok && sj?.ok) {
+            serverDownUntilRef.current = 0;
+            if (sj.done && !sj.photoId) {
+              // Photo not synced to server storage yet — skip for this pass
+              failed.current.add(p.id);
+              continue;
+            }
+            setProgress((x) => ({
+              ...x,
+              source: 'server',
+              workerLabel: sj.workerLabel || 'Server',
+              error: '',
+            }));
+            await refreshFaces().catch(() => {});
+            if (!S.current.scanned.has(p.id)) {
+              const scanned = new Set(S.current.scanned);
+              scanned.add(p.id);
+              S.current = { ...S.current, scanned };
+              bump();
+            }
+            batchRef.current = { ...batchRef.current, done: batchRef.current.done + 1 };
+            setBatch({ ...batchRef.current });
+            setProgress((x) => ({ ...x, last: Date.now() }));
+            await sleep(onPageRef.current ? 120 : 600);
+          } else if (sj?.skipped) {
+            failed.current.add(p.id);
+            continue;
+          } else {
+            // All servers offline or unreachable — pause and retry automatically later (never scan in browser)
+            serverDownUntilRef.current = Date.now() + 30000;
+            setProgress((x) => ({
+              ...x,
+              source: 'offline',
+              workerLabel: '',
+              error: sj?.error || 'Face detection server is offline. Waiting to retry automatically.',
+            }));
             break;
           }
-          failed.current.add(p.id); // this picture can't be read; skip it for now
-          continue;
+        } catch {
+          serverDownUntilRef.current = Date.now() + 30000;
+          setProgress((x) => ({
+            ...x,
+            source: 'offline',
+            workerLabel: '',
+            error: 'Face detection server is unreachable. Waiting to retry automatically.',
+          }));
+          break;
         }
-        setProgress((x) => ({ ...x, now: { photoId: p.id, boxes: dets.map((d) => d.b) } }));
-        const taken = [];
-        const newPeople = [];
-        const made = [];
-        for (const d of dets) {
-          const v = decodeEmb(d.e);
-          const { pid, status, fresh } = placeFace(v, taken, newPeople);
-          if (pid) taken.push(pid);
-          const f = { id: uid('fc-'), p: p.id, b: d.b.map((n) => Math.round(n * 10000) / 10000), e: d.e, v, pid, s: status };
-          made.push(f);
-          S.current = { ...S.current, faces: [...S.current.faces, f], people: fresh ? [...S.current.people, fresh] : S.current.people };
-          if (fresh) send({ type: 'addPerson', person: fresh });
-        }
-        const scanned = new Set(S.current.scanned); scanned.add(p.id);
-        S.current = { ...S.current, scanned };
-        send({ type: 'saveScans', scans: [{ photoId: p.id, faces: made.map((f) => ({ id: f.id, b: f.b, e: f.e, pid: f.pid, s: f.s })) }] });
-        scannedNow += 1;
-        browserScanned += 1;
-        bump();
-        setProgress((x) => ({ ...x, last: Date.now() }));
-        await sleep(onPageRef.current ? 40 : 400);
-      }
-      if (browserScanned > 0) { // when a browser fallback scan finishes, tidy clearly matching unnamed groups
-        const s = S.current;
-        const by = membersOf(s.faces.filter((f) => f.s !== 'suggest'));
-        const named = (id) => Boolean(circleOf(s.people.find((x) => x.id === id)));
-        const pairs = tidyPairs(by, named);
-        if (pairs.length) mergeLocal(pairs);
       }
     } finally {
       flush();
       running.current = false;
-      setProgress((x) => ({ ...x, running: false, loadingModels: false, now: null }));
+      setProgress((x) => ({ ...x, running: false, now: null }));
     }
-  }, [eligible, placeFace, send, flush, circleOf, userId, refreshFaces]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  /* join groups: [[fromId, intoId], ...] (only unnamed ones are ever joined automatically) */
-  const mergeLocal = (pairs) => {
-    const move = new Map(pairs);
-    const updates = [];
-    const faces = S.current.faces.map((f) => {
-      if (!move.has(f.pid)) return f;
-      updates.push({ id: f.id, pid: move.get(f.pid), s: f.s, r: f.r });
-      return { ...f, pid: move.get(f.pid) };
-    });
-    S.current = { ...S.current, faces, people: S.current.people.filter((x) => !move.has(x.id)) };
-    if (updates.length) send({ type: 'setFaces', updates });
-    send({ type: 'deletePeople', ids: [...move.keys()] });
-    bump();
-  };
+  }, [eligible, flush, refreshFaces]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // start / continue whenever there is something to scan
   useEffect(() => {
@@ -567,8 +521,29 @@ export function FacesProvider({ children }) {
       .sort((a, b) => b.items.length - a.items.length);
     const eligibleCount = lib.photos.filter((p) => (!p.tgOnly || p.b2Th) && (p.kind === 'video' ? !!p.thumb : true)).length;
     const scannedCount = lib.photos.filter((p) => (!p.tgOnly || p.b2Th) && (p.kind === 'video' ? !!p.thumb : true) && s.scanned.has(p.id)).length;
-    return { loaded: s.loaded, enabled, progress, named, unnamed, few, hidden, suggestions, reviews, byPerson: groups, eligibleCount, scannedCount, faceCount: s.faces.length, actions };
-  }, [lib, enabled, progress, actions, tick, S.current]); // eslint-disable-line react-hooks/exhaustive-deps
+    const pendingCount = Math.max(0, eligibleCount - scannedCount);
+    const batchTotal = pendingCount > 0 || batch.total > 0 ? Math.max(batch.total, batch.done + pendingCount) : 0;
+    const batchDone = batchTotal > 0 ? Math.min(batch.done, batchTotal) : 0;
+    return {
+      loaded: s.loaded,
+      enabled,
+      progress,
+      named,
+      unnamed,
+      few,
+      hidden,
+      suggestions,
+      reviews,
+      byPerson: groups,
+      eligibleCount,
+      scannedCount,
+      pendingCount,
+      batchTotal,
+      batchDone,
+      faceCount: s.faces.length,
+      actions,
+    };
+  }, [lib, enabled, progress, batch, actions, tick, S.current]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

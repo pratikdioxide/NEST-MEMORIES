@@ -169,7 +169,7 @@ export default function Lightbox() {
                   <h3 className="lb-h">Notes</h3>
                   <NoteFormatInfo compact />
                 </div>
-                <CommentBox targetType="photo" targetId={photo.id} placeholder="Write a note on this photo" />
+                <CommentBox collapsibleComposer targetType="photo" targetId={photo.id} placeholder="Write a note on this photo" />
               </div>
             </div>
           ) : (
@@ -178,7 +178,7 @@ export default function Lightbox() {
                 <p className="lb-note">Notes here are about the whole {album.type === 'event' ? 'event' : 'group'}, not one photo.</p>
                 <NoteFormatInfo compact />
               </div>
-              <CommentBox targetType="album" targetId={album.id} placeholder={`Write a note on ${album.title}`} />
+              <CommentBox collapsibleComposer targetType="album" targetId={album.id} placeholder={`Write a note on ${album.title}`} />
             </div>
           )}
         </aside>
