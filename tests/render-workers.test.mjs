@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  fetchRenderBandwidth,
+  getEnvRenderWorkers,
+  isValidServiceId,
+  validateWorkerUrl,
+} from '../src/server/renderWorkers.js';
+import { clearRenderProbeCache, probeAllRenderWorkers, wakeRemoteWorker } from '../src/server/renderProbe.js';
+
+function withEnv(vars, fn) {
+  const prev = {};
+  for (const k of Object.keys(vars)) {
+    prev[k] = process.env[k];
+    if (vars[k] === undefined) delete process.env[k];
+    else process.env[k] = vars[k];
+  }
+  const restore = () => {
+    for (const k of Object.keys(vars)) {
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    }
+  };
+  try {
+    const res = fn();
+    if (res && typeof res.then === 'function') return res.finally(restore);
+    restore();
+    return res;
+  } catch (e) {
+    restore();
+    throw e;
+  }
+}
+
+test('validateWorkerUrl allows public HTTPS domains and blocks SSRF targets', () => {
+  assert.equal(validateWorkerUrl('https://nest-worker.onrender.com/'), 'https://nest-worker.onrender.com');
+  assert.equal(validateWorkerUrl('https://worker-2.example.org/api/ping'), 'https://worker-2.example.org');
+
+  assert.throws(() => validateWorkerUrl(''), /Enter a Render server URL/);
+  assert.throws(() => validateWorkerUrl('http://nest-worker.onrender.com'), /https/);
+  assert.throws(() => validateWorkerUrl('https://user:pass@nest-worker.onrender.com'), /credentials/);
+  assert.throws(() => validateWorkerUrl('https://localhost:3000'), /public domain/);
+  assert.throws(() => validateWorkerUrl('https://127.0.0.1'), /public domain/);
+  assert.throws(() => validateWorkerUrl('https://169.254.169.254/latest/meta-data'), /public domain/);
+  assert.throws(() => validateWorkerUrl('https://10.0.0.5'), /public domain/);
+  assert.throws(() => validateWorkerUrl('https://192.168.1.20'), /public domain/);
+  assert.throws(() => validateWorkerUrl('https://[::1]/'), /public domain/);
+  assert.throws(() => validateWorkerUrl('https://worker.local'), /public domain/);
+  assert.throws(() => validateWorkerUrl('https://service.internal'), /public domain/);
+});
+
+test('isValidServiceId accepts empty or Render srv- identifiers', () => {
+  assert.equal(isValidServiceId(''), true);
+  assert.equal(isValidServiceId('srv-abc12345xyz'), true);
+  assert.equal(isValidServiceId('svc-123456789'), false);
+  assert.equal(isValidServiceId('srv-short'), false);
+  assert.equal(isValidServiceId('srv-bad/path'), false);
+});
+
+test('getEnvRenderWorkers loads multiple slots, labels, service IDs, and deduplicates URLs', () => {
+  withEnv({
+    RENDER_WORKER_URL: 'https://worker-one.onrender.com/',
+    RENDER_WORKER_LABEL: 'Primary Render',
+    RENDER_SERVICE_ID: 'srv-primary123',
+    RENDER_WORKER_2_URL: 'https://worker-two.onrender.com',
+    RENDER_WORKER_2_LABEL: 'Backup Render',
+    RENDER_WORKER_2_SERVICE_ID: 'srv-backup4567',
+    RENDER_WORKER_3_URL: 'https://worker-one.onrender.com/dup',
+  }, () => {
+    const list = getEnvRenderWorkers();
+    assert.equal(list.length, 2);
+    assert.equal(list[0].label, 'Primary Render');
+    assert.equal(list[0].serviceId, 'srv-primary123');
+    assert.equal(list[0].url, 'https://worker-one.onrender.com');
+    assert.equal(list[1].label, 'Backup Render');
+    assert.equal(list[1].serviceId, 'srv-backup4567');
+    assert.equal(list[1].url, 'https://worker-two.onrender.com');
+  });
+});
+
+test('wakeRemoteWorker automatically fails over to next enabled server when primary fails', async () => {
+  const prevFetch = globalThis.fetch;
+  const called = [];
+  globalThis.fetch = async (url) => {
+    called.push(String(url));
+    if (String(url).includes('worker-one')) {
+      return new Response(JSON.stringify({ error: 'Sleeping' }), { status: 503 });
+    }
+    return new Response(JSON.stringify({ ok: true, woken: true }), { status: 200 });
+  };
+  try {
+    await withEnv({
+      APP_ROLE: 'web',
+      DATABASE_URL: '',
+      WORKER_SECRET: 'test-secret-123',
+      RENDER_WORKER_URL: 'https://worker-one.onrender.com',
+      RENDER_WORKER_LABEL: 'Primary',
+      RENDER_WORKER_2_URL: 'https://worker-two.onrender.com',
+      RENDER_WORKER_2_LABEL: 'Backup',
+    }, async () => {
+      clearRenderProbeCache();
+      const res = await wakeRemoteWorker({ reason: 'test', syncChannel: true, timeoutMs: 5000 });
+      assert.equal(res.ok, true);
+      assert.equal(res.failover, true);
+      assert.equal(res.usedWorkerLabel, 'Backup');
+      assert.equal(called.length, 2);
+      assert.match(called[0], /worker-one\.onrender\.com\/api\/worker\/wake/);
+      assert.match(called[1], /worker-two\.onrender\.com\/api\/worker\/wake/);
+
+      const probed = await probeAllRenderWorkers({ force: true, includeBandwidth: false });
+      assert.equal(probed.online, true);
+      assert.equal(probed.activeWorker?.label, 'Backup');
+      assert.equal(probed.workers[0].role, 'offline');
+      assert.equal(probed.workers[1].role, 'active');
+    });
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('fetchRenderBandwidth sums Render API MiB samples into bytes accurately', async () => {
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.match(String(url), /^https:\/\/api\.render\.com\/v1\/metrics\/bandwidth\?resource=srv-testbw1234/);
+    assert.equal(init?.headers?.Authorization, 'Bearer rnd_test_key');
+    return new Response(JSON.stringify([
+      {
+        labels: [{ field: 'resource', value: 'srv-testbw1234' }],
+        values: [
+          { timestamp: 1700000000, value: 12.5 },
+          { timestamp: 1700003600, value: 7.5 },
+        ],
+      },
+    ]), { status: 200 });
+  };
+  try {
+    await withEnv({ RENDER_API_KEY: 'rnd_test_key' }, async () => {
+      const bw = await fetchRenderBandwidth('srv-testbw1234', { force: true });
+      assert.equal(bw.available, true);
+      assert.equal(bw.mib, 20);
+      assert.equal(bw.bytes, 20 * 1024 * 1024);
+      assert.equal(bw.source, 'render-api');
+    });
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+});

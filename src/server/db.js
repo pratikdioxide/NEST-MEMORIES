@@ -250,6 +250,18 @@ alter table photos add column if not exists b2_sync_status text not null default
 alter table photos add column if not exists sync_error text;
 alter table photos add column if not exists sync_tries int not null default 0;
 create index if not exists photos_b2_sync_idx on photos (tg_sync_status, b2_sync_status) where deleted_at is null;
+/* Multi-server Render worker registry (admin-managed failover pool + optional Render service IDs for real bandwidth metrics). */
+create table if not exists render_workers (
+  id text primary key,
+  label text not null default '',
+  url text not null unique,
+  service_id text not null default '',
+  priority int not null default 100,
+  enabled boolean not null default true,
+  bytes_in bigint not null default 0,
+  bytes_out bigint not null default 0,
+  created_at timestamptz not null default now()
+);
 `;
 
 export function ensureBackupSchema() {

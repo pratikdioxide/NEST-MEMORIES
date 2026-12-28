@@ -268,7 +268,7 @@ function summarizeB2AccountHealth(acc, chk, currentOrigin = '') {
    - Fixed boxes: Render Worker, Telegram Storage, Neon Databases (#1 & #2)
    - Dynamic Backblaze B2 boxes: 1 box when unconfigured, or 1 dedicated box per connected Backblaze account (scales automatically as you add B2_2_, B2_3_, ...)
    Plus combined B2 storage total, Next Account env template, and Offline 1-by-1 Browser Queue when Render is OFF. */
-export default function CloudStorageCard() {
+export default function CloudStorageCard({ standalone = false }) {
   const me = useSession();
   const admin = isAdmin(me);
   const [st, setSt] = useState(null);
@@ -278,6 +278,12 @@ export default function CloudStorageCard() {
   const [copied, setCopied] = useState(false);
   const [showTemplate, setShowTemplate] = useState(false);
   const [note, setNote] = useState('');
+
+  // Multi-server Render failover UI state
+  const [showAddSrv, setShowAddSrv] = useState(false);
+  const [srvForm, setSrvForm] = useState({ label: '', url: '', serviceId: '' });
+  const [srvErr, setSrvErr] = useState('');
+  const [confirmRemoveId, setConfirmRemoveId] = useState('');
 
   // Offline 1-by-1 browser queue state (strictly when Render worker is OFF)
   const [queueCount, setQueueCount] = useState(0);
@@ -458,14 +464,21 @@ export default function CloudStorageCard() {
         }
       } else if (action === 'check-render' && j.renderWorker) {
         const rw = j.renderWorker;
+        const totalSrv = Number(rw.serverCount) || 0;
+        const onSrv = Number(rw.onlineCount) || 0;
         setNote(
           !rw.configured
-            ? 'RENDER_WORKER_URL is not configured.'
+            ? 'No Render worker servers configured.'
             : rw.online
-              ? `Render worker is ONLINE (${rw.latencyMs ?? 0} ms).`
-              : `Render worker is OFFLINE${rw.error ? ` — ${rw.error}` : ''}.`
+              ? totalSrv > 1
+                ? `${onSrv} of ${totalSrv} Render servers ONLINE · Active: ${rw.activeLabel || 'Render'} (${rw.latencyMs ?? 0} ms).`
+                : `Render worker is ONLINE (${rw.latencyMs ?? 0} ms).`
+              : `All Render servers are OFFLINE${rw.error ? ` — ${rw.error}` : ''}.`
         );
         if (rw.online && qRunningRef.current) stopQueue(false);
+      } else if (action === 'wake') {
+        const who = j.usedWorkerLabel ? ` (${j.usedWorkerLabel}${j.failover ? ' · failover' : ''})` : '';
+        setNote(`Sync signal sent${who}.`);
       } else if (action === 'mirror-db') {
         const tableCount = j.counts ? Object.keys(j.counts).length : 0;
         const rowTotal = j.counts ? Object.values(j.counts).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
@@ -486,6 +499,112 @@ export default function CloudStorageCard() {
       setBusy('');
     }
   }, [load, loadQueue, stopQueue]);
+
+  const handleAddServer = async (e) => {
+    e.preventDefault();
+    setSrvErr('');
+    setBusy('add-server');
+    setNote('');
+    try {
+      const r = await fetch('/api/worker/servers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label: srvForm.label.trim(),
+          url: srvForm.url.trim(),
+          serviceId: srvForm.serviceId.trim(),
+        }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Could not add Render server.');
+      setSrvForm({ label: '', url: '', serviceId: '' });
+      setShowAddSrv(false);
+      setNote(`Added Render server "${j.worker?.label || 'Server'}".`);
+      await load();
+      await loadQueue();
+    } catch (ex) {
+      setSrvErr(ex?.message || 'Could not add Render server.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const handleUpdateServer = async (id, patch, okText = '') => {
+    setBusy(`srv:${id}`);
+    setErr('');
+    setNote('');
+    try {
+      const r = await fetch('/api/worker/servers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, ...patch }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Could not update Render server.');
+      if (okText) setNote(okText);
+      await load();
+      await loadQueue();
+    } catch (ex) {
+      setErr(ex?.message || 'Could not update Render server.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const handleMoveServer = async (srvList, idx, dir) => {
+    const cur = srvList[idx];
+    const target = srvList[idx + dir];
+    if (!cur || !target || cur.source !== 'db' || target.source !== 'db') return;
+    setBusy(`srv:${cur.id}`);
+    setErr('');
+    try {
+      const curPri = Number(cur.priority) || (idx + 1) * 10;
+      const targetPri = Number(target.priority) || (idx + dir + 1) * 10;
+      const nextCurPri = curPri === targetPri ? targetPri + dir : targetPri;
+      const nextTargetPri = curPri === targetPri ? curPri - dir : curPri;
+      const r1 = await fetch('/api/worker/servers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: cur.id, priority: nextCurPri }),
+      });
+      if (!r1.ok) throw new Error((await r1.json().catch(() => ({}))).error || 'Could not reorder servers.');
+      const r2 = await fetch('/api/worker/servers', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: target.id, priority: nextTargetPri }),
+      });
+      if (!r2.ok) throw new Error((await r2.json().catch(() => ({}))).error || 'Could not reorder servers.');
+      setNote(`Updated failover order for "${cur.label}".`);
+      await load();
+    } catch (ex) {
+      setErr(ex?.message || 'Could not reorder servers.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const handleDeleteServer = async (srv) => {
+    if (confirmRemoveId !== srv.id) {
+      setConfirmRemoveId(srv.id);
+      return;
+    }
+    setBusy(`srv:${srv.id}`);
+    setErr('');
+    setNote('');
+    setConfirmRemoveId('');
+    try {
+      const r = await fetch(`/api/worker/servers?id=${encodeURIComponent(srv.id)}`, { method: 'DELETE' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Could not remove Render server.');
+      setNote(`Removed "${srv.label}".`);
+      await load();
+      await loadQueue();
+    } catch (ex) {
+      setErr(ex?.message || 'Could not remove Render server.');
+    } finally {
+      setBusy('');
+    }
+  };
 
   const copyTemplate = async (text) => {
     try {
@@ -542,6 +661,8 @@ export default function CloudStorageCard() {
   const counts = st?.counts || {};
   const backup = st?.backupDb || {};
   const rw = st?.renderWorker || null;
+  const renderWorkers = Array.isArray(st?.renderWorkers) ? st.renderWorkers : [];
+  const hasRenderApiKey = Boolean(st?.hasRenderApiKey);
 
   const renderHealth = summarizeRenderHealth(rw, st, err);
   const tgHealth = summarizeTelegramHealth(st, counts, err);
@@ -554,25 +675,39 @@ export default function CloudStorageCard() {
   const renderIsOffline = Boolean(rw && !rw.online);
   const showOfflineBox = b2.configured && (renderIsOffline || queueCount > 0 || qRunning);
 
+  const onlineWorkersCount = renderWorkers.filter((w) => w.enabled && w.online).length;
+  const enabledWorkersCount = renderWorkers.filter((w) => w.enabled).length;
+
   return (
-    <section className="card-a m-storage m-cloud">
+    <section className={`card-a m-storage m-cloud ${standalone ? 'is-standalone' : ''}`}>
       <div className="ss-head">
         <div className="cs-head-row">
           <h2 className="vp-title">
-            Cloud backup &amp; sync
+            {standalone ? 'Live overview' : 'Cloud backup & sync'}
             <InfoTip label="About cloud backup">
               On web (Vercel), media (including Private Vault) loads strictly from Backblaze B2 — unsynced Telegram items show a preview card &amp; notice until Render syncs them. Private Vault always uses short-lived signed B2 URLs and never touches the public CDN.
             </InfoTip>
           </h2>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            disabled={Boolean(busy)}
-            onClick={() => { load(); loadQueue(); }}
-            aria-label="Refresh cloud status"
-          >
-            <Icon name="refresh" size={14} strokeWidth={2.2} />Refresh
-          </button>
+          <div className="cs-foot-btns">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={Boolean(busy)}
+              onClick={() => runAction('check-render')}
+            >
+              <Icon name="server" size={14} strokeWidth={2.2} />
+              {busy === 'check-render' ? 'Checking…' : 'Check servers'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={Boolean(busy)}
+              onClick={() => { load(); loadQueue(); }}
+              aria-label="Refresh cloud status"
+            >
+              <Icon name="refresh" size={14} strokeWidth={2.2} />Refresh
+            </button>
+          </div>
         </div>
       </div>
 
@@ -608,22 +743,236 @@ export default function CloudStorageCard() {
       )}
 
       <div className="cs-sections" role="status">
-        {/* SECTION 1: UNIFIED 2-IN-A-ROW PC CONNECTIONS GRID
-            Always shows Render Worker, Telegram Storage, Neon Databases (#1 & #2),
-            plus 1 Backblaze B2 box per connected account (or 1 setup box if none connected). */}
+        {/* SECTION 1: RENDER FAILOVER SERVERS & REAL BANDWIDTH */}
         <div className="cs-section is-first">
+          <div className="cs-srv-head">
+            <div>
+              <h3 className="cs-sec-title">Render Servers ({onlineWorkersCount} / {enabledWorkersCount} online)</h3>
+              <span className="cs-sec-note">
+                Failover order: tries the first online server and switches automatically if it goes down.
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={Boolean(busy)}
+              onClick={() => { setShowAddSrv((v) => !v); setSrvErr(''); }}
+            >
+              <Icon name={showAddSrv ? 'close' : 'plus'} size={14} strokeWidth={2.2} />
+              {showAddSrv ? 'Cancel' : 'Add Render server'}
+            </button>
+          </div>
+
+          {showAddSrv && (
+            <form className="cs-add-form" onSubmit={handleAddServer}>
+              <div className="cs-add-grid">
+                <label className="cs-add-field">
+                  <span>Label</span>
+                  <input
+                    className="field"
+                    type="text"
+                    maxLength={60}
+                    placeholder="Render Backup #2"
+                    value={srvForm.label}
+                    onChange={(e) => setSrvForm((f) => ({ ...f, label: e.target.value }))}
+                  />
+                </label>
+                <label className="cs-add-field">
+                  <span>Server URL (HTTPS)</span>
+                  <input
+                    className="field"
+                    type="url"
+                    required
+                    placeholder="https://nest-worker-2.onrender.com"
+                    value={srvForm.url}
+                    onChange={(e) => setSrvForm((f) => ({ ...f, url: e.target.value }))}
+                  />
+                </label>
+                <label className="cs-add-field">
+                  <span>Service ID (optional)</span>
+                  <input
+                    className="field"
+                    type="text"
+                    maxLength={50}
+                    placeholder="srv-xxxxxxxxx"
+                    value={srvForm.serviceId}
+                    onChange={(e) => setSrvForm((f) => ({ ...f, serviceId: e.target.value }))}
+                  />
+                </label>
+              </div>
+              {srvErr && <p className="pc-err" style={{ margin: 0 }}>{srvErr}</p>}
+              <div className="cs-add-foot">
+                <span className="cs-bw-note">
+                  Each server must share the same <code>WORKER_SECRET</code> env var. Service ID is optional and only used to read real bandwidth.
+                </span>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={busy === 'add-server' || !srvForm.url.trim()}>
+                  <Icon name="plus" size={14} strokeWidth={2.2} />
+                  {busy === 'add-server' ? 'Adding…' : 'Save server'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {renderWorkers.length === 0 ? (
+            <div className="cs-srv-empty">
+              <strong>No Render servers added yet</strong>
+              <p>Add your Render worker HTTPS URL above, or set <code>RENDER_WORKER_URL</code> in environment variables. Web &amp; Backblaze B2 keep working without Render.</p>
+            </div>
+          ) : (
+            <div className="cs-srv-list">
+              {renderWorkers.map((w, idx) => {
+                const state = !w.enabled ? 'warn' : w.online ? 'ok' : (w.status === 'standby' ? 'warn' : 'bad');
+                const roleBadge = !w.enabled
+                  ? 'Disabled'
+                  : w.role === 'active'
+                    ? 'Active'
+                    : w.online
+                      ? 'Standby'
+                      : (w.status === 'standby' ? 'Standby' : 'Offline');
+                const isDb = w.source === 'db';
+                const prevIsDb = idx > 0 && renderWorkers[idx - 1]?.source === 'db';
+                const nextIsDb = idx < renderWorkers.length - 1 && renderWorkers[idx + 1]?.source === 'db';
+                const isBusyThis = busy === `srv:${w.id}`;
+                const apiBw = w.bandwidth;
+                const appBw = w.appTransfer || { bytesIn: 0, bytesOut: 0, total: 0 };
+
+                return (
+                  <div key={w.id} className={`cs-srv-card is-${state} ${!w.enabled ? 'is-disabled' : ''}`}>
+                    <div className="cs-conn-top">
+                      <div className="cs-conn-name">
+                        <GlowDot state={state} />
+                        <strong>{w.label}</strong>
+                        <span className={`cs-tag ${w.role === 'active' ? 'is-active' : ''}`}>{roleBadge}</span>
+                        {w.source === 'env' && <span className="cs-tag">ENV</span>}
+                        {w.source === 'self' && <span className="cs-tag">LOCAL</span>}
+                      </div>
+                      <span className={`cs-conn-state is-${state}`}>
+                        <GlowDot state={state} size="sm" />
+                        {!w.enabled
+                          ? 'Paused'
+                          : w.online
+                            ? (w.self ? 'Local' : `${w.latencyMs ?? 0} ms`)
+                            : (w.status === 'standby' ? 'Standby' : 'Offline')}
+                      </span>
+                    </div>
+
+                    {w.url && <p className="cs-srv-url">{w.url}</p>}
+                    {w.error && <p className="cs-conn-meta">{w.error}</p>}
+
+                    <div className="cs-srv-bw">
+                      <div className="cs-srv-bw-lbl">
+                        <span>{apiBw?.available ? 'Bandwidth (this month)' : 'App sync transfer'}</span>
+                        <small>
+                          {apiBw?.available
+                            ? 'Real Render API outbound usage'
+                            : apiBw?.error
+                              ? apiBw.error
+                              : !hasRenderApiKey
+                                ? 'Add RENDER_API_KEY env for exact Render usage'
+                                : !w.serviceId
+                                  ? 'Add Service ID (srv-...) for exact Render usage'
+                                  : `In ${fmtBytes(appBw.bytesIn)} · Out ${fmtBytes(appBw.bytesOut)}`}
+                        </small>
+                      </div>
+                      <span className="cs-srv-bw-val">
+                        {apiBw?.available ? fmtBytes(apiBw.bytes) : fmtBytes(appBw.total)}
+                      </span>
+                    </div>
+
+                    <div className="cs-srv-acts">
+                      {isDb ? (
+                        <>
+                          <div className="cs-srv-pri">
+                            <button
+                              type="button"
+                              className="btn btn-ghost cs-btn-xs"
+                              disabled={Boolean(busy) || !prevIsDb}
+                              title="Higher failover priority"
+                              onClick={() => handleMoveServer(renderWorkers, idx, -1)}
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost cs-btn-xs"
+                              disabled={Boolean(busy) || !nextIsDb}
+                              title="Lower failover priority"
+                              onClick={() => handleMoveServer(renderWorkers, idx, 1)}
+                            >
+                              ↓
+                            </button>
+                          </div>
+                          <div className="cs-srv-btns">
+                            <button
+                              type="button"
+                              className="btn btn-ghost cs-btn-xs"
+                              disabled={Boolean(busy) || isBusyThis}
+                              onClick={() => handleUpdateServer(w.id, { enabled: !w.enabled }, `${w.label} ${w.enabled ? 'paused' : 'enabled'}.`)}
+                            >
+                              {w.enabled ? 'Disable' : 'Enable'}
+                            </button>
+                            {confirmRemoveId === w.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost cs-btn-xs cs-btn-danger"
+                                  disabled={Boolean(busy)}
+                                  onClick={() => handleDeleteServer(w)}
+                                >
+                                  Confirm
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost cs-btn-xs"
+                                  onClick={() => setConfirmRemoveId('')}
+                                >
+                                  Keep
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-ghost cs-btn-xs cs-btn-danger"
+                                disabled={Boolean(busy)}
+                                onClick={() => handleDeleteServer(w)}
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <span className="cs-sec-note">
+                          {w.source === 'env' ? `Managed in env (${w.envKey || 'RENDER_WORKER_URL'})` : 'Running in this process'}
+                          {w.serviceId ? ` · ${w.serviceId}` : ''}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <p className="cs-bw-note">
+            Real month-to-date Render bandwidth works when <code>RENDER_API_KEY</code> is set in server env vars and a server has its <code>srv-...</code> Service ID. Otherwise, app-measured sync transfer bytes are shown above.
+          </p>
+        </div>
+
+        {/* SECTION 2: STORAGE CONNECTIONS (Telegram, Neon #1 & #2, Backblaze B2) */}
+        <div className="cs-section">
           <div className="cs-sec-head">
-            <h3 className="cs-sec-title">Connections &amp; Storage Nodes</h3>
+            <h3 className="cs-sec-title">Telegram, Neon &amp; Backblaze B2</h3>
             <span className="cs-sec-note">Reads: Backblaze B2 only on web (TG streaming off) · Forever-deleted items wiped from B2, kept in TG</span>
           </div>
 
           <div className="cs-conn-grid">
-            {/* 1. Render Worker */}
+            {/* Active Render summary box (compact failover status) */}
             <div className={`cs-conn-card is-${renderHealth.state}`}>
               <div className="cs-conn-top">
                 <div className="cs-conn-name">
                   <GlowDot state={renderHealth.state} />
-                  <strong>Render Worker</strong>
+                  <strong>Failover Status</strong>
                 </div>
                 <span className={`cs-conn-state is-${renderHealth.state}`}>
                   <GlowDot state={renderHealth.state} size="sm" />

@@ -1,10 +1,10 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import Icon from '../../components/Icon';
 import SettingsSkeleton from '../../components/skeletons/SettingsSkeleton';
 import UserCircle from '../../components/UserCircle';
 import StorageStats from '../../components/StorageStats';
-import CloudStorageCard from '../../components/CloudStorageCard';
 import DuplicateMediaCard from '../../components/DuplicateMediaCard';
 import VideoPreviewsCard from '../../components/VideoPreviewsCard';
 import VideoThumbsCard from '../../components/VideoThumbsCard';
@@ -32,6 +32,7 @@ const SETTINGS_GROUPS = [
     group: 'Your nest',
     items: [
       { id: 'storage', label: 'Storage', shortLabel: 'Storage', icon: 'layers', desc: 'Space by person and year' },
+      { id: 'cloud', label: 'Cloud & Servers', shortLabel: 'Servers', icon: 'server', desc: 'Render, Telegram, B2 & Neon', href: '/settings/cloud', adminOnly: true },
       { id: 'appearance', label: 'Appearance', shortLabel: 'Theme', icon: 'sun', desc: 'Light or dark monochrome look' },
       { id: 'deleted', label: 'Recently deleted', shortLabel: 'Deleted', icon: 'trash', desc: 'Items kept for 30 days' },
     ],
@@ -39,7 +40,7 @@ const SETTINGS_GROUPS = [
 ];
 
 const ALL_TABS = SETTINGS_GROUPS.flatMap((g) => g.items);
-const VALID_TABS = new Set(ALL_TABS.map((t) => t.id));
+const VALID_TABS = new Set(ALL_TABS.filter((t) => !t.href).map((t) => t.id));
 
 /* Name and photo. Everyone edits their own; the admin can also edit Ashish. Saved in the database. */
 function AccountCard() {
@@ -179,6 +180,8 @@ export default function SettingsPage() {
 }
 
 function SettingsContent() {
+  const me = useSession();
+  const admin = isAdmin(me);
   const { openUpload } = useUI();
   const binCount = useBinCount();
   const [tab, setTab] = useState('profile');
@@ -345,7 +348,7 @@ function SettingsContent() {
               mobileHeaderSlotEl={mobileHeaderSlotEl}
             />
           )}
-          {tab === 'storage' && (<><StorageStats /><CloudStorageCard /><DuplicateMediaCard /><VideoThumbsCard /><VideoPreviewsCard /></>)}
+          {tab === 'storage' && (<><StorageStats /><DuplicateMediaCard /><VideoThumbsCard /><VideoPreviewsCard /></>)}
           {tab === 'appearance' && <AppearanceTab />}
           {tab === 'deleted' && <DeletedTab />}
         </div>
@@ -365,9 +368,30 @@ function SettingsContent() {
                   <p className="sh-group-title">
                     <span className="sh-group-title-txt">{grp.group}</span>
                   </p>
-                  {grp.items.map((t) => {
+                  {grp.items.filter((t) => !t.adminOnly || admin).map((t) => {
                     const on = tab === t.id;
                     const cnt = countFor(t.id);
+                    if (t.href) {
+                      return (
+                        <Link
+                          key={t.id}
+                          href={t.href}
+                          aria-label={t.label}
+                          className="sh-nav-btn"
+                        >
+                          <span className="sh-nav-ico" aria-hidden="true">
+                            <Icon name={t.icon} size={18} strokeWidth={2} />
+                          </span>
+                          <span className="sh-nav-text">
+                            <strong>{t.label}</strong>
+                            <small>{t.desc}</small>
+                          </span>
+                          <span className="sh-nav-chev" aria-hidden="true">
+                            <Icon name="right" size={16} strokeWidth={2.2} />
+                          </span>
+                        </Link>
+                      );
+                    }
                     return (
                       <button
                         key={t.id}

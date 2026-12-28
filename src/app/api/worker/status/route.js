@@ -10,7 +10,7 @@ import { isAdmin } from '../../../../core/users';
 import { getAppRole, shouldRunWorkers } from '../../../../core/mediaPolicy.mjs';
 import { applyBucketCors, checkB2Connection, isValidB2AccountId, probeAllB2Connections } from '../../../../server/b2';
 import { getCloudOverview } from '../../../../server/cloudStatus';
-import { hasRenderUrlEnv, notifyRemoteWorker, probeRenderWorker } from '../../../../server/renderProbe';
+import { hasRenderUrlEnv, probeAllRenderWorkers, wakeRemoteWorker } from '../../../../server/renderProbe';
 import { syncBackupDb } from '../../../../server/dbBackup';
 
 export const runtime = 'nodejs';
@@ -56,7 +56,7 @@ export async function GET(req) {
   const origin = requestOrigin(req);
   const [syncRes, renderRes, b2Res] = await Promise.allSettled([
     getCloudOverview(),
-    probeRenderWorker(),
+    probeAllRenderWorkers({ force: false, includeBandwidth: true }),
     probeAllB2Connections({ origin }),
   ]);
 
@@ -77,16 +77,50 @@ export async function GET(req) {
       backupDb: {},
     };
 
-  const renderWorker = renderRes.status === 'fulfilled'
+  const renderAll = renderRes.status === 'fulfilled'
     ? renderRes.value
     : {
       configured: hasRenderUrlEnv(),
       self: false,
       online: false,
-      status: 'offline',
+      activeId: null,
+      activeWorker: null,
+      workers: [],
+      hasRenderApiKey: Boolean(String(process.env.RENDER_API_KEY || '').trim()),
+      appTransfer: { totalIn: 0, totalOut: 0, byUrl: {} },
+    };
+
+  const enabledWorkers = Array.isArray(renderAll.workers) ? renderAll.workers.filter((w) => w.enabled) : [];
+  const onlineCount = enabledWorkers.filter((w) => w.online).length;
+  const primaryRw = renderAll.activeWorker || enabledWorkers[0] || renderAll.workers?.[0] || null;
+
+  const renderWorker = renderAll.configured
+    ? {
+      configured: true,
+      self: Boolean(renderAll.self),
+      online: Boolean(renderAll.online),
+      status: renderAll.online ? 'online' : 'offline',
+      targetHost: primaryRw?.targetHost || '',
+      httpStatus: primaryRw?.httpStatus,
+      latencyMs: primaryRw?.latencyMs ?? null,
+      checkedAt: primaryRw?.checkedAt || Date.now(),
+      error: renderAll.online ? null : (primaryRw?.error || (renderRes.status === 'rejected' ? String(renderRes.reason?.message || 'Render probe failed').slice(0, 140) : 'All Render servers are offline')),
+      activeId: renderAll.activeId,
+      activeLabel: renderAll.activeWorker?.label || null,
+      serverCount: enabledWorkers.length,
+      onlineCount,
+    }
+    : {
+      configured: false,
+      self: false,
+      online: false,
+      status: 'not-configured',
       latencyMs: null,
       checkedAt: Date.now(),
-      error: String(renderRes.reason?.message || 'Render probe failed').slice(0, 140),
+      error: null,
+      activeId: null,
+      serverCount: 0,
+      onlineCount: 0,
     };
 
   const b2Checks = b2Res.status === 'fulfilled' ? b2Res.value : [];
@@ -96,6 +130,10 @@ export async function GET(req) {
       role: getAppRole(process.env.APP_ROLE),
       renderWorkerConfigured: Boolean(renderWorker?.configured),
       renderWorker,
+      renderWorkers: renderAll.workers || [],
+      activeRenderId: renderAll.activeId || null,
+      hasRenderApiKey: Boolean(renderAll.hasRenderApiKey),
+      appTransfer: renderAll.appTransfer || { totalIn: 0, totalOut: 0, byUrl: {} },
       b2Checks,
       ...sync,
     },
@@ -127,17 +165,39 @@ export async function POST(req) {
     return NextResponse.json({ ...applied, checks }, { headers: { 'Cache-Control': 'no-store' } });
   }
   if (body?.action === 'check-render') {
-    const renderWorker = await probeRenderWorker({ force: true });
-    return NextResponse.json({ ok: true, renderWorker }, { headers: { 'Cache-Control': 'no-store' } });
+    const renderAll = await probeAllRenderWorkers({ force: true, includeBandwidth: true });
+    const enabled = (renderAll.workers || []).filter((w) => w.enabled);
+    const primary = renderAll.activeWorker || enabled[0] || null;
+    const renderWorker = renderAll.configured
+      ? {
+        configured: true,
+        self: Boolean(renderAll.self),
+        online: Boolean(renderAll.online),
+        status: renderAll.online ? 'online' : 'offline',
+        targetHost: primary?.targetHost || '',
+        httpStatus: primary?.httpStatus,
+        latencyMs: primary?.latencyMs ?? null,
+        checkedAt: primary?.checkedAt || Date.now(),
+        error: renderAll.online ? null : (primary?.error || 'All Render servers are offline'),
+        activeId: renderAll.activeId,
+        activeLabel: renderAll.activeWorker?.label || null,
+        serverCount: enabled.length,
+        onlineCount: enabled.filter((w) => w.online).length,
+      }
+      : { configured: false, self: false, online: false, status: 'not-configured', latencyMs: null, checkedAt: Date.now(), error: null };
+    return NextResponse.json(
+      { ok: true, renderWorker, renderWorkers: renderAll.workers || [], activeRenderId: renderAll.activeId || null, hasRenderApiKey: Boolean(renderAll.hasRenderApiKey) },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   }
   if (body?.action === 'wake') {
     if (shouldRunWorkers(process.env.APP_ROLE)) {
       const { wakeSyncWorker } = await import('../../../../server/syncWorker');
       wakeSyncWorker();
-    } else {
-      notifyRemoteWorker('dashboard');
+      return NextResponse.json({ ok: true, usedWorkerLabel: 'Local worker' }, { headers: { 'Cache-Control': 'no-store' } });
     }
-    return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
+    const wakeRes = await wakeRemoteWorker({ reason: 'dashboard', syncChannel: true, timeoutMs: 12000 });
+    return NextResponse.json(wakeRes, { status: wakeRes.ok ? 200 : 502, headers: { 'Cache-Control': 'no-store' } });
   }
   return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });
 }

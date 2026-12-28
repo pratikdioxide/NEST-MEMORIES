@@ -69,6 +69,7 @@ const P = {
   skipBack: (<><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9" /><path d="M4.5 4.5V9H9" /></>),
   skipFwd: (<><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9" /><path d="M19.5 4.5V9H15" /></>),
   flame: <path d="M12 2.5c1.5 3.2 5 4.8 5 9a5 5 0 1 1-10 0c0-2 .9-3.8 2.2-5 .3 1.7 1.4 2.5 2.4 2.5 0-2.2.2-4.2.4-6.5z" />,
+  server: (<><rect x="3" y="4" width="18" height="6.5" rx="2" /><rect x="3" y="13.5" width="18" height="6.5" rx="2" /><circle cx="7" cy="7.25" r="0.8" fill="currentColor" stroke="none" /><circle cx="7" cy="16.75" r="0.8" fill="currentColor" stroke="none" /><path d="M11 7.25h6M11 16.75h6" /></>),
 };
 
 export default function Icon({ name, size = 22, className = '', strokeWidth = 2 }) {

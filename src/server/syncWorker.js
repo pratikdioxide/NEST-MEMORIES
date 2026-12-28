@@ -25,6 +25,7 @@ import { makeImageThumb, makeThumb, THUMB_VERSION } from './thumbBuild.mjs';
 import { probe } from './spriteBuild.mjs';
 import { wakeSpriteWorkerForNew } from './spriteWorker';
 import { wakeThumbWorkerForNew } from './thumbWorker';
+import { recordWorkerTransfer } from './renderWorkers';
 
 const g = globalThis;
 const ST = (g.__nestB2Sync = g.__nestB2Sync || {
@@ -192,6 +193,7 @@ async function syncOneB2ToTelegram(row) {
     );
     if (autoSprite) wakeSpriteWorkerForNew();
     if (!isVaulted && isVid && realSize <= SERVER_MEDIA_MAX_BYTES && !b2ThumbKey) wakeThumbWorkerForNew();
+    recordWorkerTransfer({ bytesIn: realSize, bytesOut: realSize }).catch(() => {});
     return { ok: true, dir: 'b2->tg', tgMsgId };
   } finally {
     fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -249,6 +251,7 @@ async function syncOneTelegramToB2(row) {
       });
       ST.current.stage = 'b2-upload';
       await putObjectFromFile({ key: b2Key, accountId: b2Account, filePath, contentType: mime, cacheControl });
+      recordWorkerTransfer({ bytesIn: realSize, bytesOut: realSize }).catch(() => {});
 
       // Generate preview while we already have the original locally (<= 500 MB) if missing
       if (!b2ThumbKey && !row.thumb_msg_id && realSize <= SERVER_MEDIA_MAX_BYTES) {
