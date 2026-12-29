@@ -7,6 +7,12 @@ export async function middleware(req) {
   const { pathname, search, searchParams } = req.nextUrl;
   const raw = req.cookies.get(COOKIE)?.value;
   const userId = hasConfiguredSecret() ? await readSession(raw) : readUnverifiedUserId(raw);
+  const hasWorkerHeader = Boolean(String(req.headers.get('x-worker-secret') || '').trim());
+  const isWorkerSecretRoute = hasWorkerHeader && (
+    (pathname === '/api/worker/wake' && req.method === 'POST')
+    || (pathname === '/api/worker/faces' && req.method === 'POST')
+    || (pathname === '/api/worker/status' && (req.method === 'GET' || req.method === 'POST'))
+  );
   const isPublic =
     pathname === '/login'
     || pathname === '/api/login'
@@ -14,7 +20,8 @@ export async function middleware(req) {
     || pathname === '/api/ping'
     || pathname === '/api/guest-upload'
     || (pathname === '/api/media/b2-presign' && req.method === 'POST')
-    || pathname.startsWith('/api/media/progress/');
+    || pathname.startsWith('/api/media/progress/')
+    || isWorkerSecretRoute;
 
   if (pathname === '/login' && raw && (!userId || searchParams.get('expired') === '1')) {
     const res = NextResponse.next();

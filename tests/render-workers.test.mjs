@@ -321,7 +321,6 @@ test('fetchRenderBandwidth falls back on HTTP 400 and surfaces Render API error 
 test('callRemoteWorkerFaces returns actionable status hint on 404 or 401', async () => {
   const { callRemoteWorkerFaces } = await import('../src/server/renderProbe.js');
   const prevFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ error: 'Not Found' }), { status: 404 });
   try {
     await withEnv({
       DATABASE_URL: '',
@@ -329,14 +328,36 @@ test('callRemoteWorkerFaces returns actionable status hint on 404 or 401', async
       RENDER_WORKER_URL: 'https://face-worker.onrender.com',
       RENDER_WORKER_LABEL: 'Render #1',
     }, async () => {
-      const res = await callRemoteWorkerFaces({ userId: 'u1', photoId: 'p1', timeoutMs: 3000 });
-      assert.equal(res.ok, false);
-      assert.match(res.error, /HTTP 404/);
-      assert.match(res.error, /redeploy Render worker/i);
+      globalThis.fetch = async () => new Response(JSON.stringify({ error: 'Not Found' }), { status: 404 });
+      const r404 = await callRemoteWorkerFaces({ userId: 'u1', photoId: 'p1', timeoutMs: 3000 });
+      assert.equal(r404.ok, false);
+      assert.match(r404.error, /HTTP 404/);
+      assert.match(r404.error, /redeploy Render worker/i);
+
+      globalThis.fetch = async () => new Response(JSON.stringify({ error: 'Not signed in.', expired: false }), { status: 401 });
+      const rMw = await callRemoteWorkerFaces({ userId: 'u1', photoId: 'p1', timeoutMs: 3000 });
+      assert.equal(rMw.ok, false);
+      assert.match(rMw.error, /login middleware/i);
+
+      globalThis.fetch = async () => new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+      const rSec = await callRemoteWorkerFaces({ userId: 'u1', photoId: 'p1', timeoutMs: 3000 });
+      assert.equal(rSec.ok, false);
+      assert.match(rSec.error, /WORKER_SECRET mismatch/i);
     });
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+test('middleware lets x-worker-secret reach worker secret endpoints without opening other routes', async () => {
+  const fs = await import('node:fs');
+  const mw = fs.readFileSync('src/middleware.js', 'utf8');
+  assert.match(mw, /req\.headers\.get\('x-worker-secret'\)/);
+  assert.match(mw, /pathname === '\/api\/worker\/wake' && req\.method === 'POST'/);
+  assert.match(mw, /pathname === '\/api\/worker\/faces' && req\.method === 'POST'/);
+  assert.match(mw, /pathname === '\/api\/worker\/status' && \(req\.method === 'GET' \|\| req\.method === 'POST'\)/);
+  assert.doesNotMatch(mw, /\/api\/worker\/servers/);
+  assert.doesNotMatch(mw, /\/api\/worker\/browser-queue/);
 });
 
 

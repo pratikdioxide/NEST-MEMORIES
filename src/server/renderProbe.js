@@ -478,7 +478,12 @@ function formatFaceAttemptHint(attempt) {
   const status = Number(attempt?.status) || 0;
   const label = attempt?.label || 'Render';
   if (status === 404) return `${label}: HTTP 404 (/api/worker/faces not found — redeploy Render worker)`;
-  if (status === 401) return `${label}: HTTP 401 (WORKER_SECRET mismatch between Vercel and Render)`;
+  if (status === 401) {
+    if (/not signed in/i.test(String(attempt?.error || ''))) {
+      return `${label}: HTTP 401 (Blocked by login middleware — redeploy Render worker)`;
+    }
+    return `${label}: HTTP 401 (WORKER_SECRET mismatch between Vercel and Render)`;
+  }
   if (status === 503) return `${label}: HTTP 503 (${attempt?.error || 'Check APP_ROLE=worker and DB on Render'})`;
   if (status) return `${label}: HTTP ${status}${attempt?.error && !/^HTTP \d+$/i.test(attempt.error) ? ` (${attempt.error})` : ''}`;
   return `${label}: ${attempt?.error || 'Unreachable'}`;
